@@ -90,8 +90,12 @@ local NAMES = {
 }
 local function new_name() cr.name = NAMES[cr.sex][math.random(#NAMES[cr.sex])] end
 
+local function clean(t) return (t or ""):gsub("[^%w%s'%-]", "") end
 local function stop_editing()
 	if cr.editing then gui.hide_keyboard() end
+	-- commit anything the keyboard was still composing
+	if cr.marked and cr.marked ~= "" then cr.name = (cr.name .. clean(cr.marked)):sub(1, 16) end
+	cr.marked = nil
 	cr.editing = false
 	app.text_handler = nil
 	cr.name = (cr.name or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -144,9 +148,12 @@ SC.create = function()
 			cr.editing = true
 			app.text_handler = function(kind, t)
 				if kind == "text" then
-					t = t:gsub("[^%w%s'%-]", "")
-					if #cr.name + #t <= 16 then cr.name = cr.name .. t end
-				elseif kind == "back" then cr.name = cr.name:sub(1, -2)
+					cr.marked = nil
+					if t:find("\n") then stop_editing() app.refresh() return end
+					cr.name = (cr.name .. clean(t)):sub(1, 16)
+				elseif kind == "marked" then cr.marked = t
+				elseif kind == "back" then
+					if cr.marked and cr.marked ~= "" then cr.marked = cr.marked:sub(1, -2) else cr.name = cr.name:sub(1, -2) end
 				elseif kind == "enter" then stop_editing() end
 				app.refresh()
 			end
@@ -154,7 +161,7 @@ SC.create = function()
 			app.refresh()
 		end, { style = "ghost" })
 		ui.box(50, 596, 440, 72, cr.editing and vmath.vector4(1, 0.97, 0.88, 1) or vmath.vector4(0.93, 0.87, 0.74, 1))
-		ui.ink(cr.name .. (cr.editing and "|" or ""), 60, 607, 420, { font = F.head, align = "center" })
+		ui.ink(cr.name .. clean(cr.marked) .. (cr.editing and "|" or ""), 60, 607, 420, { font = F.head, align = "center" })
 		if cr.editing then
 			ui.button("Done", 506, 596, 164, 72, function() stop_editing(); app.refresh() end, { font = F.small })
 		else

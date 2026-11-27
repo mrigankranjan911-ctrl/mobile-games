@@ -180,7 +180,7 @@ function M.new_game(opts)
 		equip = { main = "club", body = "tunic" },
 	}
 	S.player.hp = M.maxhp()
-	for _, c in ipairs(D.CAST) do if not c.pending then new_npc(c) end end
+	for _, c in ipairs(D.CAST) do if not c.pending and not c.retired then new_npc(c) end end
 	local pool = {}
 	for _, n in ipairs(S.npcs) do if n.rank <= 4 and n.role ~= "ruler" then table.insert(pool, n) end end
 	shuffle(pool)
