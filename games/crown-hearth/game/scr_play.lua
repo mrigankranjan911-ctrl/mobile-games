@@ -11,6 +11,19 @@ local function back_to_place()
 	if st.here then app.go("location", { loc = st.here }) else app.go("map") end
 end
 
+
+-- intro card so an accidental tap can be undone before anything happens
+local function intro(a, title, text, bg)
+	if a.started then return false end
+	ui.background(bg, 0.45)
+	app.header(title, nil)
+	ui.panel("parchment", 40, 200, 640, 300)
+	ui.ink(text, 70, 236, 580)
+	ui.button("Start", 160, 560, 400, 110, function() a.started = true; app.refresh() end, { font = F.head })
+	ui.button("Back", 160, 700, 400, 90, back_to_place)
+	return true
+end
+
 ------------------------------------------------------------------------------
 -- COMBAT
 ------------------------------------------------------------------------------
@@ -20,6 +33,7 @@ SC.combat = function(a)
 	local st = S()
 	local c = st.combat
 	if not c then back_to_place() return end
+	if st.visit then st.visit.spent = true end
 	local p = st.player
 	local bgname = (st.here == "castle" and "loc_castle") or (st.here == "guild" and "loc_guild") or "loc_forest"
 	ui.background(bgname, 0.35)
@@ -111,6 +125,7 @@ local WARES = { { "a bolt of wool", 10 }, { "a sack of apples", 6 }, { "a copper
 
 SC.mini_trade = function(a)
 	local st = S()
+	if intro(a, "Haggling", "Three customers. For each, the price climbs - tap SELL to lock it in. Push too high and they walk away. Watch their mood.", "loc_market") then return end
 	if not a.buyers then
 		a.buyers = {}
 		local pool = sim.shuffle({ unpack(WARES) })
@@ -167,6 +182,7 @@ end
 ------------------------------------------------------------------------------
 SC.mini_labour = function(a)
 	local st = S()
+	if intro(a, "At the forge", "Five strikes on the hot iron. Tap STRIKE when the marker is in the gold zone. Better work, better pay.", "loc_market") then return end
 	a.hits = a.hits or {}
 	ui.background("loc_market", 0.4)
 	app.header("At the forge", nil)
@@ -216,6 +232,8 @@ end
 ------------------------------------------------------------------------------
 SC.mini_hunt = function(a)
 	local st = S()
+	if intro(a, a.festival and "The Spring Fair hunt" or "Hunting", "Game appears among the trees for a moment. Tap it before it slips away. You have 14 seconds." ..
+		(a.festival and " Catch 9 or more to win the prize." or ""), "loc_forest") then return end
 	a.time = a.time or 14
 	a.hits = a.hits or 0
 	ui.background("loc_forest", 0.1)

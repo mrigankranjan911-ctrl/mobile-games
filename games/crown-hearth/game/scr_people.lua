@@ -313,8 +313,9 @@ SC.character = function(a)
 	local st, p = S(), S().player
 	ui.background("loc_guild", 0.6)
 	app.header(p.name, function() if a.back == "location" then app.go("location", { loc = st.here }) else app.go("map") end end)
-	ui.text("Level " .. p.level .. " " .. D.RACE_BY_ID[p.race].name .. " " .. D.CLASS_BY_ID[p.class].name .. "  -  " .. D.RANKS[st.rank], 30, 140, 660, { font = F.bold, color = C.gold })
-	ui.bar(30, 184, 660, 28, p.xp, sim.xp_need(p.level), C.level, "XP " .. p.xp .. " / " .. sim.xp_need(p.level))
+	app.player_badge(80, 168, 70)
+	ui.text("Level " .. p.level .. " " .. D.RACE_BY_ID[p.race].name .. " " .. D.CLASS_BY_ID[p.class].name .. "  -  " .. D.RANKS[st.rank], 140, 136, 560, { font = F.bold, color = C.gold })
+	ui.bar(140, 180, 550, 28, p.xp, sim.xp_need(p.level), C.level, "XP " .. p.xp .. " / " .. sim.xp_need(p.level))
 	ui.panel("parchment", 24, 226, 672, 440)
 	ui.ink(p.points > 0 and ("Points to spend: " .. p.points) or "Attributes", 56, 248, 600, { font = F.bold, color = p.points > 0 and vmath.vector4(0.5, 0.15, 0.1, 1) or C.ink })
 	local y = 296

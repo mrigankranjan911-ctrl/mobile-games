@@ -337,6 +337,12 @@ function M.arrive(loc)
 	M.story_on_visit(loc)
 end
 
+-- step back out without spending the slot (nothing was done here)
+function M.go_back()
+	S.here = nil
+	S.visit = nil
+end
+
 function M.leave()
 	S.here = nil
 	S.visit = nil

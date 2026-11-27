@@ -134,7 +134,7 @@ end
 
 M.HELP = {
 	{ "Your goal", "Rise from a penniless Commoner to a Landholder of the Vale of Thornmere within a year - while uncovering the Ashfall conspiracy, and building whatever life you choose: friends, lovers, a family, rivals." },
-	{ "Time", "Each week has 5 time slots: Morning, Midday, Afternoon, Evening and Night. Going somewhere on the map uses one slot. When the slots run out, the week ends." },
+	{ "Time", "Each week has 5 time slots: Morning, Midday, Afternoon, Evening and Night. Doing something somewhere on the map uses one slot - talk, work, fight. If you tapped a place by mistake, go back to the map for free. When the slots run out, the week ends." },
 	{ "Places", "At each place you can do its activity once (trade, hunt, quests, dice, pray, rest) and talk to everyone there. People keep schedules - learn where to find them." },
 	{ "People", "Conversations are short scenes: pick a reply. Each person loves one tone of talk and hates another - watch their reactions and learn. Gifts work the same way." },
 	{ "Romance", "Flirt by day, date in the evening, spend the night together. Lovers can become spouses. Affairs and multiple lovers risk jealousy and scandal." },

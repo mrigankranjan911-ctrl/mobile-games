@@ -88,17 +88,46 @@ local NAMES = {
 }
 local function new_name() cr.name = NAMES[cr.sex][math.random(#NAMES[cr.sex])] end
 
+local function stop_editing()
+	cr.editing = false
+	app.text_handler = nil
+	gui.hide_keyboard()
+	cr.name = (cr.name or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if cr.name == "" then new_name() end
+end
+
 SC.create = function()
 	if not cr.name then new_name() end
 	ui.background("loc_home", 0.35)
-	app.header("A new life", function() app.go("title") end)
+	app.header("A new life", function() stop_editing(); app.go("title") end)
 	ui.panel("parchment", 30, 150, 660, 900)
 	local race, cls = D.RACES[cr.race], D.CLASSES[cr.class]
-	ui.ink(cr.name, 60, 186, 600, { font = F.title, align = "center" })
-	ui.button("New name", 230, 260, 260, 64, function() new_name(); app.refresh() end, { style = "parchment", font = F.small })
+	-- name field: tap to type
+	ui.ink("Your name", 60, 172, 600, { font = F.small, align = "center", color = C.ink2 })
+	local fb = ui.button("", 90, 204, 540, 78, function()
+		cr.editing = true
+		app.text_handler = function(kind, t)
+			if kind == "text" then
+				t = t:gsub("[^%w%s'%-]", "")
+				if #cr.name + #t <= 16 then cr.name = cr.name .. t end
+			elseif kind == "back" then cr.name = cr.name:sub(1, -2)
+			elseif kind == "enter" then stop_editing() end
+			app.refresh()
+		end
+		gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false)
+		app.refresh()
+	end, { style = "ghost" })
+	ui.box(90, 204, 540, 78, cr.editing and vmath.vector4(1, 0.97, 0.88, 1) or vmath.vector4(0.93, 0.87, 0.74, 1))
+	ui.ink(cr.name .. (cr.editing and "|" or ""), 100, 216, 520, { font = F.head, align = "center" })
+	if not cr.editing then ui.ink("tap to edit", 470, 252, 150, { font = F.small, color = C.ink2, align = "right" }) end
+	if cr.editing then
+		ui.button("Done", 250, 292, 220, 60, function() stop_editing(); app.refresh() end, { font = F.small })
+	else
+		ui.button("Random name", 230, 292, 260, 60, function() new_name(); app.refresh() end, { style = "parchment", font = F.small })
+	end
 	local y = 360
-	ui.button("Man", 60, y, 290, 80, function() cr.sex = "m"; new_name(); app.refresh() end, { selected = cr.sex == "m" })
-	ui.button("Woman", 370, y, 290, 80, function() cr.sex = "f"; new_name(); app.refresh() end, { selected = cr.sex == "f" })
+	ui.button("Man", 60, y, 290, 80, function() stop_editing(); cr.sex = "m"; app.refresh() end, { selected = cr.sex == "m" })
+	ui.button("Woman", 370, y, 290, 80, function() stop_editing(); cr.sex = "f"; app.refresh() end, { selected = cr.sex == "f" })
 	y = 470
 	ui.button("<", 60, y, 90, 80, function() cr.race = (cr.race - 2) % #D.RACES + 1; app.refresh() end)
 	ui.ink(race.name, 150, y + 20, 420, { font = F.head, align = "center" })
@@ -115,9 +144,11 @@ SC.create = function()
 	end
 	ui.ink(table.concat(lines, "    "), 70, 730, 580, { font = F.body, align = "center" })
 	ui.button("Randomise", 230, 900, 260, 70, function()
+		stop_editing()
 		cr.sex = math.random() < 0.5 and "m" or "f"; cr.race = math.random(#D.RACES); cr.class = math.random(#D.CLASSES); new_name(); app.refresh()
 	end, { style = "parchment", font = F.small })
 	ui.button("Begin", 170, 1090, 380, 100, function()
+		stop_editing()
 		sim.new_game({ name = cr.name, sex = cr.sex, race = race.id, class = cls.id })
 		cr.name = nil
 		app.save()
@@ -130,30 +161,50 @@ end
 ------------------------------------------------------------------------------
 -- MAP (the hub)
 ------------------------------------------------------------------------------
+-- race tints for the player's crest
+local CREST = { human = { 0.45, 0.25, 0.15 }, elf = { 0.18, 0.38, 0.26 }, dwarf = { 0.42, 0.3, 0.12 }, orc = { 0.28, 0.36, 0.14 }, halfling = { 0.4, 0.32, 0.18 }, fae = { 0.32, 0.22, 0.45 } }
+
+function app.player_badge(cx, cy, size)
+	local st, p = S(), S().player
+	local c = CREST[p.race] or CREST.human
+	ui.icon("circle", cx, cy, size + 10, C.gold)
+	ui.icon("circle", cx, cy, size, vmath.vector4(c[1], c[2], c[3], 1))
+	ui.text(p.name:sub(1, 1):upper(), cx - size / 2, cy - size * 0.36, size, { font = F.title, align = "center", color = C.gold })
+	-- level badge
+	local bx, by = cx + size * 0.36, cy + size * 0.36
+	ui.icon("circle", bx, by, 52, C.ink)
+	ui.icon("circle", bx, by, 46, vmath.vector4(0.55, 0.3, 0.7, 1))
+	ui.text(tostring(p.level), bx - 26, by - 17, 52, { font = F.bold, align = "center" })
+end
+
 local function hud()
 	local st, p = S(), S().player
-	ui.panel("dark", -20, -20, 760, 200)
-	ui.text(p.name, 30, 22, 330, { font = F.head, color = C.gold })
-	ui.text("Level " .. p.level .. "  " .. D.RANKS[st.rank], 30, 64, 330, { font = F.small })
-	ui.bar(30, 98, 300, 22, p.xp, sim.xp_need(p.level), C.level)
-	ui.icon("i_coin", 370, 40, 34, C.coin); ui.text(tostring(st.coin), 392, 24, 120, { font = F.bold })
-	ui.icon("i_star", 370, 82, 34, C.gold); ui.text(tostring(st.renown), 392, 66, 120, { font = F.bold })
-	ui.icon("i_heart", 500, 40, 30, C.bad); ui.text(p.hp .. "/" .. sim.maxhp(), 522, 24, 120, { font = F.small })
-	ui.text("Cond " .. p.condition, 498, 68, 140, { font = F.small, color = C.good })
+	ui.panel("dark", -20, -20, 760, 190)
+	app.button_badge = nil
+	ui.button("", 12, 12, 130, 130, function() app.go("character", { back = "map" }) end, { style = "ghost" })
+	app.player_badge(72, 70, 104)
+	ui.text(p.name, 150, 16, 300, { font = F.head, color = C.gold })
+	ui.text("Level " .. p.level .. " " .. D.CLASS_BY_ID[p.class].name .. "  -  " .. D.RANKS[st.rank], 150, 56, 330, { font = F.small })
+	ui.bar(150, 90, 300, 24, p.xp, sim.xp_need(p.level), C.level, "XP " .. p.xp .. " / " .. sim.xp_need(p.level))
+	ui.icon("i_coin", 488, 30, 30, C.coin); ui.text(tostring(st.coin), 508, 14, 100, { font = F.bold })
+	ui.icon("i_star", 488, 70, 30, C.gold); ui.text(tostring(st.renown), 508, 54, 100, { font = F.bold })
+	ui.icon("i_heart", 488, 110, 26, C.bad); ui.text(p.hp .. "/" .. sim.maxhp(), 508, 96, 110, { font = F.small })
 	help_button(640, 12)
-	-- time pips
-	ui.text(sim.date_text(), 30, 134, 400, { font = F.small, color = C.dim })
+	ui.text("Cond " .. p.condition, 612, 96, 100, { font = F.small, color = C.good })
+	-- time of day + objective
 	for i = 1, st.slots_max do
 		local used = i < st.slot
-		local icon = (i >= 4) and "i_moon" or "i_sun"
-		ui.icon(icon, 452 + (i - 1) * 46, 146, 34, used and vmath.vector4(0.35, 0.32, 0.3, 1) or (i == st.slot and C.gold or C.text))
+		ui.icon((i >= 4) and "i_moon" or "i_sun", 168 + (i - 1) * 38, 140, 28, used and vmath.vector4(0.35, 0.32, 0.3, 1) or (i == st.slot and C.gold or C.text))
 	end
+	ui.text(sim.slot_name() .. "  -  " .. sim.date_text(), 168 + st.slots_max * 38, 126, 520, { font = F.small, color = C.dim })
 end
 
 SC.map = function()
 	local st = S()
 	if st.slot > st.slots_max then app.end_week() return end
-	ui.background("map")
+	-- blurred-look fill for tall screens, then the map at exact 720x1280 so targets match the art
+	ui.img(ui.bg_tex("map"), -120, -213, 960, 1706, vmath.vector4(0.35, 0.33, 0.3, 1))
+	ui.img(ui.bg_tex("map"), 0, 0, 720, 1280)
 	hud()
 	local s = story.step()
 	for _, l in ipairs(D.LOCATIONS) do
@@ -181,10 +232,12 @@ SC.map = function()
 			gui.animate(st_, "position.y", gui.get_position(st_).y + 14, gui.EASING_INOUTSINE, 0.7, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
 		end
 	end
-	-- objective banner
-	local obj = story.objective()
-	ui.panel("dark", 20, 1050, 680, 74)
-	ui.text(story.title() .. ": " .. obj, 40, 1060, 640, { font = F.small, color = C.gold })
+	-- objective banner (under the HUD, clear of the castle)
+	local obj = story.title() .. ": " .. story.objective()
+	local ow = math.min(690, ui.str_w(F.small, obj) + 70)
+	local oh = ui.text_height(obj, ow - 40, F.small) + 20
+	ui.panel("dark", 360 - ow / 2, 300, ow, oh)
+	ui.text(obj, 360 - ow / 2 + 20, 310, ow - 40, { font = F.small, color = C.gold, align = "center" })
 	-- bottom bar
 	local bw = 136
 	local bar = { { "Journal", "i_book", "journal" }, { "People", "i_person", "people" }, { "You", "i_sword", "character" }, { "Bag", "i_bag", "bag" } }
@@ -220,7 +273,7 @@ local ACTIVITIES = {
 local function do_activity(loc, id)
 	local st = S()
 	local v = st.visit
-	local function done() v.activity_done = true; app.save() end
+	local function done() v.activity_done = true; v.spent = true; app.save() end
 	if id == "rest" then done(); app.msg(sim.rest(), "good", "Rest")
 	elseif id == "pray" then done(); app.msg(sim.pray(), "good", "Prayer")
 	elseif id == "alms" then
@@ -295,6 +348,7 @@ SC.location = function(a)
 		a.fresh = false
 		local sv = story.on_visit(a.loc)
 		if sv then
+			v.spent = true
 			if sv.kind == "fight" then
 				app.popup({ title = story.title(), text = sv.pre or "Your foe awaits.", buttons = { { "Fight!", function() story.start_fight(sv); app.go("combat", {}) end } } })
 			else
@@ -311,7 +365,7 @@ SC.location = function(a)
 			end
 		elseif not st.tutorial.location then
 			st.tutorial.location = true
-			app.msg("Tap a person to talk. Each place also has an activity you can do once per visit.\n\nWhen you're done, Leave - that moves time on to the next slot.", "info", "Out and about")
+			app.msg("Tap a person to talk. Each place also has an activity you can do once per visit.\n\nChanged your mind? Go back to the map for free - time only moves on once you've done something here.", "info", "Out and about")
 		end
 	end
 	-- people
@@ -359,11 +413,23 @@ SC.location = function(a)
 		end
 	end
 	local last = st.slot >= st.slots_max
-	ui.button(last and "Leave - end the week" or ("Leave  (ends " .. sim.slot_name() .. ")"), 36, 1130, 648, 96, function()
-		local week_over = sim.leave()
-		app.save()
-		if week_over then app.end_week() else app.go("map") end
-	end, { font = F.head })
+	local spent = v.activity_done or v.spent or next(v.talked) ~= nil
+	if not spent then
+		ui.button("Back to map  (no time spent)", 36, 1130, 648, 96, function()
+			sim.go_back(); app.save(); app.go("map")
+		end, { font = F.bold })
+	else
+		ui.button(last and "Leave - end the week" or ("Leave  (ends " .. sim.slot_name() .. ")"), 36, 1130, 648, 96, function()
+			local function go_on()
+				local week_over = sim.leave()
+				app.save()
+				if week_over then app.end_week() else app.go("map") end
+			end
+			if last then
+				app.popup({ title = "End the week?", text = "This is your last slot. Leaving ends the week.", buttons = { { "End the week", go_on }, { "Stay a while" } } })
+			else go_on() end
+		end, { font = F.head })
+	end
 	app.show_toasts()
 end
 

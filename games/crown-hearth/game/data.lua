@@ -34,7 +34,7 @@ M.SEASONS = { "Spring", "Summer", "Autumn", "Winter" }
 
 -- Locations (x, y = tap target on the 720x1280 map)
 M.LOCATIONS = {
-	{ id = "home", name = "Your cottage", x = 175, y = 1050, bg = "loc_home",
+	{ id = "home", name = "Your cottage", x = 175, y = 1035, bg = "loc_home",
 	  verb = "Rest", desc = "Rest, change your gear, spend time with your household." },
 	{ id = "market", name = "Market square", x = 350, y = 545, bg = "loc_market",
 	  verb = "Trade", desc = "Haggle goods for coin. Buy gifts and gear." },
@@ -44,7 +44,7 @@ M.LOCATIONS = {
 	  verb = "Quests", desc = "Take on quests for coin, renown and experience. Spar to train." },
 	{ id = "chapel", name = "Chapel of the Dawn", x = 510, y = 420, bg = "loc_chapel",
 	  verb = "Pray", desc = "Pray to recover. Give alms. Weddings are held here." },
-	{ id = "castle", name = "Thornmere Castle", x = 370, y = 150, bg = "loc_castle",
+	{ id = "castle", name = "Thornmere Castle", x = 370, y = 215, bg = "loc_castle",
 	  verb = "Petition", desc = "The Baroness's court. Commoners are turned away at the gate." },
 	{ id = "forest", name = "Hollow Wood", x = 600, y = 880, bg = "loc_forest",
 	  verb = "Hunt", desc = "Hunt game, gather herbs, risk an encounter." },
