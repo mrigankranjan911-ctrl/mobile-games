@@ -41,8 +41,9 @@ SC.combat = function(a)
 	ui.text(c.name, 30, 30, 520, { font = F.head, color = C.gold })
 	app.help_button(640, 16)
 	-- foe
-	local art = D.ENEMIES[c.foe] and D.ENEMIES[c.foe].art
+	local art = (D.ENEMIES[c.foe] and D.ENEMIES[c.foe].art) or "e06"
 	local tex = ui.enemy_tex(art)
+	if c.ctx.kind == "rival" and st.rival and st.npcs[st.rival] then tex = ui.portrait_tex(st.npcs[st.rival].p) end
 	local foe
 	if tex then
 		foe = ui.portrait(nil, 170, 130, 380)

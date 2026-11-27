@@ -218,14 +218,14 @@ M.CAST = {
 	{ p = "p42", first = "Adela", house = "Grainger", race = "human", sex = "f", rank = 1, prof = "Miller", age = 37 },
 	{ p = "p43", first = "Piers", house = "Marrow", race = "human", sex = "m", rank = 1, prof = "Fisher", age = 46 },
 	{ p = "p44", first = "Pip", house = "Burrows", race = "halfling", sex = "m", rank = 1, prof = "Stablehand", age = 25 },
-	{ p = "p45", first = "Mei", house = "Silkwater", race = "human", sex = "f", rank = 1, prof = "Weaver", age = 50, pending = true },
-	{ p = "p46", first = "Ugra", house = "Tubwell", race = "orc", sex = "f", rank = 1, prof = "Washerwoman", age = 51, pending = true },
-	{ p = "p47", first = "Priya", house = "Fieldstone", race = "human", sex = "f", rank = 1, prof = "Farmhand", age = 30, pending = true },
-	{ p = "p48", first = "Runa", house = "Fleece", race = "dwarf", sex = "f", rank = 1, prof = "Shepherd", age = 70, pending = true },
-	{ p = "p49", first = "Faelar", house = "Tidewater", race = "elf", sex = "m", rank = 1, prof = "Fisher", age = 130, pending = true },
-	{ p = "p50", first = "Quill", house = "Duskmantle", race = "fae", sex = "m", rank = 2, prof = "Barman", age = 32, pending = true },
-	{ p = "p51", first = "Arjun", house = "Inkwell", race = "human", sex = "m", rank = 2, prof = "Scholar", age = 30, pending = true },
-	{ p = "p52", first = "Elsa", house = "Blackmere", race = "human", sex = "f", rank = 3, prof = "Lady-in-waiting", age = 30, pending = true },
+	{ p = "p45", first = "Mei", house = "Silkwater", race = "human", sex = "f", rank = 1, prof = "Weaver", age = 50 },
+	{ p = "p46", first = "Ugra", house = "Tubwell", race = "orc", sex = "f", rank = 1, prof = "Washerwoman", age = 51 },
+	{ p = "p47", first = "Priya", house = "Fieldstone", race = "human", sex = "f", rank = 1, prof = "Farmhand", age = 30 },
+	{ p = "p48", first = "Runa", house = "Fleece", race = "dwarf", sex = "f", rank = 1, prof = "Shepherd", age = 70 },
+	{ p = "p49", first = "Faelar", house = "Tidewater", race = "elf", sex = "m", rank = 1, prof = "Fisher", age = 130 },
+	{ p = "p50", first = "Quill", house = "Duskmantle", race = "fae", sex = "m", rank = 2, prof = "Barman", age = 32 },
+	{ p = "p51", first = "Arjun", house = "Inkwell", race = "human", sex = "m", rank = 2, prof = "Scholar", age = 30 },
+	{ p = "p52", first = "Elsa", house = "Blackmere", race = "human", sex = "f", rank = 3, prof = "Lady-in-waiting", age = 30 },
 }
 
 -- Where people spend each slot, by profession keyword: {morning, midday, afternoon, evening, night}

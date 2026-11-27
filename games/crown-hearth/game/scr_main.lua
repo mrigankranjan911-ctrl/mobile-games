@@ -6,6 +6,8 @@ local D = require("game.data")
 local C, F = ui.COL, ui.FONT
 local SC = app.screens
 
+local face = require("game.face")
+local FD = require("game.face_data")
 local function S() return sim.state() end
 
 -- small shared header for sub-screens
@@ -36,7 +38,7 @@ SC.title = function()
 	ui.button("How to play", 170, y + 116, 380, 84, function() app.go("help", { back = { name = "title", args = {} } }) end)
 	ui.button("", 620, 30, 70, 70, function() app.go("settings", { from = "title" }) end, { style = "ghost" })
 	ui.icon("i_gear", 655, 65, 56, C.gold)
-	ui.text("V2 preview", 40, 1220, 640, { font = F.small, color = C.dim, align = "center" })
+	ui.text("V3 preview", 40, 1220, 640, { font = F.small, color = C.dim, align = "center" })
 end
 
 SC.help = function(a)
@@ -81,7 +83,7 @@ end
 ------------------------------------------------------------------------------
 -- CHARACTER CREATION (identity + discipline; the painted face creator plugs in here)
 ------------------------------------------------------------------------------
-local cr = { sex = "f", race = 1, class = 1 }
+local cr = { sex = "f", race = 1, class = 1, tab = "who" }
 local NAMES = {
 	m = { "Aldwin", "Bastian", "Cedric", "Dorian", "Edric", "Fenwick", "Garrick", "Leofric", "Roderick", "Tristan" },
 	f = { "Aveline", "Brienne", "Celestine", "Elinor", "Genevieve", "Isabeau", "Lysandra", "Morwen", "Rosamund", "Seraphine" },
@@ -89,73 +91,137 @@ local NAMES = {
 local function new_name() cr.name = NAMES[cr.sex][math.random(#NAMES[cr.sex])] end
 
 local function stop_editing()
+	if cr.editing then gui.hide_keyboard() end
 	cr.editing = false
 	app.text_handler = nil
-	gui.hide_keyboard()
 	cr.name = (cr.name or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	if cr.name == "" then new_name() end
 end
 
+-- a row of colour swatches; list entries are { name, tint } (tint nil = natural)
+local NORMS = { hair = 0.72, eyes = 0.45, lips = 0.75, skin = 0.85, brow = 0.75 }
+local function swatches(label, y, list, key, norm)
+	ui.ink(label, 50, y + 12, 150, { font = F.small })
+	local n = #list
+	local size = math.min(56, math.floor((470 - (n - 1) * 8) / n))
+	for i, e in ipairs(list) do
+		local x = 200 + (i - 1) * (size + 8)
+		local sel = cr.look[key] == i
+		ui.button("", x, y, size, size, function() cr.look[key] = i; app.refresh() end, { style = "ghost" })
+		if sel then ui.box(x - 4, y - 4, size + 8, size + 8, C.ink) end
+		local t = e[2]
+		if t then
+			ui.box(x, y, size, size, vmath.vector4(math.min(1, t[1] * norm), math.min(1, t[2] * norm), math.min(1, t[3] * norm), 1))
+		else
+			ui.box(x, y, size, size, vmath.vector4(0.85, 0.78, 0.64, 1))
+			ui.ink("N", x, y + size / 2 - 15, size, { font = F.bold, align = "center" })
+		end
+	end
+end
+
+local function chooser(label, y, value, prev, nxt)
+	ui.ink(label, 50, y + 18, 150, { font = F.small })
+	ui.button("<", 200, y, 76, 64, prev, { font = F.head })
+	ui.ink(value, 276, y + 14, 318, { font = F.bold, align = "center" })
+	ui.button(">", 594, y, 76, 64, nxt, { font = F.head })
+end
+
 SC.create = function()
 	if not cr.name then new_name() end
+	local race, cls = D.RACES[cr.race], D.CLASSES[cr.class]
+	cr.look = face.fix(cr.look or face.default_look(race.id), race.id)
 	ui.background("loc_home", 0.35)
 	app.header("A new life", function() stop_editing(); app.go("title") end)
-	ui.panel("parchment", 30, 150, 660, 900)
-	local race, cls = D.RACES[cr.race], D.CLASSES[cr.class]
-	-- name field: tap to type
-	ui.ink("Your name", 60, 172, 600, { font = F.small, align = "center", color = C.ink2 })
-	local fb = ui.button("", 90, 204, 540, 78, function()
-		cr.editing = true
-		app.text_handler = function(kind, t)
-			if kind == "text" then
-				t = t:gsub("[^%w%s'%-]", "")
-				if #cr.name + #t <= 16 then cr.name = cr.name .. t end
-			elseif kind == "back" then cr.name = cr.name:sub(1, -2)
-			elseif kind == "enter" then stop_editing() end
+	-- live portrait
+	ui.box(195, 135, 330, 330, C.gold)
+	face.draw(cr.look, race.id, cr.sex, 200, 140, 320)
+	-- tabs
+	ui.button("Who you are", 30, 484, 320, 72, function() stop_editing(); cr.tab = "who"; app.refresh() end, { selected = cr.tab == "who", font = F.small })
+	ui.button("How you look", 370, 484, 320, 72, function() stop_editing(); cr.tab = "look"; app.refresh() end, { selected = cr.tab == "look", font = F.small })
+	ui.panel("parchment", 24, 570, 672, 500)
+	if cr.tab == "who" then
+		ui.button("", 50, 596, 440, 72, function()
+			cr.editing = true
+			app.text_handler = function(kind, t)
+				if kind == "text" then
+					t = t:gsub("[^%w%s'%-]", "")
+					if #cr.name + #t <= 16 then cr.name = cr.name .. t end
+				elseif kind == "back" then cr.name = cr.name:sub(1, -2)
+				elseif kind == "enter" then stop_editing() end
+				app.refresh()
+			end
+			gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false)
 			app.refresh()
+		end, { style = "ghost" })
+		ui.box(50, 596, 440, 72, cr.editing and vmath.vector4(1, 0.97, 0.88, 1) or vmath.vector4(0.93, 0.87, 0.74, 1))
+		ui.ink(cr.name .. (cr.editing and "|" or ""), 60, 607, 420, { font = F.head, align = "center" })
+		if cr.editing then
+			ui.button("Done", 506, 596, 164, 72, function() stop_editing(); app.refresh() end, { font = F.small })
+		else
+			ui.button("Random", 506, 596, 164, 72, function() new_name(); app.refresh() end, { style = "parchment", font = F.small })
+			ui.ink("tap your name to type", 50, 672, 440, { font = F.small, color = C.ink2, align = "center" })
 		end
-		gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false)
-		app.refresh()
-	end, { style = "ghost" })
-	ui.box(90, 204, 540, 78, cr.editing and vmath.vector4(1, 0.97, 0.88, 1) or vmath.vector4(0.93, 0.87, 0.74, 1))
-	ui.ink(cr.name .. (cr.editing and "|" or ""), 100, 216, 520, { font = F.head, align = "center" })
-	if not cr.editing then ui.ink("tap to edit", 470, 252, 150, { font = F.small, color = C.ink2, align = "right" }) end
-	if cr.editing then
-		ui.button("Done", 250, 292, 220, 60, function() stop_editing(); app.refresh() end, { font = F.small })
+		ui.button("Man", 50, 712, 300, 72, function() stop_editing(); cr.sex = "m"; app.refresh() end, { selected = cr.sex == "m" })
+		ui.button("Woman", 370, 712, 300, 72, function() stop_editing(); cr.sex = "f"; app.refresh() end, { selected = cr.sex == "f" })
+		chooser("Race", 800, race.name, function() stop_editing(); cr.race = (cr.race - 2) % #D.RACES + 1; app.refresh() end,
+			function() stop_editing(); cr.race = cr.race % #D.RACES + 1; app.refresh() end)
+		chooser("Discipline", 880, cls.name, function() stop_editing(); cr.class = (cr.class - 2) % #D.CLASSES + 1; app.refresh() end,
+			function() stop_editing(); cr.class = cr.class % #D.CLASSES + 1; app.refresh() end)
+		local lines = {}
+		for _, st in ipairs(D.STATS) do
+			table.insert(lines, D.STAT_NAMES[st]:sub(1, 3) .. " " .. (3 + (race.bonus[st] or 0) + (cls.bonus[st] or 0)))
+		end
+		ui.ink(cls.desc .. "\n" .. table.concat(lines, "   "), 50, 962, 620, { font = F.small, align = "center", color = C.ink2 })
 	else
-		ui.button("Random name", 230, 292, 260, 60, function() new_name(); app.refresh() end, { style = "parchment", font = F.small })
+		local st = FD.STYLES[cr.look.style]
+		chooser("Hairstyle", 590, st.name, function() cr.look.style = (cr.look.style - 2) % #FD.STYLES + 1; app.refresh() end,
+			function() cr.look.style = cr.look.style % #FD.STYLES + 1; app.refresh() end)
+		swatches("Hair colour", 672, FD.HAIR, "hair", NORMS.hair)
+		chooser("Brows", 742, FD.BROW[cr.look.brow][1], function() cr.look.brow = (cr.look.brow - 2) % #FD.BROW + 1; app.refresh() end,
+			function() cr.look.brow = cr.look.brow % #FD.BROW + 1; app.refresh() end)
+		swatches("Skin", 822, FD.SKIN[race.id], "skin", NORMS.skin)
+		swatches("Eyes", 892, FD.EYES, "eyes", NORMS.eyes)
+		swatches("Lips", 962, FD.LIPS, "lips", NORMS.lips)
 	end
-	local y = 360
-	ui.button("Man", 60, y, 290, 80, function() stop_editing(); cr.sex = "m"; app.refresh() end, { selected = cr.sex == "m" })
-	ui.button("Woman", 370, y, 290, 80, function() stop_editing(); cr.sex = "f"; app.refresh() end, { selected = cr.sex == "f" })
-	y = 470
-	ui.button("<", 60, y, 90, 80, function() cr.race = (cr.race - 2) % #D.RACES + 1; app.refresh() end)
-	ui.ink(race.name, 150, y + 20, 420, { font = F.head, align = "center" })
-	ui.button(">", 570, y, 90, 80, function() cr.race = cr.race % #D.RACES + 1; app.refresh() end)
-	y = 570
-	ui.button("<", 60, y, 90, 80, function() cr.class = (cr.class - 2) % #D.CLASSES + 1; app.refresh() end)
-	ui.ink(cls.name, 150, y + 20, 420, { font = F.head, align = "center" })
-	ui.button(">", 570, y, 90, 80, function() cr.class = cr.class % #D.CLASSES + 1; app.refresh() end)
-	ui.ink(cls.desc, 60, 668, 600, { font = F.small, align = "center", color = C.ink2 })
-	local lines = {}
-	for _, s in ipairs(D.STATS) do
-		local v = 3 + (race.bonus[s] or 0) + (cls.bonus[s] or 0)
-		table.insert(lines, D.STAT_NAMES[s] .. " " .. v)
-	end
-	ui.ink(table.concat(lines, "    "), 70, 730, 580, { font = F.body, align = "center" })
-	ui.button("Randomise", 230, 900, 260, 70, function()
+	ui.button("Randomise", 30, 1090, 210, 96, function()
 		stop_editing()
-		cr.sex = math.random() < 0.5 and "m" or "f"; cr.race = math.random(#D.RACES); cr.class = math.random(#D.CLASSES); new_name(); app.refresh()
-	end, { style = "parchment", font = F.small })
-	ui.button("Begin", 170, 1090, 380, 100, function()
+		if cr.tab == "who" then
+			cr.sex = math.random() < 0.5 and "m" or "f"; cr.race = math.random(#D.RACES); cr.class = math.random(#D.CLASSES); new_name()
+		end
+		cr.look = face.random_look(D.RACES[cr.race].id)
+		app.refresh()
+	end, { font = F.small })
+	ui.button("Begin", 260, 1090, 430, 96, function()
 		stop_editing()
-		sim.new_game({ name = cr.name, sex = cr.sex, race = race.id, class = cls.id })
-		cr.name = nil
+		sim.new_game({ name = cr.name, sex = cr.sex, race = race.id, class = cls.id, look = cr.look })
+		cr.name = nil; cr.look = nil; cr.tab = "who"
 		app.save()
 		app.go("map")
 		app.msg("You arrive in the Vale of Thornmere with 30 coin and a name nobody knows.\n\nEach week has five time slots. Tap a place on the map to spend the morning there.",
 			"info", "Welcome")
 	end, { font = F.head })
+end
+
+-- change your look later (from the character sheet)
+SC.restyle = function(a)
+	local p = S().player
+	p.look = face.fix(p.look or face.default_look(p.race), p.race)
+	cr.look = p.look
+	ui.background("loc_home", 0.35)
+	app.header("Your appearance", function() app.save(); app.go("character", { back = a.back }) end)
+	ui.box(195, 135, 330, 330, C.gold)
+	face.draw(p.look, p.race, p.sex, 200, 140, 320)
+	ui.panel("parchment", 24, 500, 672, 500)
+	local FDs = FD.STYLES[p.look.style]
+	chooser("Hairstyle", 520, FDs.name, function() p.look.style = (p.look.style - 2) % #FD.STYLES + 1; app.refresh() end,
+		function() p.look.style = p.look.style % #FD.STYLES + 1; app.refresh() end)
+	swatches("Hair colour", 602, FD.HAIR, "hair", NORMS.hair)
+	chooser("Brows", 672, FD.BROW[p.look.brow][1], function() p.look.brow = (p.look.brow - 2) % #FD.BROW + 1; app.refresh() end,
+		function() p.look.brow = p.look.brow % #FD.BROW + 1; app.refresh() end)
+	swatches("Skin", 752, FD.SKIN[p.race], "skin", NORMS.skin)
+	swatches("Eyes", 822, FD.EYES, "eyes", NORMS.eyes)
+	swatches("Lips", 892, FD.LIPS, "lips", NORMS.lips)
+	ui.button("Done", 170, 1060, 380, 96, function() app.save(); app.go("character", { back = a.back }) end, { font = F.head })
 end
 
 ------------------------------------------------------------------------------
@@ -167,9 +233,10 @@ local CREST = { human = { 0.45, 0.25, 0.15 }, elf = { 0.18, 0.38, 0.26 }, dwarf 
 function app.player_badge(cx, cy, size)
 	local st, p = S(), S().player
 	local c = CREST[p.race] or CREST.human
+	if not p.look then p.look = face.default_look(p.race) end
 	ui.icon("circle", cx, cy, size + 10, C.gold)
 	ui.icon("circle", cx, cy, size, vmath.vector4(c[1], c[2], c[3], 1))
-	ui.text(p.name:sub(1, 1):upper(), cx - size / 2, cy - size * 0.36, size, { font = F.title, align = "center", color = C.gold })
+	face.draw(p.look, p.race, p.sex, cx - size / 2, cy - size / 2, size, { circle = true })
 	-- level badge
 	local bx, by = cx + size * 0.36, cy + size * 0.36
 	ui.icon("circle", bx, by, 52, C.ink)

@@ -39,6 +39,7 @@ function M.clear()
 	for i = #nodes, 1, -1 do gui.delete_node(nodes[i]) end
 	nodes = {}
 	buttons = {}
+	frame_used = {}
 end
 
 local function track(n, parent)
@@ -51,7 +52,10 @@ end
 -- textures (loaded on demand from bundled resources)
 ------------------------------------------------------------------------------
 local tex_order = {}
+local frame_used = {}
+local KEEP = { ui_ = true }   -- UI chrome stays loaded
 function M.texture(id, path)
+	frame_used[id] = true
 	if textures[id] then return id end
 	local ok, data = pcall(sys.load_resource, path)
 	if not ok or not data then return nil end
@@ -60,13 +64,14 @@ function M.texture(id, path)
 	gui.new_texture(id, img.width, img.height, img.type, img.buffer, false)
 	textures[id] = true
 	table.insert(tex_order, id)
-	if #tex_order > 70 then
-		for i = 1, #tex_order do
-			local old = tex_order[i]
-			local pre = old:sub(1, 3)
-			if pre == "pt_" or pre == "bg_" or pre == "en_" then
-				gui.delete_texture(old); textures[old] = nil; table.remove(tex_order, i); break
-			end
+	-- keep GPU memory bounded: drop the oldest texture not used on the current screen
+	local i = 1
+	while #tex_order > 60 and i <= #tex_order do
+		local old = tex_order[i]
+		if not KEEP[old:sub(1, 3)] and not frame_used[old] then
+			gui.delete_texture(old); textures[old] = nil; table.remove(tex_order, i)
+		else
+			i = i + 1
 		end
 	end
 	return id
@@ -318,6 +323,8 @@ end
 
 -- raw node creation for animated minigame pieces (caller owns lifetime via clear)
 function M.track(n) return track(n) end
+-- register a node already parented elsewhere so clear() removes it (children first)
+function M.track_child(n) table.insert(nodes, n); return n end
 M.Y = Y
 
 function M._buttons() return buttons end
