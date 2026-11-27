@@ -33,7 +33,8 @@ jobs:
             --platform armv7-android \
             --architectures armv7-android,arm64-android \
             --bundle-format apk \
-            --variant debug \
+            --variant release \
+            --strip-executable \
             --archive \
             --bundle-output out \
             resolve distclean build bundle
