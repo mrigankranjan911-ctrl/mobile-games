@@ -8,3 +8,4 @@ Every push to `main` builds Android APKs via GitHub Actions and publishes them t
 | Game | Folder |
 |---|---|
 | Pipeline test (tap to change colour) | `games/hello-test` |
+| Crown & Hearth: fantasy life sim, from commoner to landholder (prototype) | `games/crown-hearth` |

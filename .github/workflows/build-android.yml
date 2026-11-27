@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [hello-test]
+        game: [hello-test, crown-hearth]
     steps:
       - uses: actions/checkout@v4
 

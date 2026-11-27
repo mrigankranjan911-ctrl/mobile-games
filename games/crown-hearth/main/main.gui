@@ -1,0 +1,22 @@
+script: "/main/main.gui_script"
+fonts {
+  name: "body"
+  font: "/main/fonts/body.font"
+}
+fonts {
+  name: "small"
+  font: "/main/fonts/small.font"
+}
+fonts {
+  name: "title"
+  font: "/main/fonts/title.font"
+}
+background_color {
+  x: 0.11
+  y: 0.09
+  z: 0.08
+  w: 1.0
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 2048

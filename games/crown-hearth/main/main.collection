@@ -1,0 +1,10 @@
+name: "main"
+scale_along_z: 0
+embedded_instances {
+  id: "audio"
+  data: "components {\n  id: \"tap\"\n  component: \"/audio/tap.sound\"\n}\ncomponents {\n  id: \"deny\"\n  component: \"/audio/deny.sound\"\n}\ncomponents {\n  id: \"good\"\n  component: \"/audio/good.sound\"\n}\ncomponents {\n  id: \"bad\"\n  component: \"/audio/bad.sound\"\n}\ncomponents {\n  id: \"love\"\n  component: \"/audio/love.sound\"\n}\ncomponents {\n  id: \"hit\"\n  component: \"/audio/hit.sound\"\n}\ncomponents {\n  id: \"strike\"\n  component: \"/audio/strike.sound\"\n}\ncomponents {\n  id: \"fanfare\"\n  component: \"/audio/fanfare.sound\"\n}\ncomponents {\n  id: \"music\"\n  component: \"/audio/music.sound\"\n}\n"
+}
+embedded_instances {
+  id: "ui"
+  data: "components {\n  id: \"gui\"\n  component: \"/main/main.gui\"\n}\n"
+}

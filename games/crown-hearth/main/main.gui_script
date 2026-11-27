@@ -1,0 +1,569 @@
+local ui = require("game.ui")
+local sim = require("game.sim")
+local D = require("game.data")
+local C = ui.COL
+local F = ui.FONT
+
+local SAVE = sys.get_save_file("crown_hearth", "save1")
+local SETTINGS = sys.get_save_file("crown_hearth", "settings")
+
+local screen = {}      -- screen builders
+local nav = { name = "title" }
+local popup_queue = {}
+local current_popup
+
+local function S() return sim.state() end
+
+local function save_game()
+	if S() then sys.save(SAVE, S()) end
+end
+
+local function save_settings() sys.save(SETTINGS, ui.settings) end
+
+local function has_save()
+	local t = sys.load(SAVE)
+	return t and t.version == 1 and t.player ~= nil
+end
+
+local function go(name, args)
+	nav = { name = name, args = args or {} }
+	ui.clear()
+	ui.box(-400, -800, 1520, 2880, C.bg) -- oversize background for tall phones
+	screen[name](nav.args)
+	if current_popup then screen._popup(current_popup) end
+end
+
+local function refresh() go(nav.name, nav.args) end
+
+-- modal message: text, mood, on_close
+local function popup(text, mood, on_close, title)
+	table.insert(popup_queue, { text = text, mood = mood, on_close = on_close, title = title })
+	if not current_popup then
+		current_popup = table.remove(popup_queue, 1)
+		refresh()
+		if current_popup then
+			local m = current_popup.mood
+			if m == "good" or m == "coin" then ui.sfx("good") elseif m == "bad" then ui.sfx("bad") elseif m == "love" then ui.sfx("love") end
+		end
+	end
+end
+
+local function close_popup()
+	local p = current_popup
+	current_popup = table.remove(popup_queue, 1)
+	if p and p.on_close then p.on_close() else refresh() end
+	if current_popup and nav then refresh() end
+end
+
+screen._popup = function(p)
+	ui.box(-400, -800, 1520, 2880, C.shade)
+	local w = 640
+	local th = ui.text_height(p.text, w - 60)
+	local h = math.max(260, th + 190 + (p.title and 60 or 0))
+	local y = (ui.H - h) / 2
+	local col = C[p.mood or "info"] or C.gold
+	ui.box(38, y - 2, w + 4, h + 4, col)
+	local panel = ui.box(40, y, w, h, C.panel)
+	local ty = y + 30
+	if p.title then
+		ui.text(p.title, 70, ty, w - 60, { font = F.title, color = col, align = "center" })
+		ty = ty + 70
+	end
+	ui.text(p.text, 70, ty, w - 60)
+	ui.button("OK", 210, y + h - 110, 300, 80, close_popup)
+	ui.pop(panel)
+	if p.mood == "love" then ui.burst(360, y + 40, C.love, 18) end
+end
+
+------------------------------------------------------------------------------
+-- shared bits
+------------------------------------------------------------------------------
+local function header(title, back)
+	ui.box(0, 0, ui.W, 120, C.panel)
+	ui.box(0, 118, ui.W, 4, C.gold)
+	local f = (#title <= 18) and F.title or F.body
+	ui.text(title, 30, (#title <= 18) and 38 or 30, 520, { font = f, color = C.gold })
+	if back then ui.button("Back", 560, 30, 140, 64, back) end
+end
+
+local function back_hub() go("hub") end
+
+
+------------------------------------------------------------------------------
+-- TITLE
+------------------------------------------------------------------------------
+screen.title = function()
+	ui.circle(360, 330, 520, vmath.vector4(0.2, 0.15, 0.1, 1))
+	ui.circle(360, 330, 470, vmath.vector4(0.14, 0.11, 0.09, 1))
+	local t = ui.text("CROWN\n& HEARTH", 60, 220, 600, { font = F.title, color = C.gold, align = "center" })
+	ui.pop(t)
+	ui.text("A life in the Vale of Thornmere", 60, 380, 600, { color = C.dim, align = "center" })
+	local y = 640
+	if has_save() then
+		ui.button("Continue", 160, y, 400, 96, function()
+			local st = sys.load(SAVE)
+			sim.set_state(st)
+			go("hub")
+		end)
+		y = y + 130
+	end
+	ui.button("New life", 160, y, 400, 96, function() go("create") end)
+	ui.button("Settings", 160, y + 130, 400, 96, function() go("settings", { from = "title" }) end)
+	ui.text("Prototype build - core loop only", 60, 1180, 600, { font = F.small, color = C.dim, align = "center" })
+end
+
+------------------------------------------------------------------------------
+-- SETTINGS / PAUSE
+------------------------------------------------------------------------------
+screen.settings = function(a)
+	header(a.from == "hub" and "Paused" or "Settings", function()
+		if a.from == "hub" then go("hub") else go("title") end
+	end)
+	local y = 200
+	ui.button("Music: " .. (ui.settings.music and "ON" or "OFF"), 160, y, 400, 90, function()
+		ui.settings.music = not ui.settings.music
+		msg.post("main:/audio#music", ui.settings.music and "play_sound" or "stop_sound")
+		save_settings(); refresh()
+	end)
+	ui.button("Sound effects: " .. (ui.settings.sfx and "ON" or "OFF"), 160, y + 120, 400, 90, function()
+		ui.settings.sfx = not ui.settings.sfx; save_settings(); refresh()
+	end)
+	if a.from == "hub" then
+		ui.button("Resume", 160, y + 300, 400, 90, function() go("hub") end)
+		ui.button("Restart (new life)", 160, y + 420, 400, 90, function() go("create") end, { color = vmath.vector4(0.45, 0.18, 0.15, 1) })
+		ui.button("Save & quit to title", 160, y + 540, 400, 90, function() save_game(); go("title") end)
+	end
+end
+
+------------------------------------------------------------------------------
+-- CHARACTER CREATION (prototype: identity + discipline; full layered creator after loop approval)
+------------------------------------------------------------------------------
+local cr = { sex = "m", race = 1, class = 1 }
+local function cr_name()
+	local race = D.RACES[cr.race].id
+	cr.name = D.NAMES[race][cr.sex][math.random(#D.NAMES[race][cr.sex])]
+end
+local function cr_look()
+	local race = D.RACES[cr.race].id
+	cr.look = { skin = math.random(#D.SKIN[race]), hair = math.random(#D.HAIR), style = math.random(4), eyes = math.random(4) }
+end
+
+screen.create = function()
+	if not cr.name then cr_name(); cr_look() end
+	header("New life", function() go("title") end)
+	local race = D.RACES[cr.race]
+	local cls = D.CLASSES[cr.class]
+	ui.portrait(cr.look, race.id, cr.sex, 1, 360, 290, 260)
+	ui.text(cr.name, 40, 440, 640, { font = F.title, align = "center" })
+	local y = 520
+	ui.button("New name", 40, y, 200, 70, function() cr_name(); refresh() end, { font = F.small })
+	ui.button("New face", 260, y, 200, 70, function() cr_look(); refresh() end, { font = F.small })
+	ui.button("Randomise", 480, y, 200, 70, function()
+		cr.sex = math.random() < 0.5 and "m" or "f"; cr.race = math.random(#D.RACES); cr.class = math.random(#D.CLASSES)
+		cr_name(); cr_look(); refresh()
+	end, { font = F.small })
+	y = 620
+	ui.button("Man", 40, y, 310, 74, function() cr.sex = "m"; cr_name(); refresh() end,
+		{ color = cr.sex == "m" and C.gold or C.btn, text_color = cr.sex == "m" and C.bg or C.text })
+	ui.button("Woman", 370, y, 310, 74, function() cr.sex = "f"; cr_name(); refresh() end,
+		{ color = cr.sex == "f" and C.gold or C.btn, text_color = cr.sex == "f" and C.bg or C.text })
+	y = 720
+	ui.button("<", 40, y, 90, 74, function() cr.race = (cr.race - 2) % #D.RACES + 1; cr_name(); cr_look(); refresh() end)
+	ui.text("Race: " .. race.name, 140, y + 22, 440, { align = "center" })
+	ui.button(">", 590, y, 90, 74, function() cr.race = cr.race % #D.RACES + 1; cr_name(); cr_look(); refresh() end)
+	y = 810
+	ui.button("<", 40, y, 90, 74, function() cr.class = (cr.class - 2) % #D.CLASSES + 1; refresh() end)
+	ui.text("Discipline: " .. cls.name, 140, y + 22, 440, { align = "center" })
+	ui.button(">", 590, y, 90, 74, function() cr.class = cr.class % #D.CLASSES + 1; refresh() end)
+	-- preview stats
+	local parts = {}
+	for _, s in ipairs(D.STATS) do
+		local v = 3 + (race.bonus[s] or 0) + (cls.bonus[s] or 0)
+		table.insert(parts, D.STAT_NAMES[s] .. " " .. v)
+	end
+	ui.text(table.concat(parts, "   "), 40, 910, 640, { font = F.small, color = C.dim, align = "center" })
+	ui.button("Begin", 160, 1080, 400, 100, function()
+		sim.new_game({ name = cr.name, sex = cr.sex, race = race.id, class = cls.id, look = cr.look })
+		S().settings = ui.settings
+		save_game()
+		cr.name = nil
+		go("hub")
+		popup("You arrive in the Vale of Thornmere with 25 coin and a name nobody knows.\n\n" ..
+			"Each week you have 3 actions. Work for coin, train, take quests for renown, and get to know people.\n\n" ..
+			"Rise from Commoner to Landholder by year's end.", "info", nil, "Welcome")
+	end)
+end
+
+------------------------------------------------------------------------------
+-- HUB (the week)
+------------------------------------------------------------------------------
+local function need_action(fn)
+	return function()
+		if not sim.can_act() then
+			popup("No actions left this week. End the week to continue.", "info")
+			return
+		end
+		fn()
+	end
+end
+
+local function after_action(text, mood)
+	save_game()
+	popup(text, mood, function() go("hub") end)
+end
+
+screen.hub = function()
+	local st = S()
+	local p = st.player
+	ui.box(0, 0, ui.W, 300, C.panel)
+	ui.box(0, 298, ui.W, 4, C.gold)
+	ui.portrait(p.look, p.race, p.sex, st.rank, 110, 130, 170)
+	ui.text(p.name, 210, 40, 380, { font = F.title, color = C.gold })
+	ui.text(sim.rank_name(st.rank) .. " - " .. D.RACE_BY_ID[p.race].name .. " " .. D.CLASS_BY_ID[p.class].name, 210, 100, 480, { font = F.small, color = C.dim })
+	ui.text(sim.date_text(), 210, 132, 480, { font = F.small })
+	ui.button("II", 620, 30, 76, 70, function() go("settings", { from = "hub" }) end)
+	local goal = st.rank < 4 and ("/" .. D.RANKS[st.rank + 1].renown) or ""
+	ui.text("Coin " .. st.coin .. "   Renown " .. st.renown .. goal, 210, 170, 490, { font = F.small, color = C.coin })
+	ui.bar(30, 228, 320, 40, p.hp, p.maxhp, C.bad, "Health " .. p.hp .. "/" .. p.maxhp)
+	ui.bar(370, 228, 320, 40, p.condition, 100, C.good, "Condition " .. p.condition)
+	-- actions pips
+	ui.text("Actions this week", 30, 330, 300)
+	for i = 1, st.actions_max do
+		ui.box(330 + (i - 1) * 50, 330, 36, 36, i <= st.actions and C.gold or C.btn_off)
+	end
+	local bx, bw, bh, gap = 30, 320, 100, 20
+	local y = 400
+	local function cell(col, row, label, fn, en)
+		ui.button(label, bx + col * (bw + 20), y + row * (bh + gap), bw, bh, fn, { enabled = en })
+	end
+	local can = sim.can_act()
+	cell(0, 0, "Work", need_action(function() after_action(sim.act_work()) end), can)
+	cell(1, 0, "Train", need_action(function() go("train") end), can)
+	cell(0, 1, "Quest", need_action(function() go("quests") end), can)
+	cell(1, 1, "Tavern", need_action(function() after_action(sim.act_tavern()) end), can)
+	cell(0, 2, "People", function() go("people", { tab = "all", page = 1 }) end, true)
+	cell(1, 2, "Rest", need_action(function() after_action(sim.act_rest()) end), can)
+	cell(0, 3, "Household", function() go("family") end, true)
+	cell(1, 3, "Chronicle", function() go("log") end, true)
+	local eb = ui.button(st.actions > 0 and ("End week (" .. st.actions .. " unused)") or "End week", 30, 900, 660, 110,
+		function()
+			local ranked = sim.end_week()
+			save_game()
+			go("week", { ranked = ranked })
+		end, { color = st.actions == 0 and vmath.vector4(0.55, 0.38, 0.12, 1) or C.btn })
+	if st.actions == 0 then
+		gui.animate(eb, "color", vmath.vector4(0.7, 0.5, 0.15, 1), gui.EASING_INOUTSINE, 0.8, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+	end
+	-- recent happenings
+	local lines = {}
+	for i = 1, math.min(3, #st.history) do table.insert(lines, st.history[i]) end
+	ui.text(table.concat(lines, "\n"), 30, 1040, 660, { font = F.small, color = C.dim })
+end
+
+------------------------------------------------------------------------------
+-- TRAIN
+------------------------------------------------------------------------------
+screen.train = function()
+	header("Train", back_hub)
+	local p = S().player
+	ui.text("Talent sets your ceiling; practice gets you there. Training is faster when you're rested.", 30, 150, 660, { font = F.small, color = C.dim })
+	for i, s in ipairs(D.STATS) do
+		local y = 240 + (i - 1) * 130
+		local capped = p.stats[s] >= p.talent[s]
+		ui.button(D.STAT_NAMES[s] .. "  " .. p.stats[s] .. " / " .. p.talent[s] ..
+			(capped and "  (max)" or ("   xp " .. p.xp[s] .. "/" .. (p.stats[s] + 1))),
+			30, y, 660, 105, function() after_action(sim.act_train(s)) end, { align = "left" })
+	end
+end
+
+------------------------------------------------------------------------------
+-- QUESTS & COMBAT
+------------------------------------------------------------------------------
+screen.quests = function()
+	header("Quest board", back_hub)
+	local qs = S().quests
+	if #qs == 0 then ui.text("The board is empty this week. New notices go up when the week ends.", 30, 170, 660) end
+	for i, q in ipairs(qs) do
+		local y = 160 + (i - 1) * 260
+		ui.box(30, y, 660, 230, C.panel)
+		ui.text(q.name, 50, y + 20, 620, { color = C.gold })
+		ui.text("Foe: " .. q.enemy .. "   Danger " .. string.rep("*", q.tier), 50, y + 62, 620, { font = F.small })
+		ui.text("Reward: " .. q.coin .. " coin, " .. q.renown .. " renown.  Favours " .. D.STAT_NAMES[q.stat] .. ".", 50, y + 94, 620, { font = F.small, color = C.dim })
+		ui.button("Take it", 440, y + 145, 230, 70, function()
+			sim.start_quest(i)
+			save_game()
+			go("combat", { lines = {} })
+		end)
+	end
+end
+
+local INTENT_COL = { attack = C.bad, heavy = vmath.vector4(1, 0.25, 0.1, 1), guard = C.info }
+
+screen.combat = function(a)
+	local c = S().combat
+	if not c then go("hub") return end
+	local p = S().player
+	header(c.quest.name, nil)
+	ui.text(c.enemy, 30, 160, 660, { font = F.title, align = "center" })
+	ui.bar(110, 230, 500, 44, c.ehp, c.emax, C.bad, "Foe " .. math.max(0, c.ehp) .. "/" .. c.emax)
+	local foe = ui.circle(360, 420, 220, vmath.vector4(0.3, 0.15, 0.12, 1))
+	ui.circle(360, 420, 150, vmath.vector4(0.18, 0.1, 0.08, 1))
+	ui.text("Next: " .. sim.INTENT_TEXT[c.intent], 30, 560, 660, { color = INTENT_COL[c.intent], align = "center" })
+	if a.hit then ui.shake(14) end
+	if a.dealt and a.dealt > 0 then
+		gui.set_scale(foe, vmath.vector3(1.15, 0.85, 1))
+		gui.animate(foe, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTELASTIC, 0.4)
+		local dn = ui.text("-" .. a.dealt, 300, 360, 120, { font = F.title, color = C.gold, align = "center" })
+		gui.animate(dn, "position.y", gui.get_position(dn).y + 80, gui.EASING_OUTQUAD, 0.6)
+		gui.animate(dn, "color.w", 0, gui.EASING_INQUAD, 0.7)
+	end
+	ui.text(table.concat(a.lines or {}, "\n"), 30, 620, 660, { font = F.small, color = C.dim })
+	ui.bar(110, 820, 500, 44, p.hp, p.maxhp, C.good, "You " .. p.hp .. "/" .. p.maxhp)
+	ui.text("Guard turns heavy blows. Tricks break a guard.", 30, 880, 660, { font = F.small, color = C.dim, align = "center" })
+	local function mv(m)
+		return function()
+			local ev = sim.combat_move(m)
+			if ev.taken > 0 then ui.sfx("hit") end
+			if ev.dealt > 0 then ui.sfx("strike") end
+			save_game()
+			if ev.over then
+				go("combat_end", { ev = ev })
+			else
+				local lines = { ev.text }
+				go("combat", { lines = lines, hit = ev.taken > 0, dealt = ev.dealt })
+			end
+		end
+	end
+	ui.button("Strike", 30, 940, 320, 100, mv("strike"))
+	ui.button("Guard", 370, 940, 320, 100, mv("guard"))
+	ui.button("Trick", 30, 1060, 320, 100, mv("trick"))
+	ui.button("Flee", 370, 1060, 320, 100, mv("flee"), { color = C.btn_off })
+end
+
+screen.combat_end = function(a)
+	go("hub")
+	if a.ev.won then ui.burst(360, 500, C.gold, 30) end
+	popup(a.ev.text, a.ev.won and "good" or "bad", nil, a.ev.won and "Victory" or (a.ev.fled and "Retreat" or "Defeat"))
+end
+
+------------------------------------------------------------------------------
+-- PEOPLE
+------------------------------------------------------------------------------
+local STATUS_COL = { lover = C.love, spouse = C.love, ex = C.bad, flirting = C.coin, friend = C.good }
+
+screen.people = function(a)
+	header("People", back_hub)
+	local tabs = { { "all", "Known" }, { "close", "Close" }, { "partners", "Partners" } }
+	for i, t in ipairs(tabs) do
+		local sel = a.tab == t[1]
+		ui.button(t[2], 30 + (i - 1) * 225, 140, 210, 66, function() go("people", { tab = t[1], page = 1 }) end,
+			{ color = sel and C.gold or C.btn, text_color = sel and C.bg or C.text })
+	end
+	local list = sim.known_people(a.tab)
+	local per = 7
+	local pages = math.max(1, math.ceil(#list / per))
+	local page = math.min(a.page, pages)
+	if #list == 0 then ui.text("Nobody here yet. Visit the tavern to meet people.", 30, 250, 660, { color = C.dim }) end
+	for i = 1, per do
+		local n = list[(page - 1) * per + i]
+		if not n then break end
+		local y = 230 + (i - 1) * 118
+		ui.button("", 30, y, 660, 104, function() go("npc", { id = n.id, back = a }) end)
+		ui.portrait(n.looks, n.race, n.sex, n.rank, 85, y + 52, 90)
+		ui.text(sim.full_name(n), 150, y + 14, 380, { color = C.text })
+		local st = n.status .. (n.rival and ", rival" or "")
+		ui.text(n.profession .. " - " .. st, 150, y + 56, 520, { font = F.small, color = STATUS_COL[n.status] or C.dim })
+		ui.text(tostring(n.affection), 560, y + 14, 110, { align = "right", color = n.affection >= 0 and C.good or C.bad })
+	end
+	if pages > 1 then
+		ui.button("<", 30, 1070, 140, 80, function() go("people", { tab = a.tab, page = math.max(1, page - 1) }) end, { enabled = page > 1 })
+		ui.text("Page " .. page .. "/" .. pages, 180, 1094, 360, { align = "center" })
+		ui.button(">", 550, 1070, 140, 80, function() go("people", { tab = a.tab, page = page + 1 }) end, { enabled = page < pages })
+	end
+end
+
+local function rel_line(n)
+	local out = {}
+	if n.status == "spouse" then table.insert(out, "Married to you.")
+	elseif n.partner then
+		local o = sim.npc(n.partner)
+		if o then table.insert(out, (n.married and "Married to " or "Courting ") .. sim.full_name(o) .. ".") end
+	else table.insert(out, "Unattached.") end
+	local kids = 0
+	for _, cid in ipairs(n.children) do if sim.npc(cid) then kids = kids + 1 end end
+	if kids > 0 then table.insert(out, kids .. (kids == 1 and " child." or " children.")) end
+	if n.pregnant then table.insert(out, "Expecting.") end
+	if n.heir then table.insert(out, "Heir - family expects a political match.") end
+	return table.concat(out, " ")
+end
+
+screen.npc = function(a)
+	local n = sim.npc(a.id)
+	header("", function() go("people", a.back) end)
+	ui.portrait(n.looks, n.race, n.sex, n.rank, 130, 250, 200)
+	ui.text(sim.full_name(n), 250, 160, 450, { color = C.gold })
+	ui.text(D.RACE_BY_ID[n.race].name .. ", " .. n.age .. ", " .. (n.sex == "m" and "man" or "woman"), 250, 200, 450, { font = F.small })
+	ui.text(n.profession .. " (" .. sim.rank_name(math.min(n.rank, 4)) .. (n.rank == 5 and ", ruler" or "") .. ")", 250, 230, 450, { font = F.small, color = C.dim })
+	ui.text("Temperament: " .. n.temperament .. "   Values: " .. n.value, 250, 262, 450, { font = F.small, color = C.dim })
+	local drawn = n.trust >= 30 and ("Drawn to: " .. n.desire) or "Drawn to: ? (needs trust 30)"
+	ui.text(drawn, 250, 318, 450, { font = F.small, color = C.dim })
+	ui.text(rel_line(n), 30, 370, 660, { font = F.small, color = STATUS_COL[n.status] or C.text })
+	if n.secret_known then ui.text("Secret: " .. n.secret, 30, 404, 660, { font = F.small, color = C.coin }) end
+	local y = 450
+	ui.bar(30, y, 320, 38, n.affection + 0, 100, C.good, "Affection " .. n.affection)
+	ui.bar(370, y, 320, 38, n.attraction, 100, C.love, sim.compatible(n) and ("Attraction " .. n.attraction) or "Not attracted to you")
+	ui.bar(30, y + 50, 320, 38, n.trust, 100, C.info, "Trust " .. n.trust)
+	ui.bar(370, y + 50, 320, 38, n.respect, 100, C.coin, "Respect " .. n.respect)
+	if sim.compatible(n) and n.status ~= "spouse" then
+		local pot = sim.potential(n)
+		local notes = {}
+		if sim.barrier(n) > 0 then table.insert(notes, "station gap") end
+		if sim.scandal(n) > 0 then table.insert(notes, "spoken for") end
+		local note = #notes > 0 and ("  (" .. table.concat(notes, ", ") .. ")") or ""
+		ui.text("Courtship potential " .. pot .. note, 30, y + 104, 660, { font = F.small, color = C.love })
+	end
+	y = 600
+	local can = sim.can_act()
+	if not can then ui.text("No actions left this week.", 30, y, 660, { color = C.dim }); y = y + 40 end
+	local opts = sim.options(n)
+	local col = 0
+	for _, o in ipairs(opts) do
+		local en = o.enabled and can
+		local bx = 30 + col * 340
+		ui.button(o.label, bx, y, 320, 84, function()
+			local text, mood = sim.interact(n, o.id)
+			save_game()
+			popup(text, mood, function() go("npc", a) end)
+		end, { enabled = en, font = F.small, color = (o.id == "end") and vmath.vector4(0.4, 0.17, 0.14, 1) or nil })
+		col = col + 1
+		if col == 2 then col = 0; y = y + 100 end
+	end
+end
+
+------------------------------------------------------------------------------
+-- HOUSEHOLD / FAMILY
+------------------------------------------------------------------------------
+screen.family = function()
+	header("Household", back_hub)
+	local st = S()
+	local lines = {}
+	local sp = sim.spouses()
+	table.insert(lines, "Spouses: " .. (#sp == 0 and "none" or ""))
+	for _, n in ipairs(sp) do table.insert(lines, "  " .. sim.full_name(n) .. (n.pregnant and " (expecting)" or "")) end
+	table.insert(lines, "")
+	local lov = {}
+	for _, n in ipairs(sim.player_partners()) do if n.status == "lover" then table.insert(lov, n) end end
+	table.insert(lines, "Lovers: " .. (#lov == 0 and "none" or ""))
+	for _, n in ipairs(lov) do
+		table.insert(lines, "  " .. sim.full_name(n) .. (n.partner and " (affair)" or "") .. (n.pregnant and " (expecting)" or ""))
+	end
+	if st.player.pregnant then
+		local o = sim.npc(st.player.pregnant.with)
+		table.insert(lines, ""); table.insert(lines, "You are expecting a child with " .. (o and o.first or "?") .. " (week " .. st.player.pregnant.due .. ").")
+	end
+	table.insert(lines, "")
+	table.insert(lines, "Children: " .. (#st.player_children == 0 and "none" or ""))
+	for _, cid in ipairs(st.player_children) do
+		local c = sim.npc(cid)
+		if c then
+			local other = c.parents and sim.npc(c.parents[2])
+			table.insert(lines, "  " .. c.first .. " " .. c.house .. ", age " .. c.age .. (other and (" - with " .. other.first) or ""))
+		end
+	end
+	table.insert(lines, "")
+	table.insert(lines, "Known families of the Vale:")
+	local count = 0
+	for _, n in ipairs(st.npcs) do
+		if n.met and n.partner and n.married and n.id < n.partner and count < 6 then
+			local o = sim.npc(n.partner)
+			local kids = #n.children
+			table.insert(lines, "  " .. n.first .. " & " .. o.first .. " " .. n.house .. (kids > 0 and (" (" .. kids .. " children)") or ""))
+			count = count + 1
+		end
+	end
+	ui.text(table.concat(lines, "\n"), 30, 150, 660, { font = F.small })
+end
+
+screen.log = function()
+	header("Chronicle", back_hub)
+	local lines = {}
+	for i = 1, math.min(34, #S().history) do table.insert(lines, S().history[i]) end
+	ui.text(table.concat(lines, "\n"), 30, 150, 660, { font = F.small, color = C.dim })
+end
+
+------------------------------------------------------------------------------
+-- WEEK SUMMARY, EVENTS, YEAR END
+------------------------------------------------------------------------------
+local function next_after_week()
+	local st = S()
+	local ev = table.remove(st.pending_events, 1)
+	if ev then go("event", { ev = ev }) return end
+	if st.year_done and not st.year_shown then st.year_shown = true; save_game(); go("year") return end
+	go("hub")
+end
+
+screen.week = function(a)
+	header("The week passes", nil)
+	ui.text(sim.date_text(), 30, 140, 660, { color = C.gold })
+	local y = 200
+	for _, e in ipairs(S().week_log) do
+		local _, h = ui.text("- " .. e.text, 30, y, 660, { font = F.small, color = C[e.kind] or C.text })
+		y = y + h + 8
+		if y > 950 then break end
+	end
+	if a.ranked then
+		ui.burst(360, 300, C.gold, 40)
+		ui.sfx("fanfare")
+		ui.text("You are now a " .. sim.rank_name(S().rank) .. "!", 30, 980, 660, { font = F.title, color = C.gold, align = "center" })
+	end
+	ui.button("Continue", 160, 1080, 400, 100, next_after_week)
+end
+
+screen.event = function(a)
+	local ev = a.ev
+	header("A choice", nil)
+	ui.text(ev.text, 30, 180, 660)
+	local function choose(c)
+		return function()
+			local res = sim.resolve_event(ev, c)
+			save_game()
+			popup(res, "info", next_after_week)
+		end
+	end
+	ui.button(ev.a, 60, 700, 600, 100, choose("a"))
+	ui.button(ev.b, 60, 830, 600, 100, choose("b"))
+end
+
+screen.year = function()
+	header("Year One ends", nil)
+	ui.burst(360, 300, C.gold, 40)
+	local y = 180
+	for _, s in ipairs(sim.scores()) do
+		ui.text(s[1], 60, y, 400)
+		ui.text(tostring(s[2]), 400, y, 260, { align = "right", color = C.gold })
+		y = y + 60
+	end
+	ui.text("This prototype covers year one. Keep playing to see how your story continues.", 30, y + 40, 660, { font = F.small, color = C.dim })
+	ui.button("Continue", 160, 1080, 400, 100, function() go("hub") end)
+end
+
+------------------------------------------------------------------------------
+-- lifecycle
+------------------------------------------------------------------------------
+function init(self)
+	msg.post(".", "acquire_input_focus")
+	math.randomseed(os.time())
+	ui.init()
+	local s = sys.load(SETTINGS)
+	if s and s.sfx ~= nil then ui.settings.sfx = s.sfx; ui.settings.music = s.music end
+	if ui.settings.music then msg.post("main:/audio#music", "play_sound") end
+	window.set_listener(function(_, event)
+		if event == window.WINDOW_EVENT_FOCUS_LOST then save_game() end
+	end)
+	go("title")
+end
+
+function on_input(self, action_id, action)
+	if action_id == hash("touch") then ui.on_input(action) end
+end
+

@@ -1,0 +1,4 @@
+sound: "/audio/music.wav"
+looping: 1
+group: "master"
+gain: 0.45
