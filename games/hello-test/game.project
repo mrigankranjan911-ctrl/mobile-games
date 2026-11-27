@@ -1,0 +1,12 @@
+[project]
+title = Hello Test
+
+[bootstrap]
+main_collection = /main/main.collectionc
+
+[display]
+width = 720
+height = 1280
+
+[android]
+package = com.mrigank.hellotest

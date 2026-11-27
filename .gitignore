@@ -1,0 +1,5 @@
+build/
+out/
+.internal/
+*.apk
+*.aab
