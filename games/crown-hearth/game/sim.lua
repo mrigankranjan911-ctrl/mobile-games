@@ -1,308 +1,279 @@
--- Crown & Hearth simulation core. Pure Lua (no Defold calls) so it can be tested headlessly.
+-- Crown & Hearth V2 simulation core. Pure Lua: no Defold calls (testable headlessly).
 local D = require("game.data")
 
 local M = {}
-local S -- current state
+local S
 
 local function rnd(a, b) return math.random(a, b) end
 local function chance(p) return math.random() < p end
 local function pick(t) return t[math.random(#t)] end
 local function clamp(v, lo, hi) if v < lo then return lo elseif v > hi then return hi end return v end
-local function shuffle(t)
-	for i = #t, 2, -1 do local j = math.random(i); t[i], t[j] = t[j], t[i] end
-	return t
-end
+local function shuffle(t) for i = #t, 2, -1 do local j = math.random(i); t[i], t[j] = t[j], t[i] end return t end
+M.clamp, M.chance, M.pick, M.rnd, M.shuffle = clamp, chance, pick, rnd, shuffle
 
-M.clamp = clamp
-
-------------------------------------------------------------------------------
--- Logging
-------------------------------------------------------------------------------
-local function log(text, kind)
-	table.insert(S.week_log, { text = text, kind = kind or "info" })
-	table.insert(S.history, 1, "W" .. S.week .. ": " .. text)
-	while #S.history > 80 do table.remove(S.history) end
-end
-M.log = log
-
-------------------------------------------------------------------------------
--- People helpers
-------------------------------------------------------------------------------
-function M.npc(id) return S.npcs[id] end
 function M.state() return S end
 function M.set_state(st) S = st end
+function M.npc(id) return S and S.npcs[id] end
 
-function M.full_name(p)
-	if p == "P" or p == S.player then return S.player.name end
-	return p.first .. " " .. p.house
+------------------------------------------------------------------------------
+-- log / toasts
+------------------------------------------------------------------------------
+function M.log(text, kind)
+	table.insert(S.history, 1, { w = S.week, t = text, k = kind or "info" })
+	while #S.history > 120 do table.remove(S.history) end
+	table.insert(S.toasts, { t = text, k = kind or "info" })
 end
+local log = M.log
 
-function M.is_adult(p) return p and not p.child end
+------------------------------------------------------------------------------
+-- player numbers
+------------------------------------------------------------------------------
+function M.has_perk(id) return S.player.perks[id] == true end
 
-local function attracted_to(npc, sex) return npc.likes[sex] == true end
-
-function M.compatible(npc)
-	return M.is_adult(npc) and attracted_to(npc, S.player.sex)
-end
-
-function M.rank_name(r) return D.RANKS[r].name end
-
-function M.age_text(p)
-	if p.child then return "child (" .. p.age .. ")" end
-	return tostring(p.age)
-end
-
--- partner list for player (lovers + spouses)
-function M.player_partners()
-	local out = {}
-	for _, n in ipairs(S.npcs) do
-		if n.alive and (n.status == "lover" or n.status == "spouse") then table.insert(out, n) end
+local function gear_bonus(stat)
+	local b = 0
+	for _, slot in ipairs(D.SLOT_ORDER) do
+		local id = S.player.equip[slot]
+		local it = id and D.ITEM_BY_ID[id]
+		if it and it[stat] then b = b + it[stat] end
 	end
-	return out
+	return b
 end
+M.gear_bonus = gear_bonus
 
-local function spouses()
-	local out = {}
-	for _, n in ipairs(S.npcs) do if n.alive and n.status == "spouse" then table.insert(out, n) end end
-	return out
-end
-M.spouses = spouses
+function M.stat(s) return math.max(1, S.player.stats[s] + gear_bonus(s)) end
+-- Performance = (talent + technique) x condition
+function M.eff(s) return M.stat(s) * (0.6 + 0.4 * S.player.condition / 100) end
 
--- effective stat with condition (Performance = talent x technique x practice x condition)
-function M.eff(stat)
+function M.maxhp() local p = S.player return 20 + M.stat("endu") * 5 + p.level * 3 end
+function M.xp_need(level) return 60 + 45 * level end
+
+function M.gain_xp(n)
+	if M.has_perk("scholar") then n = math.floor(n * 1.5) end
 	local p = S.player
-	local v = p.stats[stat]
-	return v * (0.6 + 0.4 * p.condition / 100)
-end
-
-------------------------------------------------------------------------------
--- World generation
-------------------------------------------------------------------------------
-local function make_looks(race)
-	return {
-		skin = rnd(1, #D.SKIN[race]),
-		hair = rnd(1, #D.HAIR),
-		style = rnd(1, 4),
-		eyes = rnd(1, 4),
-	}
-end
-
-local used_names = {}
-local function new_person(race, sex, rank, house)
-	local first
-	for _ = 1, 20 do
-		first = pick(D.NAMES[race][sex])
-		if not used_names[first .. (house or "")] then break end
+	p.xp = p.xp + n
+	local ups = 0
+	while p.xp >= M.xp_need(p.level) do
+		p.xp = p.xp - M.xp_need(p.level)
+		p.level = p.level + 1
+		p.points = p.points + 2
+		local left = 0
+		for _, pk in ipairs(D.PERKS) do if not p.perks[pk.id] then left = left + 1 end end
+		if left - (p.pending_perk or 0) > 0 then p.pending_perk = (p.pending_perk or 0) + 1 end
+		p.hp = M.maxhp()
+		ups = ups + 1
+		log("You reached level " .. p.level .. "!", "level")
 	end
-	house = house or pick(D.HOUSES)
-	used_names[first .. house] = true
-	local r = D.RACE_BY_ID[race]
+	return ups
+end
+
+function M.gain_renown(n)
+	if n > 0 and M.has_perk("renowned") then n = math.ceil(n * 1.3) end
+	S.renown = math.max(0, S.renown + n)
+end
+
+function M.add_respect(npc, n)
+	if n > 0 and M.has_perk("patron") then n = math.ceil(n * 1.5) end
+	npc.respect = clamp(npc.respect + n, 0, 100)
+end
+
+function M.perk_choices()
+	local pool = {}
+	for _, pk in ipairs(D.PERKS) do if not S.player.perks[pk.id] then table.insert(pool, pk) end end
+	shuffle(pool)
+	return { pool[1], pool[2], pool[3] }
+end
+
+function M.take_perk(id)
+	local p = S.player
+	p.perks[id] = true
+	p.pending_perk = math.max(0, (p.pending_perk or 1) - 1)
+	if id == "early_riser" then S.slots_max = 6 end
+end
+
+function M.spend_point(stat)
+	local p = S.player
+	if p.points <= 0 or p.stats[stat] >= 15 then return false end
+	p.points = p.points - 1
+	p.stats[stat] = p.stats[stat] + 1
+	if stat == "endu" then p.hp = math.min(M.maxhp(), p.hp + 5) end
+	return true
+end
+
+------------------------------------------------------------------------------
+-- people
+------------------------------------------------------------------------------
+function M.full_name(n) return n.first .. " " .. n.house end
+function M.is_adult(n) return n and not n.child end
+function M.compatible(n) return M.is_adult(n) and n.likes[S.player.sex] == true end
+
+local function sched_key(prof)
+	for k, _ in pairs(D.SCHEDULES) do if prof:find(k, 1, true) then return k end end
+	return "Farmhand"
+end
+
+local function new_npc(c)
 	local likes = {}
 	local o = math.random()
-	local other = sex == "m" and "f" or "m"
-	if o < 0.7 then likes[other] = true
-	elseif o < 0.85 then likes[sex] = true
+	local other = c.sex == "m" and "f" or "m"
+	if o < 0.62 then likes[other] = true
+	elseif o < 0.8 then likes[c.sex] = true
 	else likes.m = true; likes.f = true end
-	local p = {
-		id = #S.npcs + 1,
-		first = first, house = house, sex = sex, race = race,
-		age = rnd(r.age[1], math.floor((r.age[1] + r.age[2]) / 2)),
-		rank = rank,
-		profession = pick(D.PROFESSIONS[rank]),
-		temperament = pick(D.TEMPERAMENT_LIST),
-		value = pick(D.VALUES),
-		desire = pick(D.DESIRE_LIST),
-		secret = pick(D.SECRETS),
-		monogamous = chance(0.75),
-		jealousy = rnd(20, 90),
-		likes = likes,
-		looks = make_looks(race),
-		alive = true,
-		-- relationship with player
-		met = false, status = "stranger",
+	local gifts = shuffle({ "flowers", "sweets", "wine", "book", "jewel", "blade", "herbs", "silk" })
+	local n = {
+		id = #S.npcs + 1, p = c.p, first = c.first, house = c.house, race = c.race, sex = c.sex,
+		rank = c.rank, prof = c.prof, role = c.role, age = c.age,
+		temperament = pick(D.TEMPERAMENT_LIST), value = pick(D.VALUES), desire = pick(D.DESIRE_LIST),
+		secret = pick(D.SECRETS), monogamous = chance(0.72), jealousy = rnd(20, 90), likes = likes,
+		gift_love = gifts[1], gift_like = gifts[2], gift_hate = gifts[3],
+		sched = D.SCHEDULES[sched_key(c.prof)],
+		alive = true, met = false, status = "stranger",
 		affection = 0, attraction = 0, trust = 10, respect = 10,
-		dates = 0, seen_week = 0, secret_known = false, rival = false,
-		-- npc-npc ties
-		partner = nil, married = false, children = {}, parents = nil,
-		pregnant = nil, heir = false, happy = rnd(30, 90),
+		dates = 0, seen_week = 0, known = {}, secret_known = false, rival = false,
+		partner = nil, married = false, children = {}, pregnant = nil, happy = rnd(30, 90),
 	}
-	table.insert(S.npcs, p)
-	return p
+	if c.role == "ruler" then n.heir = true; n.monogamous = true end
+	if c.rank == 4 and chance(0.4) then n.heir = true end
+	table.insert(S.npcs, n)
+	return n
 end
 
-local function compatible_pair(a, b)
-	return a.likes[b.sex] and b.likes[a.sex]
-end
-
+local function compatible_pair(a, b) return a.likes[b.sex] and b.likes[a.sex] end
 local function link_couple(a, b, married)
-	a.partner = b.id; b.partner = a.id
-	a.married = married; b.married = married
-	if married then b.house = a.house end
+	a.partner = b.id; b.partner = a.id; a.married = married; b.married = married
 end
 
-local function make_child(a, b, week_born)
-	local carrier = a.sex == "f" and a or b
-	local race = chance(0.5) and a.race or b.race
+local CHILD_NAMES = { m = { "Edmund", "Tom", "Finn", "Hugo", "Alaric", "Ned", "Kit", "Oren" }, f = { "Ada", "Lily", "Mira", "Elsie", "Bree", "Nora", "Ivy", "Lena" } }
+local function new_child(parent_a, parent_b, house)
 	local sex = chance(0.5) and "m" or "f"
-	local c = new_person(race, sex, math.min(a.rank, 4), (a.married and a.house) or carrier.house)
-	c.child = true
-	c.age = week_born and 0 or rnd(1, 15)
-	c.profession = "child"
-	c.parents = { a.id, b.id }
-	c.met = false
-	c.likes = {}
-	table.insert(a.children, c.id); table.insert(b.children, c.id)
+	local c = {
+		id = #S.npcs + 1, first = pick(CHILD_NAMES[sex]), house = house, race = parent_a.race or S.player.race, sex = sex,
+		child = true, age = 0, rank = 1, prof = "child", alive = true, met = false, status = "family",
+		likes = {}, children = {}, known = {}, parents = { parent_a.id or "P", parent_b.id or "P" },
+		affection = 50, attraction = 0, trust = 50, respect = 0,
+	}
+	table.insert(S.npcs, c)
 	return c
 end
 
+------------------------------------------------------------------------------
+-- new game
+------------------------------------------------------------------------------
 function M.new_game(opts)
-	used_names = {}
 	S = {
-		version = 1,
-		week = 1,
-		actions_max = 3, actions = 3,
-		coin = 25, renown = 0, rank = 1,
-		npcs = {},
-		week_log = {}, history = {},
-		quests = {},
-		pending_events = {},
-		player_children = {},
-		combat = nil,
+		version = 2, week = 1, slot = 1, slots_max = 5,
+		coin = 30, renown = 0, rank = 1,
+		npcs = {}, history = {}, toasts = {},
+		inventory = { gifts = { "flowers" }, items = { "club", "tunic" }, potions = 1 },
+		quests = {}, quests_done = 0, story = { ch = 0, step = 0, flags = {} },
+		player_children = {}, events = {}, tutorial = {}, here = nil, visit = nil,
 		year_done = false,
-		settings = (S and S.settings) or { music = true, sfx = true },
 	}
-	-- player
 	local race = D.RACE_BY_ID[opts.race]
 	local cls = D.CLASS_BY_ID[opts.class]
-	local stats, talent = {}, {}
-	for _, s in ipairs(D.STATS) do
-		stats[s] = 3 + (race.bonus[s] or 0) + (cls.bonus[s] or 0) + rnd(0, 1)
-		stats[s] = clamp(stats[s], 1, 10)
-		talent[s] = clamp(stats[s] + rnd(3, 5), 1, 12)
-	end
+	local stats = {}
+	for _, s in ipairs(D.STATS) do stats[s] = clamp(3 + (race.bonus[s] or 0) + (cls.bonus[s] or 0), 1, 15) end
 	S.player = {
-		name = opts.name, sex = opts.sex, race = opts.race, class = opts.class,
-		stats = stats, talent = talent, xp = { str = 0, agi = 0, endu = 0, int = 0, cha = 0, cun = 0 },
-		condition = 100,
-		look = opts.look or make_looks(opts.race),
-		pregnant = nil,
+		name = opts.name, sex = opts.sex, race = opts.race, class = opts.class, look = opts.look,
+		stats = stats, level = 1, xp = 0, points = 0, perks = {}, pending_perk = 0,
+		condition = 100, hp = 1, pregnant = nil,
+		equip = { main = "club", body = "tunic" },
 	}
-	S.player.maxhp = 20 + stats.endu * 4
-	S.player.hp = S.player.maxhp
-
-	-- 50 adults: rank distribution
-	local ranks = {}
-	local function add(r, n) for _ = 1, n do table.insert(ranks, r) end end
-	add(5, 1); add(4, 4); add(3, 7); add(2, 18); add(1, 20)
-	local races = { "human", "human", "human", "human", "elf", "dwarf", "orc", "halfling", "fae" }
-
-	-- the Baron/Baroness: unwed ruler with a dynastic duty
-	local ruler = new_person(pick(races), chance(0.5) and "m" or "f", 5, "Thornmere")
-	ruler.heir = true
-	ruler.age = rnd(24, 40)
-	table.remove(ranks, 1)
-
-	local adults = { ruler }
-	for _, r in ipairs(ranks) do
-		local p = new_person(pick(races), chance(0.5) and "m" or "f", r)
-		if r == 4 then p.heir = chance(0.5) end
-		table.insert(adults, p)
-	end
-	-- pair up ~14 couples among compatible adults (not the ruler)
+	S.player.hp = M.maxhp()
+	for _, c in ipairs(D.CAST) do if not c.pending then new_npc(c) end end
 	local pool = {}
-	for i = 2, #adults do table.insert(pool, adults[i]) end
+	for _, n in ipairs(S.npcs) do if n.rank <= 4 and n.role ~= "ruler" then table.insert(pool, n) end end
 	shuffle(pool)
 	local couples = 0
 	for i = 1, #pool do
 		local a = pool[i]
-		if couples >= 14 then break end
+		if couples >= 9 then break end
 		if not a.partner then
 			for j = i + 1, #pool do
 				local b = pool[j]
 				if not b.partner and compatible_pair(a, b) and math.abs(a.rank - b.rank) <= 1 then
-					link_couple(a, b, chance(0.72))
-					b.age = clamp(a.age + rnd(-6, 6), D.RACE_BY_ID[b.race].age[1], D.RACE_BY_ID[b.race].age[2])
-					couples = couples + 1
+					link_couple(a, b, chance(0.7)); couples = couples + 1
 					if a.married and a.sex ~= b.sex and chance(0.5) then
-						for _ = 1, rnd(1, 2) do make_child(a, b) end
+						local c = new_child(a, b, a.house); c.age = rnd(2, 14)
+						table.insert(a.children, c.id); table.insert(b.children, c.id)
 					end
 					break
 				end
 			end
 		end
 	end
-	-- a few siblings: share a house name
-	for _ = 1, 4 do
-		local a, b = pick(pool), pick(pool)
-		if a ~= b and not a.married and not b.married then b.house = a.house; a.sibling = b.id; b.sibling = a.id end
+	local suspects, swords = {}, {}
+	for _, n in ipairs(S.npcs) do
+		if n.role == "suspect" then table.insert(suspects, n.id) end
+		if n.prof == "Sellsword" then table.insert(swords, n.id) end
 	end
-	-- starting acquaintances: 4 commoners near you
-	local starters = 0
-	for _, p in ipairs(shuffle({ unpack(pool) })) do
-		if p.rank <= 2 and starters < 4 then
-			M.meet(p, true); starters = starters + 1
-		end
+	S.story.traitor = pick(suspects)
+	S.rival = pick(swords)
+	S.npcs[S.rival].rival = true
+	local known = 0
+	for _, n in ipairs(shuffle({ unpack(S.npcs) })) do
+		if n.rank == 1 and not n.child and known < 3 then M.meet(n); known = known + 1 end
 	end
 	M.roll_quests()
-	S.week_log = {}
-	log("You arrive in the Vale of Thornmere with " .. S.coin .. " coin and a name nobody knows yet.")
+	S.toasts = {}
 	return S
 end
 
 ------------------------------------------------------------------------------
--- Attraction & courtship potential
+-- relationships
 ------------------------------------------------------------------------------
-local function desire_score(npc)
-	local d = D.DESIRES[npc.desire]
-	if d == "coin" then return clamp(S.coin / 15, 0, 10) end
-	if d == "renown" then return clamp(S.renown / 10, 0, 10) end
+local function desire_score(n)
+	local d = D.DESIRES[n.desire]
+	if d == "coin" then return clamp(S.coin / 25, 0, 12) end
+	if d == "renown" then return clamp(S.renown / 8, 0, 12) end
 	return M.eff(d)
 end
-
-function M.base_attraction(npc)
-	if not M.compatible(npc) then return 0 end
-	return clamp(math.floor(desire_score(npc) * 3 + M.eff("cha") * 2), 0, 50)
+function M.base_attraction(n)
+	if not M.compatible(n) then return 0 end
+	return clamp(math.floor(desire_score(n) * 2.5 + M.eff("cha") * 2), 0, 50)
 end
-
-function M.barrier(npc)
-	local b = math.max(0, npc.rank - S.rank) * 12
-	if npc.heir and npc.status ~= "spouse" then b = b + 12 end -- dynastic pressure
+function M.barrier(n)
+	local b = math.max(0, n.rank - S.rank) * 12
+	if n.heir and n.status ~= "spouse" then b = b + 10 end
 	return b
 end
-
-function M.scandal(npc)
-	if npc.partner and npc.married then
-		return npc.happy > 60 and 25 or 10
-	end
-	if npc.partner then return 8 end
+function M.scandal(n)
+	if n.partner and n.married then return n.happy > 60 and 25 or 10 end
+	if n.partner then return 8 end
 	return 0
 end
-
--- Courtship potential = chemistry + trust + respect + access - barriers - dynastic - scandal
-function M.potential(npc)
-	if not M.compatible(npc) then return 0 end
-	local chem = npc.attraction + npc.affection * 0.5
-	local v = chem + npc.trust * 0.3 + npc.respect * 0.3 - M.barrier(npc) - M.scandal(npc)
+function M.potential(n)
+	if not M.compatible(n) then return 0 end
+	local v = n.attraction + n.affection * 0.5 + n.trust * 0.3 + n.respect * 0.3 - M.barrier(n) - M.scandal(n)
 	return math.floor(clamp(v, 0, 100))
 end
 
-------------------------------------------------------------------------------
--- Meeting
-------------------------------------------------------------------------------
-function M.can_access(npc)
-	if npc.rank == 5 then return S.rank >= 3 end
-	if npc.rank == 4 then return S.rank >= 2 end
-	return true
+function M.meet(n)
+	if n.met then return end
+	n.met = true
+	n.status = "acquaintance"
+	n.affection = rnd(0, 8)
+	n.attraction = M.base_attraction(n)
+	n.respect = clamp(10 + S.renown / 3, 0, 60)
 end
 
-function M.meet(npc, silent)
-	if npc.met then return end
-	npc.met = true
-	npc.status = "acquaintance"
-	npc.affection = rnd(0, 10)
-	npc.attraction = M.base_attraction(npc)
-	npc.respect = clamp(10 + S.renown / 3, 0, 60)
-	if not silent then log("You meet " .. M.full_name(npc) .. ", " .. npc.profession .. ".", "meet") end
+function M.add_affection(n, a)
+	n.affection = clamp(n.affection + a, -100, 100)
+	if n.status == "acquaintance" and n.affection >= 30 then n.status = "friend" end
+	if n.status == "friend" and n.affection < 15 then n.status = "acquaintance" end
+end
+
+function M.partners()
+	local out = {}
+	for _, n in ipairs(S.npcs) do
+		if n.alive and (n.status == "lover" or n.status == "spouse") then table.insert(out, n) end
+	end
+	return out
+end
+function M.spouses()
+	local out = {}
+	for _, n in ipairs(S.npcs) do if n.alive and n.status == "spouse" then table.insert(out, n) end end
+	return out
 end
 
 function M.known_people(filter)
@@ -312,10 +283,8 @@ function M.known_people(filter)
 			if filter == "partners" then
 				if n.status == "lover" or n.status == "spouse" then table.insert(out, n) end
 			elseif filter == "close" then
-				if n.affection >= 40 or n.status == "friend" then table.insert(out, n) end
-			else
-				table.insert(out, n)
-			end
+				if n.affection >= 30 then table.insert(out, n) end
+			else table.insert(out, n) end
 		end
 	end
 	table.sort(out, function(a, b) return a.affection > b.affection end)
@@ -323,197 +292,283 @@ function M.known_people(filter)
 end
 
 ------------------------------------------------------------------------------
--- Actions (each costs one of the week's actions)
+-- time & places
 ------------------------------------------------------------------------------
-local function spend(cond_cost)
-	S.actions = S.actions - 1
-	S.player.condition = clamp(S.player.condition - (cond_cost or 0), 0, 100)
+function M.slot_name() return S.slot > 5 and "Late night" or D.SLOTS[S.slot] end
+function M.is_night() return S.slot >= 4 end
+
+function M.date_text()
+	local w = S.week
+	local year = math.floor((w - 1) / 52) + 1
+	local wy = (w - 1) % 52
+	return D.SEASONS[math.floor(wy / 13) + 1] .. ", week " .. (wy % 13 + 1) .. "  -  Year " .. year
 end
 
-function M.can_act() return S.actions > 0 and not S.combat end
-
-function M.act_work()
-	local cls = D.CLASS_BY_ID[S.player.class]
-	local pay = math.floor(6 + S.rank * 4 + M.eff(cls.attack) * 1.5 + rnd(0, 4))
-	S.coin = S.coin + pay
-	spend(12)
-	return cls.work .. "\n\n+" .. pay .. " coin.", "coin"
-end
-
-function M.act_train(stat)
-	local p = S.player
-	spend(15)
-	local cur = p.stats[stat]
-	if cur >= p.talent[stat] then
-		return "You train hard, but you have reached the limit of your natural talent in " ..
-			D.STAT_NAMES[stat] .. ". Only rare teachers or relics could take you further.", "bad"
+function M.can_enter(loc)
+	if loc == "castle" and S.rank < 2 and not M.story_needs("castle") then
+		return false, "The guards turn commoners away. Become an Adventurer first."
 	end
-	local gain = 1 + (p.condition >= 60 and 1 or 0) + (chance(0.3) and 1 or 0)
-	p.xp[stat] = p.xp[stat] + gain
-	local need = cur + 1
-	if p.xp[stat] >= need then
-		p.xp[stat] = p.xp[stat] - need
-		p.stats[stat] = cur + 1
-		if stat == "endu" then p.maxhp = 20 + p.stats.endu * 4; p.hp = math.min(p.hp + 4, p.maxhp) end
-		return D.STAT_NAMES[stat] .. " rises to " .. p.stats[stat] .. "!", "good"
-	end
-	return "Practice pays off slowly. " .. D.STAT_NAMES[stat] .. " progress " .. p.xp[stat] .. "/" .. need ..
-		(p.condition < 60 and "\n(You are worn out; rest makes training faster.)" or ""), "info"
+	return true
 end
 
-function M.act_rest()
-	local p = S.player
-	spend(-45)
-	p.hp = math.min(p.maxhp, p.hp + math.floor(p.maxhp * 0.5))
-	local partners = M.player_partners()
-	local extra = ""
-	if #partners > 0 then
-		local n = pick(partners)
-		n.affection = clamp(n.affection + 3, -100, 100)
-		n.seen_week = S.week
-		extra = "\n\nYou spend a slow day with " .. n.first .. "."
-	end
-	return "You rest and recover." .. extra, "good"
-end
-
-function M.act_tavern()
-	spend(6)
-	local candidates = {}
+function M.people_at(loc)
+	local out = {}
+	local sl = math.min(S.slot, 5)
 	for _, n in ipairs(S.npcs) do
-		if n.alive and not n.met and M.is_adult(n) and M.can_access(n) and n.rank <= S.rank + 2 then
-			table.insert(candidates, n)
+		if n.alive and M.is_adult(n) and n.sched then
+			local where = n.sched[sl]
+			if n.id % 7 == S.week % 7 and sl == 2 then where = "market" end
+			if n.status == "spouse" and sl == 5 then where = "home" end
+			if where == loc then table.insert(out, n) end
 		end
 	end
-	shuffle(candidates)
-	local lines = {}
-	for i = 1, math.min(2, #candidates) do
-		M.meet(candidates[i], true)
-		table.insert(lines, M.full_name(candidates[i]) .. " (" .. candidates[i].profession .. ")")
-	end
-	local cost = 2
-	S.coin = math.max(0, S.coin - cost)
-	if #lines == 0 then
-		return "The usual faces. You buy a round (-" .. cost .. " coin) and hear the latest gossip.", "info"
-	end
-	return "A night at the Gilded Goose (-" .. cost .. " coin).\n\nYou meet:\n" .. table.concat(lines, "\n"), "good"
+	table.sort(out, function(a, b)
+		if a.met ~= b.met then return a.met end
+		return a.rank > b.rank
+	end)
+	while #out > 6 do table.remove(out) end
+	return out
+end
+
+function M.arrive(loc)
+	S.here = loc
+	S.visit = { loc = loc, activity_done = false, talked = {}, acted = {} }
+	for _, n in ipairs(M.people_at(loc)) do M.meet(n) end
+	M.story_on_visit(loc)
+end
+
+function M.leave()
+	S.here = nil
+	S.visit = nil
+	S.slot = S.slot + 1
+	S.player.condition = clamp(S.player.condition - 4, 0, 100)
+	return S.slot > S.slots_max
 end
 
 ------------------------------------------------------------------------------
--- Quests & combat
+-- location activities
+------------------------------------------------------------------------------
+function M.rest()
+	local p = S.player
+	local mult = M.has_perk("second_wind") and 2 or 1
+	p.condition = clamp(p.condition + 30 * mult, 0, 100)
+	p.hp = math.min(M.maxhp(), p.hp + math.floor(M.maxhp() * 0.35 * mult))
+	local extra = ""
+	for _, n in ipairs(M.partners()) do
+		if n.status == "spouse" then M.add_affection(n, 3); n.seen_week = S.week; extra = "\n" .. n.first .. " keeps you company." end
+	end
+	return "You rest by the hearth." .. extra
+end
+
+function M.pray()
+	local p = S.player
+	local mult = M.has_perk("second_wind") and 2 or 1
+	p.condition = clamp(p.condition + 20 * mult, 0, 100)
+	p.hp = math.min(M.maxhp(), p.hp + math.floor(M.maxhp() * 0.2 * mult))
+	for _, n in ipairs(S.npcs) do if n.met and n.value == "faith" then M.add_respect(n, 2) end end
+	M.gain_xp(5)
+	return "Candlelight and quiet. You feel steadier.\nThe faithful of the Vale notice your devotion."
+end
+
+function M.trade_result(sum)
+	local pay = math.floor(sum * 0.4 * (1 + M.stat("cha") * 0.03) * (M.has_perk("haggler") and 1.25 or 1))
+	S.coin = S.coin + pay
+	M.gain_xp(math.floor(3 + pay / 5))
+	return pay
+end
+
+function M.labour_result(q)
+	local pay = math.floor((4 + M.stat("str") * 0.8 + S.rank * 2) * (0.4 + q))
+	S.coin = S.coin + pay
+	S.player.condition = clamp(S.player.condition - 8, 0, 100)
+	M.gain_xp(math.floor(3 + q * 6))
+	return pay
+end
+
+function M.hunt_result(hits)
+	local per = 1 + math.floor(M.stat("agi") * 0.35) + (M.has_perk("hunter") and 2 or 0)
+	local pay = hits * per
+	S.coin = S.coin + pay
+	M.gain_xp(2 + hits)
+	local herb = false
+	if chance(0.35) then herb = true; table.insert(S.inventory.gifts, "herbs") end
+	return pay, herb
+end
+
+function M.dice_result(won, bet)
+	if won == true then S.coin = S.coin + bet; M.gain_xp(4)
+	elseif won == false then S.coin = math.max(0, S.coin - bet) end
+end
+
+------------------------------------------------------------------------------
+-- shop & gear
+------------------------------------------------------------------------------
+function M.price(cost) return math.floor(cost * (M.has_perk("haggler") and 0.9 or 1)) end
+
+function M.owns(id)
+	for _, x in ipairs(S.inventory.items) do if x == id then return true end end
+	return false
+end
+
+function M.shop_items()
+	local out = {}
+	for _, it in ipairs(D.ITEMS) do
+		if not it.unique and it.cost > 0 and (it.rank or 1) <= S.rank and not M.owns(it.id) then table.insert(out, it) end
+	end
+	return out
+end
+
+function M.buy_item(id)
+	local it = D.ITEM_BY_ID[id]
+	local c = M.price(it.cost)
+	if S.coin < c then return false end
+	S.coin = S.coin - c
+	table.insert(S.inventory.items, id)
+	local cur = S.player.equip[it.slot]
+	if not cur or D.ITEM_BY_ID[cur].cost < it.cost then S.player.equip[it.slot] = id end
+	return true
+end
+
+function M.buy_gift(id)
+	local c = M.price(D.GIFT_BY_ID[id].cost)
+	if S.coin < c then return false end
+	S.coin = S.coin - c
+	table.insert(S.inventory.gifts, id)
+	return true
+end
+
+function M.buy_potion()
+	local c = M.price(15)
+	if S.coin < c then return false end
+	S.coin = S.coin - c
+	S.inventory.potions = S.inventory.potions + 1
+	return true
+end
+
+function M.equip(id)
+	S.player.equip[D.ITEM_BY_ID[id].slot] = id
+	S.player.hp = math.min(S.player.hp, M.maxhp())
+end
+function M.unequip(slot) S.player.equip[slot] = nil; S.player.hp = math.min(S.player.hp, M.maxhp()) end
+
+function M.give_item(id)
+	if M.owns(id) then return end
+	table.insert(S.inventory.items, id)
+	local it = D.ITEM_BY_ID[id]
+	local cur = S.player.equip[it.slot]
+	if not cur or (D.ITEM_BY_ID[cur].atk or 0) + (D.ITEM_BY_ID[cur].def or 0) < (it.atk or 0) + (it.def or 0) then S.player.equip[it.slot] = id end
+end
+
+------------------------------------------------------------------------------
+-- quests (guild) & combat
 ------------------------------------------------------------------------------
 function M.roll_quests()
 	S.quests = {}
 	local pool = {}
-	for _, q in ipairs(D.QUESTS) do if q.tier <= S.rank + 1 then table.insert(pool, q) end end
+	for _, q in ipairs(D.QUESTS) do if q.min_rank <= S.rank then table.insert(pool, q) end end
 	shuffle(pool)
-	for i = 1, math.min(3, #pool) do
+	for i = 1, math.min(2, #pool) do
 		local q = pool[i]
+		local tier = D.ENEMIES[q.foe].tier
 		table.insert(S.quests, {
-			name = q.name, enemy = q.enemy, tier = q.tier, stat = q.stat,
-			coin = q.tier * 14 + rnd(0, 10), renown = q.tier * 4 + rnd(0, 2),
+			id = q.id, name = q.name, foe = q.foe, tier = tier, loot = q.loot,
+			coin = tier * 10 + rnd(0, 6), renown = tier * 2 + rnd(0, 1), xp = 15 + tier * 10,
 		})
 	end
 end
 
 local INTENTS = { "attack", "attack", "heavy", "guard" }
-M.INTENT_TEXT = { attack = "Attack", heavy = "Heavy blow!", guard = "Guarding" }
+M.INTENT_TEXT = { attack = "readies an attack", heavy = "winds up a HEAVY blow", guard = "raises a guard" }
 
-function M.start_quest(i)
-	local q = S.quests[i]
-	if not q then return end
-	table.remove(S.quests, i)
-	spend(20)
-	local hp = 12 + q.tier * 12
+function M.enemy_stats(foe, tier_override)
+	local tier = tier_override or D.ENEMIES[foe].tier
+	return { hp = 16 + tier * 16 + (tier >= 5 and 40 or 0), atk = 3 + tier * 3, def = tier - 1 }
+end
+
+function M.start_combat(foe, ctx)
+	ctx = ctx or {}
+	local es = M.enemy_stats(foe, ctx.tier)
 	S.combat = {
-		quest = q, enemy = q.enemy,
-		ehp = hp, emax = hp, atk = 2 + q.tier * 3,
-		intent = pick(INTENTS), turn = 1, log = {},
+		foe = foe, name = ctx.name or D.ENEMIES[foe].name,
+		ehp = es.hp, emax = es.hp, atk = es.atk, def = es.def,
+		intent = pick(INTENTS), turn = 1, ctx = ctx,
 	}
-	-- your relevant stat gives an opening advantage
-	if M.eff(q.stat) >= 6 then
-		S.combat.ehp = S.combat.ehp - 4
-		table.insert(S.combat.log, "Your " .. D.STAT_NAMES[q.stat] .. " gives you the opening (-4).")
-	end
 end
 
 local function attack_power()
 	local cls = D.CLASS_BY_ID[S.player.class]
-	return M.eff(cls.attack)
+	local w = S.player.equip.main and D.ITEM_BY_ID[S.player.equip.main]
+	return M.eff(cls.attack) * 1.6 + (w and w.atk or 0) * 1.4 + S.player.level * 0.6
 end
+local function defence() return gear_bonus("def") + M.stat("endu") * 0.35 end
 
--- returns event table for the UI: {dealt=, taken=, text=, over=, won=}
-function M.combat_move(move)
+function M.combat_move(move, crit)
 	local c = S.combat
+	if not c then return { dealt = 0, taken = 0, over = true, won = false, text = "", ctx = { kind = "none" } } end
 	local p = S.player
-	local ev = { dealt = 0, taken = 0 }
+	local ev = { dealt = 0, taken = 0, crit = false }
 	local intent = c.intent
-	local mult_in = 1
-	if intent == "heavy" then mult_in = 2 elseif intent == "guard" then mult_in = 0 end
+	local inc = (intent == "heavy" and 2) or (intent == "guard" and 0) or 1
 	local text
 	if move == "strike" then
-		local dmg = math.floor(attack_power() * 2 + rnd(0, 3))
-		if intent == "guard" then dmg = math.floor(dmg * 0.35) end
+		local dmg = attack_power() * 1.4 + rnd(0, 4) + (M.has_perk("brawler") and 3 or 0) - c.def
+		if crit then dmg = dmg * 1.7; ev.crit = true end
+		if intent == "guard" then dmg = dmg * 0.35 end
+		dmg = math.max(1, math.floor(dmg))
 		ev.dealt = dmg
-		text = "You strike for " .. dmg .. "."
+		text = (crit and "CRITICAL! " or "") .. "You strike for " .. dmg .. "."
 	elseif move == "guard" then
-		mult_in = mult_in * 0.2
-		local counter = intent == "heavy" and math.floor(attack_power() * 2.5) or math.floor(M.eff("endu") * 0.5)
+		inc = inc * 0.2
+		local counter = intent == "heavy" and math.floor(attack_power() * 2) or math.floor(M.eff("endu") * 0.6)
 		ev.dealt = counter
-		text = intent == "heavy" and ("You turn the heavy blow aside and counter for " .. counter .. "!")
-			or ("You hold your guard" .. (counter > 0 and (", jabbing for " .. counter) or "") .. ".")
+		text = intent == "heavy" and ("You catch the heavy blow and riposte for " .. counter .. "!") or "You hold your guard."
 	elseif move == "trick" then
-		local ok = chance(0.3 + M.eff("cun") * 0.06)
-		if ok then
-			local dmg = math.floor(M.eff("cun") * 3 + rnd(0, 3))
-			if intent == "guard" then dmg = math.floor(dmg * 1.5) end
-			ev.dealt = dmg
-			mult_in = mult_in * 0.5
+		if chance(0.3 + M.eff("cun") * 0.055) then
+			local dmg = math.floor(M.eff("cun") * 3.2 + rnd(0, 4))
+			if intent == "guard" then dmg = math.floor(dmg * 1.6) end
+			ev.dealt = dmg; inc = inc * 0.5
 			text = "A feint, a kick of dust - it works! " .. dmg .. " damage."
 		else
-			mult_in = mult_in * 1.3
+			inc = inc * 1.3
 			text = "Your trick fails and leaves you open."
 		end
+	elseif move == "potion" then
+		if S.inventory.potions <= 0 then return { dealt = 0, taken = 0, text = "No draughts left." } end
+		S.inventory.potions = S.inventory.potions - 1
+		local h = math.floor(M.maxhp() * 0.45)
+		p.hp = math.min(M.maxhp(), p.hp + h)
+		text = "You gulp a healing draught (+" .. h .. ")."
 	elseif move == "flee" then
+		local ctx = c.ctx
 		S.combat = nil
-		S.renown = math.max(0, S.renown - 1)
-		ev.over = true; ev.won = false; ev.fled = true
-		ev.text = "You withdraw. Nobody sings songs about that. (-1 renown)"
-		return ev
+		if ctx.kind ~= "spar" then M.gain_renown(-1) end
+		return { dealt = 0, taken = 0, over = true, won = false, fled = true, text = "You withdraw to fight another day.", ctx = ctx }
 	end
 	c.ehp = c.ehp - ev.dealt
 	if c.ehp <= 0 then
-		local q = c.quest
-		S.coin = S.coin + q.coin
-		S.renown = S.renown + q.renown
-		for _, n in ipairs(S.npcs) do
-			if n.met and n.alive then
-				local r = (n.temperament == "fiery" or n.value == "courage") and 4 or 1
-				n.respect = clamp(n.respect + r, 0, 100)
-			end
-		end
+		ev.over = true; ev.won = true; ev.ctx = c.ctx; ev.text = text
 		S.combat = nil
-		ev.over = true; ev.won = true
-		ev.text = text .. "\n\nThe " .. c.enemy .. " falls.\n+" .. q.coin .. " coin, +" .. q.renown .. " renown."
-		log("Completed '" .. q.name .. "'.", "good")
 		return ev
 	end
-	local taken = math.floor((c.atk + rnd(0, 2) - p.stats.endu * 0.3) * mult_in)
-	taken = math.max(0, taken)
+	local taken = (c.atk + rnd(0, 3) - defence()) * inc
+	if M.has_perk("thick_skin") then taken = taken * 0.8 end
+	taken = math.max(0, math.floor(taken))
 	p.hp = p.hp - taken
 	ev.taken = taken
-	if intent == "guard" then text = text .. "\nThe " .. c.enemy .. " was guarding."
-	elseif taken > 0 then text = text .. "\nThe " .. c.enemy .. " hits you for " .. taken .. "." end
+	if taken > 0 then text = text .. "\nThe " .. c.name .. " hits you for " .. taken .. "."
+	elseif intent == "guard" then text = text .. "\nThe " .. c.name .. " was guarding." end
 	if p.hp <= 0 then
-		p.hp = 1
-		p.condition = 0
-		local lost = math.floor(S.coin * 0.25)
-		S.coin = S.coin - lost
-		S.renown = math.max(0, S.renown - 2)
+		p.hp = 1; p.condition = math.max(0, p.condition - 40)
+		local ctx = c.ctx
 		S.combat = nil
-		ev.over = true; ev.won = false
-		ev.text = text .. "\n\nYou are beaten and left in a ditch. You lose " .. lost .. " coin and some pride."
-		log("Defeated during '" .. c.quest.name .. "'.", "bad")
-		return ev
+		if ctx.kind == "spar" then
+			return { dealt = ev.dealt, taken = taken, over = true, won = false, text = text .. "\n\nYou yield. A good lesson all the same.", ctx = ctx }
+		end
+		local lost = math.floor(S.coin * 0.2)
+		S.coin = S.coin - lost
+		M.gain_renown(-2)
+		return { dealt = ev.dealt, taken = taken, over = true, won = false, ctx = ctx,
+			text = text .. "\n\nYou are beaten and left in the dirt. You lose " .. lost .. " coin." }
 	end
 	c.turn = c.turn + 1
 	c.intent = pick(INTENTS)
@@ -521,35 +576,157 @@ function M.combat_move(move)
 	return ev
 end
 
-------------------------------------------------------------------------------
--- Social interactions
-------------------------------------------------------------------------------
-local TEMP_TALK = { warm = 1.3, cheerful = 1.3, curious = 1.1, shy = 0.7, proud = 0.8, stern = 0.8, fiery = 1, calculating = 0.9 }
+function M.combat_reward(ctx)
+	local lines = {}
+	if ctx.kind == "quest" then
+		local q = ctx.quest
+		S.coin = S.coin + q.coin
+		M.gain_renown(q.renown)
+		S.quests_done = S.quests_done + 1
+		table.insert(lines, "+" .. q.coin .. " coin   +" .. q.renown .. " renown   +" .. q.xp .. " XP")
+		if q.loot and not M.owns(q.loot) then
+			M.give_item(q.loot); table.insert(lines, "Found: " .. D.ITEM_BY_ID[q.loot].name .. "!")
+		end
+		for _, n in ipairs(S.npcs) do
+			if n.met and n.alive then M.add_respect(n, (n.temperament == "fiery" or n.value == "courage") and 4 or 1) end
+		end
+		M.gain_xp(q.xp)
+		log("Completed '" .. q.name .. "'.", "good")
+	elseif ctx.kind == "spar" then
+		M.gain_xp(10)
+		table.insert(lines, "+10 XP")
+	elseif ctx.kind == "rival" then
+		local r = S.npcs[S.rival]
+		M.gain_renown(5); M.gain_xp(30)
+		r.humbled = S.week + 6
+		M.add_respect(r, 15)
+		table.insert(lines, r.first .. " yields.  +6 renown  +40 XP")
+		log("You bested your rival " .. r.first .. " in a duel.", "good")
+	elseif ctx.kind == "request" then
+		local n = S.npcs[ctx.npc]
+		S.coin = S.coin + 8 + n.rank * 4
+		M.complete_request(n)
+		table.insert(lines, n.first .. " will be glad to hear it.  +" .. (8 + n.rank * 4) .. " coin")
+	elseif ctx.kind == "story" then
+		table.insert(lines, M.story_fight_won())
+	end
+	return table.concat(lines, "\n")
+end
 
-function M.gift_cost(npc) return 4 + npc.rank * 4 end
+------------------------------------------------------------------------------
+-- personal requests
+------------------------------------------------------------------------------
+local FOES_FOR_REQ = { "wolf", "bandit", "boar" }
+function M.maybe_request(n)
+	if n.request or n.affection < 25 or (n.done_requests or 0) >= 2 then return nil end
+	if #M.open_requests() >= 3 or not chance(0.3) then return nil end
+	local k = pick({ "gift", "deliver", "slay", "loan" })
+	local r = { kind = k, week = S.week }
+	if k == "gift" then
+		r.gift = pick(D.GIFTS).id
+		r.text = "Could you find me " .. D.GIFT_BY_ID[r.gift].name:lower() .. "? I haven't a moment to spare. The market sells it."
+	elseif k == "deliver" then
+		local others = {}
+		for _, o in ipairs(S.npcs) do if o ~= n and M.is_adult(o) and o.alive and o.rank <= 3 then table.insert(others, o) end end
+		local o = pick(others)
+		r.to = o.id
+		r.text = "Would you take this letter to " .. M.full_name(o) .. " (" .. o.prof:lower() .. ")? Discreetly."
+	elseif k == "slay" then
+		r.foe = pick(FOES_FOR_REQ)
+		r.text = "A " .. D.ENEMIES[r.foe].name:lower() .. " has been troubling folk in Hollow Wood. Would you deal with it?"
+	else
+		r.amount = 10 + n.rank * 8
+		r.text = "I'm ashamed to ask... could you lend me " .. r.amount .. " coin? I'll repay you."
+	end
+	n.request = r
+	return r
+end
 
--- returns list of {id=, label=, enabled=, why=}
-function M.options(npc)
+function M.accept_request(n)
+	local r = n.request
+	if not r then return "They've already moved on.", false end
+	if r.kind == "loan" then
+		if S.coin < r.amount then return "You don't have " .. r.amount .. " coin.", false end
+		S.coin = S.coin - r.amount
+		M.add_affection(n, 10); n.trust = clamp(n.trust + 10, 0, 100)
+		M.gain_xp(10)
+		table.insert(S.events, { kind = "repay", npc = n.id, week = S.week + 4, amount = r.amount })
+		n.request = nil
+		n.done_requests = (n.done_requests or 0) + 1
+		return n.first .. " takes the coin gratefully. \"Four weeks. You have my word.\"", true
+	end
+	r.accepted = true
+	log("Request from " .. n.first .. ": " .. r.text, "quest")
+	return "You promise to help.", true
+end
+
+function M.decline_request(n)
+	n.request = nil
+	M.add_affection(n, -3)
+end
+
+function M.complete_request(n)
+	if not n.request then return end
+	M.add_affection(n, 15)
+	n.trust = clamp(n.trust + 12, 0, 100)
+	M.add_respect(n, 6)
+	M.gain_xp(15 + n.rank * 4)
+	M.gain_renown(1)
+	n.request = nil
+	n.done_requests = (n.done_requests or 0) + 1
+	log("You helped " .. n.first .. ".", "good")
+end
+
+function M.request_progress(n)
+	local out = {}
+	for _, o in ipairs(S.npcs) do
+		if o.request and o.request.accepted and o.request.kind == "deliver" and o.request.to == n.id then
+			M.add_affection(n, 4)
+			table.insert(out, "You hand " .. n.first .. " the letter from " .. o.first .. ".")
+			M.complete_request(o)
+		end
+	end
+	local r = n.request
+	if r and r.accepted and r.kind == "gift" then
+		for i, g in ipairs(S.inventory.gifts) do
+			if g == r.gift then
+				table.remove(S.inventory.gifts, i)
+				table.insert(out, "You give " .. n.first .. " the " .. D.GIFT_BY_ID[g].name:lower() .. " they asked for.")
+				M.complete_request(n)
+				break
+			end
+		end
+	end
+	return out
+end
+
+function M.open_requests()
+	local out = {}
+	for _, n in ipairs(S.npcs) do if n.request and n.request.accepted then table.insert(out, n) end end
+	return out
+end
+
+------------------------------------------------------------------------------
+-- romance
+------------------------------------------------------------------------------
+function M.romance_options(n)
 	local o = {}
 	local function add(id, label, ok, why) table.insert(o, { id = id, label = label, enabled = ok, why = why }) end
-	local partner = npc.status == "lover" or npc.status == "spouse"
-	add("talk", "Talk", true)
-	add("gift", "Give a gift (" .. M.gift_cost(npc) .. "c)", S.coin >= M.gift_cost(npc), "Not enough coin")
-	if npc.trust >= 55 and not npc.secret_known then add("confide", "Ask what troubles them", true) end
-	if M.compatible(npc) and not partner then
-		add("flirt", "Flirt", npc.affection >= 12, "They don't know you well enough yet")
-		add("date", "Ask on a date", npc.affection >= 30 and npc.attraction >= 25,
-			"Needs affection 30+ and attraction 25+")
+	local partner = n.status == "lover" or n.status == "spouse"
+	local night = M.is_night()
+	if M.compatible(n) and not partner then
+		add("flirt", "Flirt", n.affection >= 12, "Get to know them first")
+		add("date", "Ask on a date", night and n.affection >= 30 and n.attraction >= 25,
+			night and "Needs affection 30+, attraction 25+" or "Dates are for evening or night")
 	end
-	if npc.status == "lover" then
-		add("propose", "Propose marriage", npc.affection >= 65 and npc.trust >= 55, "Needs affection 65+ and trust 55+")
+	if n.status == "lover" then
+		add("propose", "Propose marriage", n.affection >= 65 and n.trust >= 55, "Needs affection 65+, trust 55+")
 	end
 	if partner then
-		add("night", "Spend the night together", true)
-		if npc.sex ~= S.player.sex then
-			local busy = npc.pregnant or S.player.pregnant
-			add("child", "Try for a child", not busy, "Someone is already expecting")
-		elseif npc.status == "spouse" then
+		add("night", "Spend the night", S.slot >= 5, "Only at night")
+		if n.sex ~= S.player.sex then
+			add("child", "Try for a child", S.slot >= 5 and not (n.pregnant or S.player.pregnant), S.slot < 5 and "Only at night" or "Already expecting")
+		elseif n.status == "spouse" then
 			add("adopt", "Adopt a foundling (30c)", S.coin >= 30, "Not enough coin")
 		end
 		add("end", "End the relationship", true)
@@ -557,226 +734,192 @@ function M.options(npc)
 	return o
 end
 
-local function meet_week(npc)
-	npc.seen_week = S.week
-end
-
--- returns text, mood ("good"/"bad"/"info"/"love")
-function M.interact(npc, kind)
-	spend(5)
-	meet_week(npc)
-	local mult = TEMP_TALK[npc.temperament] or 1
-	if kind == "talk" then
-		local a = math.floor((4 + M.eff("cha") * 0.8) * mult + rnd(0, 3))
-		npc.affection = clamp(npc.affection + a, -100, 100)
-		npc.trust = clamp(npc.trust + rnd(2, 5), 0, 100)
-		if npc.status == "acquaintance" and npc.affection >= 30 then npc.status = "friend" end
-		local topic = "They talk about " .. npc.value .. " and their work as a " .. npc.profession .. "."
-		return topic .. "\n\nAffection +" .. a, "good"
-	elseif kind == "gift" then
-		local cost = M.gift_cost(npc)
-		S.coin = S.coin - cost
-		local a = (npc.temperament == "calculating" or npc.value == "wealth") and 14 or 9
-		npc.affection = clamp(npc.affection + a, -100, 100)
-		if npc.status == "acquaintance" and npc.affection >= 30 then npc.status = "friend" end
-		return npc.first .. " accepts your gift" .. (a > 10 and " with real delight." or ".") .. "\n\nAffection +" .. a, "good"
-	elseif kind == "confide" then
-		npc.secret_known = true
-		npc.trust = clamp(npc.trust + 8, 0, 100)
-		return "Quietly, " .. npc.first .. " admits that they " .. npc.secret .. ".", "info"
-	elseif kind == "flirt" then
-		local p = M.potential(npc)
-		if chance(0.25 + p / 120) then
-			npc.attraction = clamp(npc.attraction + rnd(6, 10), 0, 100)
-			npc.affection = clamp(npc.affection + 3, -100, 100)
-			if npc.status == "acquaintance" or npc.status == "friend" then npc.status = "flirting" end
-			return npc.first .. " laughs and holds your gaze a moment too long.\n\nAttraction rises.", "love"
-		else
-			npc.affection = clamp(npc.affection - 4, -100, 100)
-			local why = M.barrier(npc) > 0 and "\n(Your station is far beneath theirs.)" or
-				(M.scandal(npc) > 0 and "\n(They are spoken for.)" or "")
-			return npc.first .. " gives you a polite, cool smile." .. why, "bad"
+function M.romance(n, kind)
+	n.seen_week = S.week
+	local hb = M.has_perk("heartbreaker") and 0.2 or 0
+	if kind == "flirt" then
+		local p = M.potential(n)
+		if chance(0.25 + p / 120 + hb) then
+			n.attraction = clamp(n.attraction + rnd(6, 11), 0, 100)
+			M.add_affection(n, 3)
+			if n.status == "acquaintance" or n.status == "friend" then n.status = "flirting" end
+			return n.first .. " laughs and holds your gaze a moment too long.", "love"
 		end
+		M.add_affection(n, -4)
+		local why = M.barrier(n) > 0 and "\n(Your station is far beneath theirs.)" or (M.scandal(n) > 0 and "\n(They are spoken for.)" or "")
+		return n.first .. " gives you a polite, cool smile." .. why, "bad"
 	elseif kind == "date" then
-		local p = M.potential(npc)
-		if chance(0.2 + p / 100) then
-			npc.dates = npc.dates + 1
-			npc.attraction = clamp(npc.attraction + 6, 0, 100)
-			npc.affection = clamp(npc.affection + 8, -100, 100)
-			if npc.dates >= 2 and p >= 45 then
-				npc.status = "lover"
-				local affair = npc.partner and " This is an affair. Their " .. (npc.married and "spouse" or "partner") .. " must not find out." or ""
-				log("You and " .. M.full_name(npc) .. " became lovers.", "love")
-				return "A walk by the river turns into a long evening, and the evening into a night you spend together.\n\n[ the scene fades ]\n\n" ..
-					npc.first .. " is now your lover." .. affair, "love"
+		local p = M.potential(n)
+		if chance(0.25 + p / 100 + hb) then
+			n.dates = n.dates + 1
+			n.attraction = clamp(n.attraction + 6, 0, 100)
+			M.add_affection(n, 8)
+			M.gain_xp(10)
+			if n.dates >= 2 and p >= 45 then
+				n.status = "lover"
+				local affair = n.partner and ("\n\nThis is an affair. Their " .. (n.married and "spouse" or "partner") .. " must not find out.") or ""
+				log("You and " .. M.full_name(n) .. " became lovers.", "love")
+				return "A walk by the river turns into a long evening, and the evening into a night spent together.\n\n[ the scene fades ]\n\n" .. n.first .. " is now your lover." .. affair, "love"
 			end
-			return "The date goes well. " .. npc.first .. " wants to see you again.", "love"
-		else
-			npc.affection = clamp(npc.affection - 3, -100, 100)
-			return "The evening is awkward. " .. npc.first .. " leaves early.", "bad"
+			return "The evening goes beautifully. " .. n.first .. " wants to see you again.", "love"
 		end
+		M.add_affection(n, -3)
+		return "The evening is awkward. " .. n.first .. " leaves early.", "bad"
 	elseif kind == "propose" then
-		local others = spouses()
-		if npc.partner and npc.married then
-			return npc.first .. " is already married. They would have to leave their spouse first - not this year.", "bad"
-		end
-		if #others > 0 and (npc.monogamous or (function() for _, s in ipairs(others) do if s.monogamous then return true end end end)()) then
-			npc.affection = clamp(npc.affection - 8, -100, 100)
-			return npc.first .. " will not share a marriage" .. ((#others > 0) and (" with " .. others[1].first) or "") .. ".", "bad"
-		end
-		local p = M.potential(npc)
-		if chance(p / 100 + 0.1) then
-			npc.status = "spouse"
-			if npc.partner then
-				local old = S.npcs[npc.partner]
-				if old then old.partner = nil; old.affection = clamp(old.affection - 40, -100, 100); old.rival = old.met end
-				npc.partner = nil
+		local others = M.spouses()
+		if n.partner and n.married then return n.first .. " is still married. They won't leave their spouse - not yet.", "bad" end
+		local blocked = n.monogamous and #others > 0
+		for _, s in ipairs(others) do if s.monogamous then blocked = true end end
+		if blocked then M.add_affection(n, -8); return n.first .. " will not share a marriage.", "bad" end
+		if chance(M.potential(n) / 100 + 0.1) then
+			n.status = "spouse"
+			if n.partner then
+				local old = S.npcs[n.partner]
+				if old then old.partner = nil; old.married = false; M.add_affection(old, -40); old.grudge = true end
+				n.partner = nil
 			end
-			npc.married = true
-			S.renown = S.renown + 3
-			if npc.rank > S.rank then
-				local new_rank = math.min(4, npc.rank)
-				if new_rank > S.rank then
-					S.rank = new_rank
-					log("Marriage raises you to " .. M.rank_name(S.rank) .. ".", "good")
-				end
+			n.married = true
+			M.gain_renown(4)
+			if n.rank > S.rank then
+				local nr = math.min(4, n.rank)
+				if nr > S.rank then S.rank = nr; log("Marriage raises you to " .. D.RANKS[S.rank] .. ".", "level") end
 			end
-			log("You married " .. M.full_name(npc) .. ".", "love")
-			return npc.first .. " says yes.\n\nThe wedding is held at the Vale chapel within the week. Half the Vale turns up, and the other half gossips about it.", "love"
-		else
-			npc.affection = clamp(npc.affection - 5, -100, 100)
-			local why = M.barrier(npc) > 0 and " Their family expects a better match." or " They aren't ready."
-			return npc.first .. " turns you down, gently." .. why, "bad"
+			log("You married " .. M.full_name(n) .. ".", "love")
+			return n.first .. " says yes!\n\nThe wedding is held at the Chapel of the Dawn within the week. Half the Vale comes, and the other half gossips about it.", "love"
 		end
+		M.add_affection(n, -5)
+		return n.first .. " turns you down, gently." .. (M.barrier(n) > 0 and " Their family expects a better match." or " They aren't ready."), "bad"
 	elseif kind == "night" then
-		npc.affection = clamp(npc.affection + 5, -100, 100)
-		npc.attraction = clamp(npc.attraction + 2, 0, 100)
-		S.player.condition = clamp(S.player.condition + 10, 0, 100)
+		M.add_affection(n, 5)
+		n.attraction = clamp(n.attraction + 2, 0, 100)
+		S.player.condition = clamp(S.player.condition + 15, 0, 100)
 		return "You spend the night together.\n\n[ the scene fades ]", "love"
 	elseif kind == "child" then
-		npc.affection = clamp(npc.affection + 4, -100, 100)
-		local conc = chance(0.35 + M.eff("endu") * 0.02)
-		if conc then
-			local carrier = npc.sex == "f" and npc or "P"
-			if carrier == "P" then S.player.pregnant = { with = npc.id, due = S.week + 12 }
-			else npc.pregnant = { with = "P", due = S.week + 12 } end
-			log((carrier == "P" and "You are" or (npc.first .. " is")) .. " expecting a child.", "love")
-			local affair = (npc.married and npc.status ~= "spouse") and
-				"\n\nThere will be questions about who the father is." or ""
-			return "[ the scene fades ]\n\nWeeks later the news comes: " ..
-				(carrier == "P" and "you are" or (npc.first .. " is")) .. " with child. Due in 12 weeks." .. affair, "love"
+		M.add_affection(n, 4)
+		local base = M.has_perk("hearth") and 0.65 or 0.35
+		if chance(base + M.eff("endu") * 0.02) then
+			local due = S.week + 12
+			if n.sex == "f" then n.pregnant = { with = "P", due = due } else S.player.pregnant = { with = n.id, due = due } end
+			log((n.sex == "f" and (n.first .. " is") or "You are") .. " expecting a child.", "love")
+			local affair = (n.married and n.status ~= "spouse") and "\n\nThere will be questions about the father." or ""
+			return "[ the scene fades ]\n\nWeeks later the news comes: " .. (n.sex == "f" and (n.first .. " is") or "you are") ..
+				" with child. Due in 12 weeks." .. affair, "love"
 		end
 		return "[ the scene fades ]\n\nNo child this time.", "info"
 	elseif kind == "adopt" then
 		S.coin = S.coin - 30
-		local c = new_person(npc.race, chance(0.5) and "m" or "f", math.max(S.rank, 1), npc.house)
-		c.child = true; c.profession = "child"; c.likes = {}
-		c.parents = { "P", npc.id }
-		c.age = rnd(1, 6)
-		table.insert(npc.children, c.id)
-		table.insert(S.player_children, c.id)
-		log("You and " .. npc.first .. " adopted " .. c.first .. ".", "love")
-		return "You and " .. npc.first .. " take in " .. c.first .. ", a foundling from the chapel.", "love"
+		local c = new_child(n, { id = "P" }, n.house); c.age = rnd(1, 6)
+		table.insert(S.player_children, c.id); table.insert(n.children, c.id)
+		log("You and " .. n.first .. " adopted " .. c.first .. ".", "love")
+		return "You and " .. n.first .. " take in " .. c.first .. ", a foundling from the chapel.", "love"
 	elseif kind == "end" then
-		local was = npc.status
-		npc.status = "ex"
-		npc.affection = clamp(npc.affection - 35, -100, 100)
-		npc.trust = clamp(npc.trust - 20, 0, 100)
-		if was == "spouse" then S.renown = math.max(0, S.renown - 3) end
-		log("You ended things with " .. M.full_name(npc) .. ".", "bad")
-		return "It is over between you and " .. npc.first .. ".", "bad"
+		local was = n.status
+		n.status = "ex"
+		M.add_affection(n, -35)
+		n.trust = clamp(n.trust - 20, 0, 100)
+		if was == "spouse" then n.married = false; M.gain_renown(-3) end
+		log("You ended things with " .. M.full_name(n) .. ".", "bad")
+		return "It is over between you and " .. n.first .. ".", "bad"
 	end
 	return "", "info"
 end
 
-------------------------------------------------------------------------------
--- Choice events
-------------------------------------------------------------------------------
-local EVENTS = {
-	{ id = "shady", text = "A hooded stranger offers 35 coin to carry a sealed crate across the Kingsbridge, no questions asked.",
-	  a = "Take the job", b = "Refuse" },
-	{ id = "beggar", text = "An old woman begs for bread money outside the chapel.",
-	  a = "Give 5 coin", b = "Walk past" },
-	{ id = "duel", text = "A drunk sellsword insults you in front of the whole market and demands you fight.",
-	  a = "Accept the duel", b = "Laugh it off" },
-}
-
-function M.resolve_event(ev, choice)
-	local id = ev.id
-	if id == "shady" then
-		if choice == "a" then
-			if chance(0.4 + M.eff("cun") * 0.06) then
-				S.coin = S.coin + 35
-				return "The crate is delivered. You never learn what was in it. +35 coin."
-			end
-			S.renown = math.max(0, S.renown - 6)
-			return "The watch stops you on the bridge. You talk your way out, but word spreads. -6 renown."
-		end
-		return "You walk away. Probably wise."
-	elseif id == "beggar" then
-		if choice == "a" and S.coin >= 5 then
-			S.coin = S.coin - 5
-			for _, n in ipairs(S.npcs) do
-				if n.met and (n.temperament == "warm" or n.value == "faith") then n.affection = clamp(n.affection + 4, -100, 100) end
-			end
-			return "Word of your kindness reaches the warm-hearted of the Vale."
-		end
-		return "She mutters a curse after you."
-	elseif id == "duel" then
-		if choice == "a" then
-			if chance(0.3 + M.eff("str") * 0.04 + M.eff("agi") * 0.04) then
-				S.renown = S.renown + 5
-				return "Three blows and he's in the horse trough. +5 renown."
-			end
-			S.player.hp = math.max(1, S.player.hp - 8)
-			S.renown = math.max(0, S.renown - 2)
-			return "He was less drunk than he looked. You lose. -2 renown."
-		end
-		return "The crowd is disappointed, but you keep your teeth."
+function M.give_gift(n, gi)
+	local g = S.inventory.gifts[gi]
+	if not g then return "You rummage in your bag but find nothing.", "info" end
+	table.remove(S.inventory.gifts, gi)
+	n.seen_week = S.week
+	local name = D.GIFT_BY_ID[g].name:lower()
+	n.known_gift = n.known_gift or {}
+	if g == n.gift_love then
+		M.add_affection(n, 18); n.known_gift[g] = "love"
+		return n.first .. " gasps. \"How did you know? I adore " .. name .. "!\"", "love"
+	elseif g == n.gift_like then
+		M.add_affection(n, 9); n.known_gift[g] = "like"
+		return n.first .. " smiles. \"That's thoughtful of you.\"", "good"
+	elseif g == n.gift_hate then
+		M.add_affection(n, -8); n.known_gift[g] = "hate"
+		return n.first .. " forces a smile. It is clearly not to their taste.", "bad"
 	end
-	return ""
+	M.add_affection(n, 4); n.known_gift[g] = "ok"
+	return n.first .. " accepts the " .. name .. " politely.", "info"
 end
 
 ------------------------------------------------------------------------------
--- End of week: the world moves on
+-- ranks
+------------------------------------------------------------------------------
+function M.patron()
+	local best
+	for _, n in ipairs(S.npcs) do
+		if n.met and n.rank >= 4 and (not best or n.respect > best.respect) then best = n end
+	end
+	return best
+end
+
+function M.rank_goals()
+	local p = S.player
+	if S.rank == 1 then
+		return { { "Reach level 3 (now " .. p.level .. ")", p.level >= 3 }, { "Complete 2 guild quests (" .. S.quests_done .. "/2)", S.quests_done >= 2 } }
+	elseif S.rank == 2 then
+		local pt = M.patron()
+		local ptxt = pt and ("A patron: " .. M.full_name(pt) .. "'s respect " .. pt.respect .. "/50") or "Win a patron (meet the gentry at the castle)"
+		return { { "Renown 40 (now " .. S.renown .. ")", S.renown >= 40 }, { "Reach level 6 (now " .. p.level .. ")", p.level >= 6 }, { ptxt, pt ~= nil and pt.respect >= 50 } }
+	elseif S.rank == 3 then
+		return { { "Renown 90 (now " .. S.renown .. ")", S.renown >= 90 }, { "300 coin to buy a holding (" .. S.coin .. ")", S.coin >= 300 },
+			{ "...or earn a land grant from the Baroness", S.story.flags.granted == true }, { "...or marry into the gentry", false } }
+	end
+	return { { "Nobility lies beyond this year's tale.", false } }
+end
+
+function M.rank_check()
+	if S.rank >= 4 then return false end
+	local goals = M.rank_goals()
+	local ok
+	if S.rank == 3 then
+		ok = (goals[1][2] and goals[2][2]) or goals[3][2]
+		if ok and not goals[3][2] then S.coin = S.coin - 300 end
+	else
+		ok = true
+		for _, g in ipairs(goals) do if not g[2] then ok = false end end
+	end
+	if ok then
+		S.rank = S.rank + 1
+		M.gain_renown(3)
+		log("You are now " .. (S.rank == 2 and "an " or "a ") .. D.RANKS[S.rank] .. "!", "level")
+		M.roll_quests()
+		return true
+	end
+	return false
+end
+
+------------------------------------------------------------------------------
+-- end of week
 ------------------------------------------------------------------------------
 local function births()
 	local p = S.player
-	local function deliver(mother_is_player, a_id, b_id)
-		local a = a_id == "P" and nil or S.npcs[a_id]
-		local b = b_id == "P" and nil or S.npcs[b_id]
-		local base = a or b
-		local race = chance(0.5) and p.race or base.race
-		local sex = chance(0.5) and "m" or "f"
-		local c = new_person(race, sex, math.max(S.rank, 1), base.house)
-		c.child = true; c.age = 0; c.profession = "child"; c.likes = {}
-		c.parents = { "P", base.id }
-		table.insert(base.children, c.id)
-		table.insert(S.player_children, c.id)
-		log("A child is born: " .. c.first .. ", to you and " .. base.first .. ".", "love")
-		if base.married and base.status ~= "spouse" and base.partner then
-			local sp = S.npcs[base.partner]
+	local function deliver(other)
+		local c = new_child(other, { id = "P" }, other.house)
+		c.parents = { "P", other.id }
+		table.insert(other.children, c.id); table.insert(S.player_children, c.id)
+		log("A child is born: " .. c.first .. ", to you and " .. other.first .. ".", "love")
+		if other.married and other.status ~= "spouse" and other.partner then
+			local sp = S.npcs[other.partner]
 			if sp and chance(0.5) then
-				sp.rival = true; sp.met = true
-				sp.affection = clamp(sp.affection - 50, -100, 100)
-				S.renown = math.max(0, S.renown - 6)
+				sp.grudge = true; M.add_affection(sp, -50); M.gain_renown(-6)
 				log(sp.first .. " suspects the child is yours. Scandal! (-6 renown)", "bad")
 			end
 		end
 	end
-	if p.pregnant and S.week >= p.pregnant.due then
-		deliver(true, "P", p.pregnant.with)
-		p.pregnant = nil
-	end
+	if p.pregnant and S.week >= p.pregnant.due then deliver(S.npcs[p.pregnant.with]); p.pregnant = nil end
 	for _, n in ipairs(S.npcs) do
 		if n.pregnant and S.week >= n.pregnant.due then
-			if n.pregnant.with == "P" then
-				deliver(false, n.id, "P")
+			if n.pregnant.with == "P" then deliver(n)
 			else
-				local other = S.npcs[n.pregnant.with]
-				if other then
-					local c = make_child(n, other, true)
-					if n.met or other.met then log(n.first .. " and " .. other.first .. " welcome a baby, " .. c.first .. ".", "info") end
+				local o = S.npcs[n.pregnant.with]
+				if o then
+					local c = new_child(n, o, n.house)
+					table.insert(n.children, c.id); table.insert(o.children, c.id)
+					if n.met then log(n.first .. " and " .. o.first .. " welcome a baby, " .. c.first .. ".", "info") end
 				end
 			end
 			n.pregnant = nil
@@ -785,16 +928,15 @@ local function births()
 end
 
 local function jealousy()
-	local partners = M.player_partners()
+	local partners = M.partners()
 	if #partners < 2 then return end
-	local hide = M.eff("cun") * 0.025
+	local hide = M.eff("cun") * 0.025 + (M.has_perk("discreet") and 0.15 or 0)
 	for _, n in ipairs(partners) do
-		if n.monogamous and chance(0.18 * (#partners - 1) - hide) then
-			n.affection = clamp(n.affection - 30, -100, 100)
-			n.trust = clamp(n.trust - 35, 0, 100)
+		if n.monogamous and chance(0.16 * (#partners - 1) - hide) then
+			M.add_affection(n, -30); n.trust = clamp(n.trust - 35, 0, 100)
 			if n.affection < 25 then
 				if n.status == "spouse" then n.married = false end
-				n.status = "ex"; n.rival = true
+				n.status = "ex"; n.grudge = true
 				log(n.first .. " found out about your other lovers and left you.", "bad")
 			else
 				log(n.first .. " found out about your other lovers. They are furious.", "bad")
@@ -804,19 +946,16 @@ local function jealousy()
 end
 
 local function affairs()
-	for _, n in ipairs(M.player_partners()) do
+	for _, n in ipairs(M.partners()) do
 		if n.partner and n.status == "lover" then
 			local sp = S.npcs[n.partner]
-			if sp and chance(0.08 + n.jealousy / 1000 - M.eff("cun") * 0.01) then
-				sp.met = true; sp.status = sp.status == "stranger" and "acquaintance" or sp.status
-				sp.rival = true
-				sp.affection = clamp(sp.affection - 60, -100, 100)
-				S.renown = math.max(0, S.renown - 4)
+			if sp and chance(0.08 + n.jealousy / 1000 - M.eff("cun") * 0.01 - (M.has_perk("discreet") and 0.06 or 0)) then
+				sp.met = true; sp.grudge = true; M.add_affection(sp, -60); M.gain_renown(-4)
 				if chance(0.5) then
 					n.partner = nil; n.married = false; sp.partner = nil; sp.married = false
-					log(sp.first .. " caught you with " .. n.first .. ". Their marriage is over, and you have an enemy. (-4 renown)", "bad")
+					log(sp.first .. " caught you with " .. n.first .. ". Their marriage is over. (-4 renown)", "bad")
 				else
-					log(sp.first .. " caught you with " .. n.first .. ". You have an enemy. (-4 renown)", "bad")
+					log(sp.first .. " caught you with " .. n.first .. ". You've made an enemy. (-4 renown)", "bad")
 				end
 			end
 		end
@@ -824,43 +963,35 @@ local function affairs()
 end
 
 local function npc_life()
-	-- neglect
-	for _, n in ipairs(M.player_partners()) do
-		if n.seen_week < S.week - 1 then n.affection = clamp(n.affection - 3, -100, 100) end
-		if n.status == "lover" and n.affection < 10 then
-			n.status = "ex"
-			log(n.first .. " has grown tired of waiting for you and ended things.", "bad")
+	if not M.has_perk("devoted") then
+		for _, n in ipairs(M.partners()) do
+			if n.seen_week < S.week - 1 then M.add_affection(n, -3) end
+			if n.status == "lover" and n.affection < 10 then
+				n.status = "ex"; log(n.first .. " grew tired of waiting for you and ended things.", "bad")
+			end
 		end
 	end
-	-- new couples
 	local function new_couple()
 		local singles = {}
 		for _, n in ipairs(S.npcs) do
-			if n.alive and M.is_adult(n) and not n.partner and n.status ~= "spouse"
-				and not (n.status == "lover" and n.affection >= 30) then
-				table.insert(singles, n)
-			end
+			if n.alive and M.is_adult(n) and not n.partner and n.status ~= "spouse" and n.role ~= "ruler"
+				and not (n.status == "lover" and n.affection >= 30) then table.insert(singles, n) end
 		end
 		shuffle(singles)
 		for i = 1, #singles do
-			local a = singles[i]
 			for j = i + 1, #singles do
-				local b = singles[j]
+				local a, b = singles[i], singles[j]
 				if compatible_pair(a, b) and math.abs(a.rank - b.rank) <= 1 then
 					link_couple(a, b, false)
-					if a.status == "lover" or b.status == "lover" then
-						local l = a.status == "lover" and a or b
-						log(l.first .. " has started seeing " .. (l == a and b or a).first .. " too.", "bad")
-					elseif a.met or b.met then
-						log("Gossip: " .. a.first .. " " .. a.house .. " and " .. b.first .. " " .. b.house .. " are courting.", "info")
-					end
+					local l = (a.status == "lover" and a) or (b.status == "lover" and b)
+					if l then log(l.first .. " has started seeing " .. (l == a and b or a).first .. " as well.", "bad")
+					elseif a.met or b.met then log("Gossip: " .. a.first .. " and " .. b.first .. " are courting.", "info") end
 					return
 				end
 			end
 		end
 	end
-	if chance(0.3) then new_couple() end
-	-- couples marry, conceive
+	if chance(0.25) then new_couple() end
 	for _, n in ipairs(S.npcs) do
 		if n.alive and n.partner and n.id < n.partner then
 			local o = S.npcs[n.partner]
@@ -874,122 +1005,119 @@ local function npc_life()
 			end
 		end
 	end
-	-- jealous rivals among your admirers
-	for _, n in ipairs(M.player_partners()) do
-		if n.jealousy > 70 and #M.player_partners() > 1 and chance(0.1) then
-			for _, m in ipairs(M.player_partners()) do
-				if m ~= n and not m.rival_of then m.rival_of = n.id; log(n.first .. " and " .. m.first .. " can't stand each other.", "info") break end
+end
+
+local function rival_turn()
+	local r = S.npcs[S.rival]
+	if not r or not r.rival or (r.humbled and r.humbled > S.week) then return end
+	if r.affection >= 50 then
+		r.rival = false
+		log(r.first .. " offers you a hand. \"Truce, then.\" Your rivalry is over.", "good")
+		return
+	end
+	local roll = math.random()
+	if roll < 0.25 and #S.quests > 1 then
+		local q = table.remove(S.quests, rnd(1, #S.quests))
+		log("Your rival " .. r.first .. " took the '" .. q.name .. "' contract before you.", "bad")
+	elseif roll < 0.4 then
+		M.gain_renown(-2)
+		log(r.first .. " is spreading stories about you at the tavern. (-2 renown)", "bad")
+	elseif roll < 0.5 then
+		local targets = {}
+		for _, n in ipairs(S.npcs) do if n.status == "flirting" or n.status == "lover" then table.insert(targets, n) end end
+		if #targets > 0 then
+			local t = pick(targets)
+			t.attraction = clamp(t.attraction - 6, 0, 100)
+			log(r.first .. " has been charming " .. t.first .. " behind your back.", "bad")
+		end
+	end
+end
+
+local function weekly_events()
+	for i = #S.events, 1, -1 do
+		local e = S.events[i]
+		if e.kind == "repay" and S.week >= e.week then
+			local n = S.npcs[e.npc]
+			table.remove(S.events, i)
+			if n.secret:find("owes", 1, true) and chance(0.5) then
+				M.add_affection(n, -5)
+				log(n.first .. " can't repay your loan. They avoid your eyes.", "bad")
+			else
+				local amt = math.floor(e.amount * 1.3)
+				S.coin = S.coin + amt
+				n.trust = clamp(n.trust + 10, 0, 100)
+				log(n.first .. " repays your loan with interest (+" .. amt .. " coin).", "coin")
 			end
 		end
 	end
 end
 
 local GOSSIP = {
-	function(n) return n.first .. " " .. n.house .. " was seen at the chapel again. Some say they value " .. n.value .. " above all." end,
+	function(n) return n.first .. " the " .. n.prof:lower() .. " is said to value " .. n.value .. " above all." end,
 	function(n) return "They say " .. n.first .. " can't resist someone with " .. n.desire .. "." end,
-	function(n) return n.first .. " the " .. n.profession .. " had a shouting match in the market. A " .. n.temperament .. " sort." end,
+	function(n) return n.first .. " had a shouting match in the market. A " .. n.temperament .. " sort." end,
 	function(n) return "Word is " .. n.first .. " " .. (n.partner and "is unhappy at home." or "is lonely these days.") end,
 }
-local function gossip()
-	local known = {}
-	for _, n in ipairs(S.npcs) do if n.met and M.is_adult(n) and n.alive then table.insert(known, n) end end
-	if #known == 0 or not chance(0.7) then return end
-	local n = pick(known)
-	local i = rnd(1, #GOSSIP)
-	if i == 4 and n.partner then n.happy = math.max(0, n.happy - 5) end
-	table.insert(S.week_log, { text = "Gossip: " .. GOSSIP[i](n), kind = "info" })
-end
-
-local function rank_check()
-	local nr = S.rank
-	if S.rank == 1 and S.renown >= D.RANKS[2].renown then nr = 2 end
-	if S.rank == 2 and S.renown >= D.RANKS[3].renown then
-		for _, n in ipairs(S.npcs) do
-			if n.met and n.rank >= 4 and n.respect >= 35 then
-				nr = 3
-				log(M.full_name(n) .. " takes you into service. You are a Retainer now.", "good")
-				break
-			end
-		end
-	end
-	if S.rank == 3 and S.renown >= D.RANKS[4].renown and S.coin >= 250 then
-		S.coin = S.coin - 250
-		nr = 4
-		log("You buy a holding on the edge of the Vale (-250 coin). You are a Landholder.", "good")
-	end
-	if nr ~= S.rank then
-		S.rank = nr
-		if nr == 2 then log("The Adventurers' Guild admits you.", "good") end
-		return true
-	end
-end
 
 function M.end_week()
-	S.week_log = {}
 	local p = S.player
-	-- upkeep
-	local kids = #S.player_children
-	local upkeep = 4 + kids * 2 + (S.rank >= 3 and 4 or 0)
+	local summary = {}
+	local upkeep = 5 + S.rank * 3 + #S.player_children * 3
 	if S.coin >= upkeep then
 		S.coin = S.coin - upkeep
-		table.insert(S.week_log, { text = "Upkeep: -" .. upkeep .. " coin.", kind = "coin" })
+		table.insert(summary, { t = "Upkeep: -" .. upkeep .. " coin", k = "coin" })
 	else
-		S.coin = 0
-		p.condition = clamp(p.condition - 20, 0, 100)
-		S.renown = math.max(0, S.renown - 1)
-		log("You couldn't cover your upkeep. You go hungry.", "bad")
+		S.coin = 0; p.condition = clamp(p.condition - 20, 0, 100)
+		table.insert(summary, { t = "You couldn't cover your upkeep and went hungry.", k = "bad" })
 	end
-	births()
-	jealousy()
-	affairs()
-	npc_life()
-	gossip()
-	-- recovery
-	p.condition = clamp(p.condition + 15, 0, 100)
-	p.hp = math.min(p.maxhp, p.hp + math.floor(p.maxhp * 0.25))
-	-- attraction drifts toward base (looks/renown/wealth change)
+	local mark = S.history[1]
+	births(); jealousy(); affairs(); npc_life(); rival_turn(); weekly_events()
+	local fresh = {}
+	for _, h in ipairs(S.history) do
+		if h == mark then break end
+		table.insert(fresh, 1, h)
+	end
+	for _, h in ipairs(fresh) do table.insert(summary, { t = h.t, k = h.k }) end
+	if chance(0.75) then
+		local known = M.known_people()
+		if #known > 0 then table.insert(summary, { t = "Gossip: " .. pick(GOSSIP)(pick(known)), k = "info" }) end
+	end
+	p.condition = clamp(p.condition + 25, 0, 100)
+	p.hp = math.min(M.maxhp(), p.hp + math.floor(M.maxhp() * 0.3))
 	for _, n in ipairs(S.npcs) do
-		if n.met and M.is_adult(n) then
-			local b = M.base_attraction(n)
-			if n.attraction < b then n.attraction = n.attraction + 1 end
-		end
+		if n.met and M.is_adult(n) and n.attraction < M.base_attraction(n) then n.attraction = n.attraction + 1 end
+		if n.child and S.week % 52 == 0 then n.age = n.age + 1 end
 	end
-	local ranked = rank_check()
 	S.week = S.week + 1
-	S.actions = S.actions_max
+	S.slot = 1
 	M.roll_quests()
-	-- choice event
-	if chance(0.25) then table.insert(S.pending_events, pick(EVENTS)) end
+	local ranked = M.rank_check()
+	if ranked then table.insert(summary, { t = "You are now " .. D.RANKS[S.rank] .. "!", k = "level" }) end
+	S.toasts = {}
 	if S.week > 52 and not S.year_done then S.year_done = true end
-	return ranked
+	return summary, ranked
 end
 
-function M.date_text()
-	local w = S.week
-	local year = math.floor((w - 1) / 52) + 1
-	local wy = (w - 1) % 52
-	local season = D.SEASONS[math.floor(wy / 13) + 1]
-	return "Week " .. (wy % 13 + 1) .. " of " .. season .. ", Year " .. year
+function M.festival()
+	local wy = (S.week - 1) % 52 + 1
+	if wy == 13 then return "spring" elseif wy == 26 then return "midsummer" elseif wy == 39 then return "harvest" elseif wy == 52 then return "midwinter" end
 end
 
-------------------------------------------------------------------------------
--- Year-end scores
-------------------------------------------------------------------------------
 function M.scores()
 	local p = S.player
-	local stat_total = 0
-	for _, s in ipairs(D.STATS) do stat_total = stat_total + p.stats[s] end
-	local rel = 0
-	for _, n in ipairs(S.npcs) do if n.met and n.affection > 40 then rel = rel + 1 end end
+	local tot = 0
+	for _, s in ipairs(D.STATS) do tot = tot + p.stats[s] end
+	local bonds = 0
+	for _, n in ipairs(S.npcs) do if n.met and n.affection > 40 then bonds = bonds + 1 end end
 	return {
-		{ "Station", M.rank_name(S.rank) },
-		{ "Renown", S.renown },
-		{ "Wealth", S.coin .. " coin" },
-		{ "Mastery (stat total)", stat_total },
-		{ "Close bonds", rel },
-		{ "Spouses", #spouses() },
-		{ "Children", #S.player_children },
+		{ "Station", D.RANKS[S.rank] }, { "Level", p.level }, { "Renown", S.renown }, { "Wealth", S.coin .. " coin" },
+		{ "Story chapters", S.story.ch .. " / 6" }, { "Close bonds", bonds }, { "Spouses", #M.spouses() }, { "Children", #S.player_children },
 	}
 end
+
+-- story hooks are replaced by game.story when it loads
+function M.story_needs() return false end
+function M.story_on_visit() end
+function M.story_fight_won() return "" end
 
 return M

@@ -1,6 +1,8 @@
 [project]
 title = Crown and Hearth
-version = 0.1.0
+version = 0.2.0
+custom_resources = /assets/bg,/assets/portraits,/assets/ui,/assets/enemies
+dependencies#0 = https://github.com/subsoap/vibrate/archive/master.zip
 
 [bootstrap]
 main_collection = /main/main.collectionc
@@ -15,7 +17,7 @@ high_dpi = 1
 
 [android]
 package = com.mrigank.crownhearth
-version_code = 1
+version_code = 2
 
 [sound]
 max_sound_instances = 32

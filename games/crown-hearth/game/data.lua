@@ -1,133 +1,278 @@
--- Static tables for Crown & Hearth. Everything here is original content.
+-- Crown & Hearth V2 content tables. All original.
 local M = {}
 
 M.STATS = { "str", "agi", "endu", "int", "cha", "cun" }
-M.STAT_NAMES = {
-	str = "Strength", agi = "Agility", endu = "Endurance",
-	int = "Intellect", cha = "Charisma", cun = "Cunning",
+M.STAT_NAMES = { str = "Strength", agi = "Agility", endu = "Endurance", int = "Intellect", cha = "Charisma", cun = "Cunning" }
+M.STAT_DESC = {
+	str = "Melee damage, labour pay", agi = "Hunting, dodging, ranged", endu = "Health, stamina, resisting harm",
+	int = "Magic, investigation, scholarship", cha = "Conversation, romance, haggling", cun = "Tricks, stealth, gambling",
 }
 
 M.RACES = {
-	{ id = "human",    name = "Human",       age = { 18, 60 },  bonus = { cha = 1 } },
-	{ id = "elf",      name = "Elf",         age = { 60, 380 }, bonus = { agi = 1, int = 1, str = -1 } },
-	{ id = "dwarf",    name = "Dwarf",       age = { 30, 190 }, bonus = { endu = 2, agi = -1 } },
-	{ id = "orc",      name = "Orc",         age = { 18, 50 },  bonus = { str = 2, cha = -1 } },
-	{ id = "halfling", name = "Halfling",    age = { 22, 90 },  bonus = { cun = 1, agi = 1, str = -1 } },
-	{ id = "fae",      name = "Fae-blooded", age = { 18, 150 }, bonus = { cha = 1, int = 1, endu = -1 } },
+	{ id = "human", name = "Human", bonus = { cha = 1 } },
+	{ id = "elf", name = "Elf", bonus = { agi = 1, int = 1, str = -1 } },
+	{ id = "dwarf", name = "Dwarf", bonus = { endu = 2, agi = -1 } },
+	{ id = "orc", name = "Orc", bonus = { str = 2, cha = -1 } },
+	{ id = "halfling", name = "Halfling", bonus = { cun = 1, agi = 1, str = -1 } },
+	{ id = "fae", name = "Fae-blooded", bonus = { cha = 1, int = 1, endu = -1 } },
 }
 M.RACE_BY_ID = {}
 for _, r in ipairs(M.RACES) do M.RACE_BY_ID[r.id] = r end
 
 M.CLASSES = {
-	{ id = "warrior", name = "Warrior", bonus = { str = 2, endu = 1 }, attack = "str",
-	  work = "You hire on as a caravan guard." },
-	{ id = "mage",    name = "Mage",    bonus = { int = 2, cha = 1 },  attack = "int",
-	  work = "You sell charms and mend tools with small spells." },
-	{ id = "ranger",  name = "Ranger",  bonus = { agi = 2, endu = 1 }, attack = "agi",
-	  work = "You hunt and sell game at the market." },
-	{ id = "rogue",   name = "Rogue",   bonus = { cun = 2, agi = 1 },  attack = "cun",
-	  work = "You run 'errands' nobody asks questions about." },
+	{ id = "warrior", name = "Warrior", bonus = { str = 2, endu = 1 }, attack = "str", desc = "Hits hard, takes hits." },
+	{ id = "mage", name = "Mage", bonus = { int = 2, cha = 1 }, attack = "int", desc = "Spells and silver words." },
+	{ id = "ranger", name = "Ranger", bonus = { agi = 2, endu = 1 }, attack = "agi", desc = "Bow, blade and the wild." },
+	{ id = "rogue", name = "Rogue", bonus = { cun = 2, agi = 1 }, attack = "cun", desc = "Tricks, luck and charm." },
 }
 M.CLASS_BY_ID = {}
 for _, c in ipairs(M.CLASSES) do M.CLASS_BY_ID[c.id] = c end
 
--- Social ladder (year-one slice ends at Landholder)
-M.RANKS = {
-	{ name = "Commoner",   renown = 0 },
-	{ name = "Adventurer", renown = 12 },
-	{ name = "Retainer",   renown = 45 },
-	{ name = "Landholder", renown = 100 },
-	{ name = "Noble",      renown = 9999 },
-}
-
+-- Time: five slots per week
+M.SLOTS = { "Morning", "Midday", "Afternoon", "Evening", "Night" }
 M.SEASONS = { "Spring", "Summer", "Autumn", "Winter" }
 
-M.NAMES = {
-	human    = { m = { "Aldric", "Bram", "Corin", "Edmar", "Gavin", "Hal", "Jory", "Osric", "Rowan", "Tobin", "Wendel", "Piers" },
-	             f = { "Adela", "Brenna", "Cass", "Elsa", "Greta", "Ilse", "Maren", "Nell", "Rosalind", "Tamsin", "Wren", "Yara" } },
-	elf      = { m = { "Aerith", "Caelan", "Elrion", "Faelar", "Ithil", "Lorien", "Saevel", "Thalion" },
-	             f = { "Aelwyn", "Calith", "Elowen", "Faerith", "Ilyra", "Lirael", "Saelis", "Thessaly" } },
-	dwarf    = { m = { "Borin", "Dain", "Grum", "Kazrik", "Morn", "Thrain", "Urdo", "Vorn" },
-	             f = { "Bera", "Dagna", "Helga", "Kara", "Magda", "Runa", "Thora", "Vigdis" } },
-	orc      = { m = { "Grosh", "Kurg", "Morg", "Rukh", "Thrak", "Urzog", "Varg", "Zug" },
-	             f = { "Bagha", "Grisha", "Kesha", "Mogra", "Rasha", "Shura", "Ugra", "Zaga" } },
-	halfling = { m = { "Bilbert", "Doddo", "Fennick", "Milo", "Perrin", "Pip", "Tam", "Wilco" },
-	             f = { "Bella", "Daisy", "Fern", "Lila", "Marigold", "Poppy", "Rosie", "Tilly" } },
-	fae      = { m = { "Ash", "Briar", "Corvin", "Lark", "Oberyn", "Quill", "Sable", "Thorne" },
-	             f = { "Bryony", "Ember", "Isolde", "Moth", "Nimue", "Pell", "Sorrel", "Vesper" } },
+-- Locations (x, y = tap target on the 720x1280 map)
+M.LOCATIONS = {
+	{ id = "home", name = "Your cottage", x = 175, y = 1050, bg = "loc_home",
+	  verb = "Rest", desc = "Rest, change your gear, spend time with your household." },
+	{ id = "market", name = "Market square", x = 350, y = 545, bg = "loc_market",
+	  verb = "Trade", desc = "Haggle goods for coin. Buy gifts and gear." },
+	{ id = "tavern", name = "The Gilded Goose", x = 205, y = 705, bg = "loc_tavern",
+	  verb = "Dice", desc = "Gossip, dice and company. Livelier at night." },
+	{ id = "guild", name = "Adventurers' Guild", x = 525, y = 590, bg = "loc_guild",
+	  verb = "Quests", desc = "Take on quests for coin, renown and experience. Spar to train." },
+	{ id = "chapel", name = "Chapel of the Dawn", x = 510, y = 420, bg = "loc_chapel",
+	  verb = "Pray", desc = "Pray to recover. Give alms. Weddings are held here." },
+	{ id = "castle", name = "Thornmere Castle", x = 370, y = 150, bg = "loc_castle",
+	  verb = "Petition", desc = "The Baroness's court. Commoners are turned away at the gate." },
+	{ id = "forest", name = "Hollow Wood", x = 600, y = 880, bg = "loc_forest",
+	  verb = "Hunt", desc = "Hunt game, gather herbs, risk an encounter." },
 }
-M.HOUSES = { "Ashford", "Blackmere", "Crane", "Dunmore", "Elsworth", "Fairholt", "Greaves",
-	"Harrow", "Ironwood", "Kestrel", "Larkspur", "Marrow", "Northgate", "Oakheart", "Pell",
-	"Quarry", "Redfern", "Stone", "Thorn", "Vance", "Whitlock", "Yarrow" }
+M.LOC_BY_ID = {}
+for i, l in ipairs(M.LOCATIONS) do M.LOC_BY_ID[l.id] = l; l.index = i end
 
--- Professions by social rank (index into RANKS-ish scale 1..5)
-M.PROFESSIONS = {
-	[1] = { "farmhand", "barmaid/barman", "washer", "shepherd", "miller", "fisher", "stablehand", "weaver" },
-	[2] = { "blacksmith", "merchant", "healer", "sellsword", "bard", "innkeeper", "alchemist", "huntsman" },
-	[3] = { "knight", "steward", "priest", "guild master", "court mage", "captain of the watch" },
-	[4] = { "landholder", "wealthy widow(er)", "baron's heir", "abbot/abbess" },
-	[5] = { "Baron/Baroness of Thornmere" },
-}
+-- Social ladder
+M.RANKS = { "Commoner", "Adventurer", "Retainer", "Landholder", "Noble" }
 
+-- Conversation tones. Each temperament loves one, likes one, hates one.
+M.TONES = { "kind", "witty", "bold", "flattering", "sincere" }
+M.TONE_NAMES = { kind = "Kind", witty = "Witty", bold = "Bold", flattering = "Flattering", sincere = "Sincere" }
 M.TEMPERAMENTS = {
-	warm =        { likes = "kindness" },
-	proud =       { likes = "renown" },
-	shy =         { likes = "patience" },
-	fiery =       { likes = "courage" },
-	calculating = { likes = "wealth" },
-	cheerful =    { likes = "charm" },
-	stern =       { likes = "honour" },
-	curious =     { likes = "wit" },
+	warm =        { love = "kind",       like = "sincere",    hate = "bold" },
+	proud =       { love = "flattering", like = "bold",       hate = "witty" },
+	shy =         { love = "sincere",    like = "kind",       hate = "bold" },
+	fiery =       { love = "bold",       like = "witty",      hate = "flattering" },
+	calculating = { love = "witty",      like = "sincere",    hate = "flattering" },
+	cheerful =    { love = "witty",      like = "kind",       hate = "sincere" },
+	stern =       { love = "sincere",    like = "bold",       hate = "witty" },
+	curious =     { love = "witty",      like = "sincere",    hate = "flattering" },
 }
 M.TEMPERAMENT_LIST = { "warm", "proud", "shy", "fiery", "calculating", "cheerful", "stern", "curious" }
-
 M.VALUES = { "wealth", "honour", "faith", "freedom", "family", "power", "learning", "courage" }
-
--- What a person finds attractive (affects attraction formula)
-M.DESIRES = {
-	strength = "str", wit = "int", charm = "cha", grace = "agi", wealth = "coin",
-	renown = "renown", cunning = "cun", steadiness = "endu",
-}
+M.DESIRES = { strength = "str", wit = "int", charm = "cha", grace = "agi", wealth = "coin", renown = "renown", cunning = "cun", steadiness = "endu" }
 M.DESIRE_LIST = { "strength", "wit", "charm", "grace", "wealth", "renown", "cunning", "steadiness" }
+
+-- Gift categories
+M.GIFTS = {
+	{ id = "flowers", name = "Wildflowers", cost = 3 },
+	{ id = "sweets", name = "Honey cakes", cost = 4 },
+	{ id = "wine", name = "Bottle of wine", cost = 8 },
+	{ id = "book", name = "Book of tales", cost = 12 },
+	{ id = "jewel", name = "Silver brooch", cost = 25 },
+	{ id = "blade", name = "Fine dagger", cost = 20 },
+	{ id = "herbs", name = "Rare herbs", cost = 6 },
+	{ id = "silk", name = "Bolt of silk", cost = 18 },
+}
+M.GIFT_BY_ID = {}
+for _, g in ipairs(M.GIFTS) do M.GIFT_BY_ID[g.id] = g end
+
+-- Equipment: slot, name, cost, bonuses, min rank to buy
+M.ITEMS = {
+	{ id = "club", slot = "main", name = "Cudgel", cost = 0, atk = 1 },
+	{ id = "sword", slot = "main", name = "Steel sword", cost = 45, atk = 3 },
+	{ id = "staff", slot = "main", name = "Oak staff", cost = 40, atk = 3, int = 1 },
+	{ id = "bow", slot = "main", name = "Yew bow", cost = 45, atk = 3, agi = 1 },
+	{ id = "warhammer", slot = "main", name = "Dwarven warhammer", cost = 140, atk = 6, rank = 2 },
+	{ id = "runeblade", slot = "main", name = "Runeblade", cost = 260, atk = 8, int = 1, rank = 3 },
+	{ id = "dagger", slot = "off", name = "Parrying dagger", cost = 30, def = 1, cun = 1 },
+	{ id = "shield", slot = "off", name = "Kite shield", cost = 55, def = 3 },
+	{ id = "cap", slot = "head", name = "Leather cap", cost = 18, def = 1 },
+	{ id = "helm", slot = "head", name = "Steel helm", cost = 70, def = 2, rank = 2 },
+	{ id = "circlet", slot = "head", name = "Silver circlet", cost = 120, cha = 2, rank = 3 },
+	{ id = "tunic", slot = "body", name = "Padded tunic", cost = 0, def = 1 },
+	{ id = "leather", slot = "body", name = "Leather armour", cost = 50, def = 2 },
+	{ id = "mail", slot = "body", name = "Chain mail", cost = 120, def = 4, agi = -1, rank = 2 },
+	{ id = "finery", slot = "body", name = "Noble finery", cost = 150, cha = 3, rank = 3 },
+	{ id = "ring_luck", slot = "ring", name = "Ring of luck", cost = 90, cun = 2 },
+	{ id = "ring_might", slot = "ring", name = "Ring of might", cost = 90, str = 2 },
+	{ id = "amulet_ward", slot = "amulet", name = "Warding amulet", cost = 100, def = 2, endu = 1 },
+	{ id = "amulet_heart", slot = "amulet", name = "Heartstone amulet", cost = 110, cha = 2 },
+	-- quest rewards (not sold)
+	{ id = "ashfall_blade", slot = "main", name = "Blade of Ashfall", cost = 0, atk = 10, str = 1, unique = true,
+	  lore = "Taken from the Duke's champion. Men fall silent when they see it." },
+	{ id = "wight_charm", slot = "amulet", name = "Bog-wight charm", cost = 0, int = 2, def = 1, unique = true },
+	{ id = "goblin_crown", slot = "head", name = "Bone crown", cost = 0, cun = 2, def = 1, unique = true },
+	{ id = "witch_ring", slot = "ring", name = "Witch's ring", cost = 0, int = 3, unique = true },
+}
+M.ITEM_BY_ID = {}
+for _, it in ipairs(M.ITEMS) do M.ITEM_BY_ID[it.id] = it end
+M.SLOT_NAMES = { main = "Main hand", off = "Off hand", head = "Head", body = "Body", ring = "Ring", amulet = "Amulet" }
+M.SLOT_ORDER = { "main", "off", "head", "body", "ring", "amulet" }
+
+-- Perks offered on level-up (pick 1 of 3)
+M.PERKS = {
+	{ id = "silver_tongue", name = "Silver Tongue", desc = "+30% affection from conversation." },
+	{ id = "haggler", name = "Haggler", desc = "+25% coin from trading. Shop prices -10%." },
+	{ id = "brawler", name = "Brawler", desc = "+3 damage on every strike." },
+	{ id = "eagle_eye", name = "Eagle Eye", desc = "Critical-hit timing window is twice as wide." },
+	{ id = "heartbreaker", name = "Heartbreaker", desc = "+20% chance to succeed at flirting and dates." },
+	{ id = "lucky", name = "Lady Luck", desc = "One free re-roll at dice. Better loot." },
+	{ id = "early_riser", name = "Early Riser", desc = "Gain a 6th time slot every week (dawn)." },
+	{ id = "second_wind", name = "Second Wind", desc = "Resting and praying restore twice as much." },
+	{ id = "devoted", name = "Devoted", desc = "Partners never lose affection from neglect." },
+	{ id = "discreet", name = "Discreet", desc = "Affairs and other lovers are far less likely to be discovered." },
+	{ id = "scholar", name = "Scholar", desc = "+50% experience from all sources." },
+	{ id = "hunter", name = "Huntsman", desc = "Game in Hollow Wood moves slower and pays more." },
+	{ id = "patron", name = "Courtier", desc = "+50% respect gained from everyone." },
+	{ id = "thick_skin", name = "Thick Skin", desc = "Take 20% less damage." },
+	{ id = "hearth", name = "Hearth and Home", desc = "Much higher chance of conceiving a child." },
+	{ id = "renowned", name = "Born for Song", desc = "+30% renown from all sources." },
+}
+M.PERK_BY_ID = {}
+for _, p in ipairs(M.PERKS) do M.PERK_BY_ID[p.id] = p end
+
+-- Enemies (art: e01..e12 when available)
+M.ENEMIES = {
+	wolf = { name = "Grey wolf", tier = 1, art = "e01" },
+	bandit = { name = "Road bandit", tier = 1, art = "e02" },
+	wight = { name = "Bog wight", tier = 2, art = "e03" },
+	bruiser = { name = "Smuggler's bruiser", tier = 1, art = "e04" },
+	boar = { name = "Great boar", tier = 2, art = "e05" },
+	mercenary = { name = "Hired blade", tier = 2, art = "e06" },
+	goblin = { name = "Goblin chieftain", tier = 3, art = "e07" },
+	deserter = { name = "Deserter captain", tier = 3, art = "e08" },
+	witch = { name = "Mirefen witch", tier = 3, art = "e09" },
+	troll = { name = "Bridge troll", tier = 4, art = "e10" },
+	champion = { name = "Ashfall champion", tier = 5, art = "e11" },
+	cultist = { name = "Ashen cultist", tier = 2, art = "e12" },
+	dummy = { name = "Sparring partner", tier = 1, art = nil },
+}
+
+M.QUESTS = {
+	{ id = "q_wolves", name = "Wolves at the mill", foe = "wolf", min_rank = 1, loot = nil },
+	{ id = "q_bandits", name = "Bandits on the East Road", foe = "bandit", min_rank = 1 },
+	{ id = "q_ledger", name = "A smuggler's ledger", foe = "bruiser", min_rank = 1 },
+	{ id = "q_shrine", name = "The drowned shrine", foe = "wight", min_rank = 1, loot = "wight_charm" },
+	{ id = "q_boar", name = "The boar of Hollow Wood", foe = "boar", min_rank = 1 },
+	{ id = "q_escort", name = "Escort the salt wagon", foe = "mercenary", min_rank = 2 },
+	{ id = "q_goblins", name = "The goblin warren", foe = "goblin", min_rank = 2, loot = "goblin_crown" },
+	{ id = "q_witch", name = "The witch of Mirefen", foe = "witch", min_rank = 2, loot = "witch_ring" },
+	{ id = "q_troll", name = "The troll under Kingsbridge", foe = "troll", min_rank = 3 },
+}
+
+-- Authored cast. p = portrait id. Story roles are fixed; personalities are rolled per playthrough.
+-- pending = portrait not exported yet (character skipped until art arrives).
+M.CAST = {
+	{ p = "p01", first = "Isolde", house = "Thornmere", race = "human", sex = "f", rank = 5, prof = "Baroness of Thornmere", role = "ruler", age = 36 },
+	{ p = "p02", first = "Aldric", house = "Vance", race = "human", sex = "m", rank = 4, prof = "Heir of House Vance", role = "suspect", age = 26 },
+	{ p = "p03", first = "Saelis", house = "Larkspur", race = "elf", sex = "f", rank = 4, prof = "Widow of Larkspur Hall", age = 212 },
+	{ p = "p04", first = "Thrain", house = "Ironwood", race = "dwarf", sex = "m", rank = 4, prof = "Lord of Ironwood Holding", age = 98 },
+	{ p = "p05", first = "Agnes", house = "Dunmore", race = "human", sex = "f", rank = 4, prof = "Abbess", age = 52 },
+	{ p = "p06", first = "Gavin", house = "Redfern", race = "human", sex = "m", rank = 3, prof = "Knight of the Vale", age = 41 },
+	{ p = "p07", first = "Grisha", house = "Ironjaw", race = "orc", sex = "f", rank = 3, prof = "Captain of the Watch", role = "captain", age = 34 },
+	{ p = "p08", first = "Caelan", house = "Nightvale", race = "elf", sex = "m", rank = 3, prof = "Court mage", role = "suspect", age = 160 },
+	{ p = "p09", first = "Maren", house = "Crane", race = "human", sex = "f", rank = 3, prof = "Castle steward", role = "suspect", age = 45 },
+	{ p = "p10", first = "Perrin", house = "Fairholt", race = "halfling", sex = "m", rank = 3, prof = "Guild master", role = "guildmaster", age = 54 },
+	{ p = "p11", first = "Nimue", house = "Vesper", race = "fae", sex = "f", rank = 3, prof = "Priestess", role = "priestess", age = 31 },
+	{ p = "p12", first = "Helga", house = "Stonebrand", race = "dwarf", sex = "f", rank = 3, prof = "Knight", age = 88 },
+	{ p = "p13", first = "Dagna", house = "Anvilheart", race = "dwarf", sex = "f", rank = 2, prof = "Blacksmith", age = 61 },
+	{ p = "p14", first = "Osric", house = "Pell", race = "human", sex = "m", rank = 2, prof = "Merchant", age = 42 },
+	{ p = "p15", first = "Elowen", house = "Greenbough", race = "elf", sex = "f", rank = 2, prof = "Healer", age = 140 },
+	{ p = "p16", first = "Kurg", house = "Bloodfist", race = "orc", sex = "m", rank = 2, prof = "Sellsword", age = 30 },
+	{ p = "p17", first = "Lark", house = "Quill", race = "fae", sex = "m", rank = 2, prof = "Bard", age = 29 },
+	{ p = "p18", first = "Rosalind", house = "Goose", race = "human", sex = "f", rank = 2, prof = "Innkeeper of the Gilded Goose", role = "innkeeper", age = 40 },
+	{ p = "p19", first = "Poppy", house = "Brightkettle", race = "halfling", sex = "f", rank = 2, prof = "Alchemist", age = 33 },
+	{ p = "p20", first = "Rowan", house = "Ashford", race = "human", sex = "m", rank = 2, prof = "Huntsman", age = 31 },
+	{ p = "p21", first = "Tamsin", house = "Harrow", race = "human", sex = "f", rank = 2, prof = "Sellsword", age = 28 },
+	{ p = "p22", first = "Milo", house = "Underhill", race = "halfling", sex = "m", rank = 2, prof = "Merchant", age = 36 },
+	{ p = "p23", first = "Bram", house = "Oakheart", race = "human", sex = "m", rank = 2, prof = "Healer", age = 57 },
+	{ p = "p24", first = "Wren", house = "Fairweather", race = "human", sex = "f", rank = 2, prof = "Bard", age = 24 },
+	{ p = "p25", first = "Thrak", house = "Emberhand", race = "orc", sex = "m", rank = 2, prof = "Blacksmith", age = 46 },
+	{ p = "p26", first = "Ithil", house = "Moonglass", race = "elf", sex = "m", rank = 2, prof = "Alchemist", age = 190 },
+	{ p = "p27", first = "Faerith", house = "Copperleaf", race = "elf", sex = "f", rank = 2, prof = "Huntress", age = 95 },
+	{ p = "p28", first = "Borin", house = "Barrelbelly", race = "dwarf", sex = "m", rank = 2, prof = "Innkeeper", age = 110 },
+	{ p = "p29", first = "Sorrel", house = "Glimmer", race = "fae", sex = "f", rank = 2, prof = "Merchant", age = 34 },
+	{ p = "p30", first = "Vorn", house = "Hammerfell", race = "dwarf", sex = "m", rank = 2, prof = "Sellsword", age = 77 },
+	{ p = "p31", first = "Tobin", house = "Miller", race = "human", sex = "m", rank = 1, prof = "Farmhand", age = 22 },
+	{ p = "p32", first = "Greta", house = "Hale", race = "human", sex = "f", rank = 1, prof = "Barmaid", age = 25 },
+	{ p = "p33", first = "Marigold", house = "Puddlefoot", race = "halfling", sex = "f", rank = 1, prof = "Washerwoman", age = 41 },
+	{ p = "p34", first = "Hal", house = "Crook", race = "human", sex = "m", rank = 1, prof = "Shepherd", age = 63 },
+	{ p = "p35", first = "Morn", house = "Flourbeard", race = "dwarf", sex = "m", rank = 1, prof = "Miller", age = 85 },
+	{ p = "p36", first = "Rasha", house = "Netter", race = "orc", sex = "f", rank = 1, prof = "Fisher", age = 35 },
+	{ p = "p37", first = "Cass", house = "Stabler", race = "human", sex = "f", rank = 1, prof = "Stablehand", age = 21 },
+	{ p = "p38", first = "Ilyra", house = "Loomwright", race = "elf", sex = "f", rank = 1, prof = "Weaver", age = 120 },
+	{ p = "p39", first = "Zug", house = "Furrow", race = "orc", sex = "m", rank = 1, prof = "Farmhand", age = 23 },
+	{ p = "p40", first = "Wilco", house = "Tapwell", race = "halfling", sex = "m", rank = 1, prof = "Barman", age = 48 },
+	{ p = "p41", first = "Bryony", house = "Thistle", race = "fae", sex = "f", rank = 1, prof = "Shepherd", age = 27 },
+	{ p = "p42", first = "Adela", house = "Grainger", race = "human", sex = "f", rank = 1, prof = "Miller", age = 37 },
+	{ p = "p43", first = "Piers", house = "Marrow", race = "human", sex = "m", rank = 1, prof = "Fisher", age = 46 },
+	{ p = "p44", first = "Pip", house = "Burrows", race = "halfling", sex = "m", rank = 1, prof = "Stablehand", age = 25 },
+	{ p = "p45", first = "Mei", house = "Silkwater", race = "human", sex = "f", rank = 1, prof = "Weaver", age = 50, pending = true },
+	{ p = "p46", first = "Ugra", house = "Tubwell", race = "orc", sex = "f", rank = 1, prof = "Washerwoman", age = 51, pending = true },
+	{ p = "p47", first = "Priya", house = "Fieldstone", race = "human", sex = "f", rank = 1, prof = "Farmhand", age = 30, pending = true },
+	{ p = "p48", first = "Runa", house = "Fleece", race = "dwarf", sex = "f", rank = 1, prof = "Shepherd", age = 70, pending = true },
+	{ p = "p49", first = "Faelar", house = "Tidewater", race = "elf", sex = "m", rank = 1, prof = "Fisher", age = 130, pending = true },
+	{ p = "p50", first = "Quill", house = "Duskmantle", race = "fae", sex = "m", rank = 2, prof = "Barman", age = 32, pending = true },
+	{ p = "p51", first = "Arjun", house = "Inkwell", race = "human", sex = "m", rank = 2, prof = "Scholar", age = 30, pending = true },
+	{ p = "p52", first = "Elsa", house = "Blackmere", race = "human", sex = "f", rank = 3, prof = "Lady-in-waiting", age = 30, pending = true },
+}
+
+-- Where people spend each slot, by profession keyword: {morning, midday, afternoon, evening, night}
+M.SCHEDULES = {
+	Baroness = { "castle", "castle", "castle", "castle", "castle" },
+	Heir = { "castle", "market", "castle", "tavern", "castle" },
+	Widow = { "chapel", "market", "castle", "castle", "home" },
+	Lord = { "castle", "guild", "castle", "tavern", "home" },
+	Abbess = { "chapel", "chapel", "chapel", "chapel", "chapel" },
+	Knight = { "castle", "guild", "castle", "tavern", "castle" },
+	Captain = { "castle", "market", "guild", "tavern", "castle" },
+	mage = { "castle", "castle", "forest", "castle", "castle" },
+	steward = { "castle", "market", "castle", "castle", "castle" },
+	Guild = { "guild", "guild", "guild", "tavern", "home" },
+	Priestess = { "chapel", "chapel", "forest", "chapel", "chapel" },
+	Blacksmith = { "market", "market", "market", "tavern", "home" },
+	Merchant = { "market", "market", "market", "tavern", "home" },
+	Healer = { "chapel", "market", "forest", "chapel", "home" },
+	Sellsword = { "guild", "guild", "forest", "tavern", "tavern" },
+	Bard = { "home", "market", "chapel", "tavern", "tavern" },
+	Innkeeper = { "tavern", "market", "tavern", "tavern", "tavern" },
+	Alchemist = { "market", "forest", "market", "tavern", "home" },
+	Hunts = { "forest", "forest", "market", "tavern", "home" },
+	Farmhand = { "forest", "market", "market", "tavern", "home" },
+	Barmaid = { "market", "tavern", "tavern", "tavern", "tavern" },
+	Barman = { "market", "tavern", "tavern", "tavern", "tavern" },
+	Washerwoman = { "chapel", "market", "market", "tavern", "home" },
+	Shepherd = { "forest", "forest", "market", "tavern", "home" },
+	Miller = { "market", "market", "market", "tavern", "home" },
+	Fisher = { "forest", "market", "market", "tavern", "home" },
+	Stablehand = { "castle", "market", "guild", "tavern", "home" },
+	Weaver = { "market", "market", "chapel", "tavern", "home" },
+	Scholar = { "chapel", "castle", "market", "tavern", "home" },
+	Lady = { "castle", "chapel", "castle", "castle", "castle" },
+}
 
 M.SECRETS = {
 	"owes a dangerous sum to a smuggler",
 	"was once betrothed to someone of noble blood",
 	"secretly practises forbidden hedge-magic",
 	"is the illegitimate child of a knight",
-	"is writing a book of scandalous gossip",
-	"buried a fortune somewhere in the Vale",
-	"deserted from the Baron's army",
+	"is writing a book of scandalous gossip about the Vale",
+	"buried a small fortune somewhere in Hollow Wood",
+	"deserted from the Baron's army long ago",
 	"carries a letter they have never dared to open",
-	"is quietly in love with someone already married",
 	"wants to leave the Vale forever",
-	"keeps a second family in another town",
 	"has a claim to land they have never pursued",
-}
-
-M.HAIR = { { 0.12, 0.09, 0.07 }, { 0.35, 0.22, 0.12 }, { 0.65, 0.45, 0.2 }, { 0.85, 0.75, 0.45 },
-	{ 0.55, 0.18, 0.1 }, { 0.75, 0.75, 0.75 }, { 0.2, 0.2, 0.25 }, { 0.9, 0.9, 0.85 } }
-M.SKIN = {
-	human = { { 0.96, 0.82, 0.7 }, { 0.85, 0.65, 0.48 }, { 0.62, 0.44, 0.3 }, { 0.42, 0.28, 0.18 } },
-	elf = { { 0.97, 0.9, 0.82 }, { 0.88, 0.76, 0.62 }, { 0.7, 0.55, 0.42 } },
-	dwarf = { { 0.92, 0.74, 0.6 }, { 0.78, 0.56, 0.42 }, { 0.55, 0.38, 0.26 } },
-	orc = { { 0.45, 0.6, 0.35 }, { 0.38, 0.5, 0.3 }, { 0.55, 0.55, 0.38 } },
-	halfling = { { 0.95, 0.8, 0.66 }, { 0.8, 0.6, 0.45 }, { 0.6, 0.42, 0.3 } },
-	fae = { { 0.88, 0.85, 0.95 }, { 0.8, 0.9, 0.85 }, { 0.95, 0.8, 0.85 } },
-}
-
-M.QUESTS = {
-	{ name = "Wolves at the mill",        enemy = "Grey wolf pack",   tier = 1, stat = "agi" },
-	{ name = "Bandits on the East Road",  enemy = "Road bandit",      tier = 1, stat = "str" },
-	{ name = "The drowned shrine",        enemy = "Bog wight",        tier = 2, stat = "int" },
-	{ name = "A smuggler's ledger",       enemy = "Smuggler's bruiser", tier = 1, stat = "cun" },
-	{ name = "The boar of Hollow Wood",   enemy = "Great boar",       tier = 2, stat = "endu" },
-	{ name = "Escort the tax wagon",      enemy = "Hired blades",     tier = 2, stat = "str" },
-	{ name = "The goblin warren",         enemy = "Goblin chieftain", tier = 3, stat = "cun" },
-	{ name = "Ashfall's deserters",       enemy = "Deserter captain", tier = 3, stat = "str" },
-	{ name = "The witch of Mirefen",      enemy = "Mirefen witch",    tier = 3, stat = "int" },
-	{ name = "The troll under Kingsbridge", enemy = "Bridge troll",   tier = 4, stat = "endu" },
-	{ name = "The Duke of Ashfall's champion", enemy = "Ashfall champion", tier = 4, stat = "agi" },
 }
 
 return M

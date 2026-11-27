@@ -1,42 +1,38 @@
--- Tiny immediate-ish GUI toolkit on top of Defold dynamic GUI nodes.
--- Coordinates: x from left, y from TOP (converted internally). Virtual screen 720x1280.
+-- GUI toolkit for Crown & Hearth V2: dynamic nodes, painted textures, proportional text wrap.
+-- Coordinates: x from left, y from TOP. Virtual screen 720x1280.
+local FM = require("game.fontmetrics")
 local M = {}
 
 M.W, M.H = 720, 1280
+local function v4(r, g, b, a) return vmath.vector4(r, g, b, a or 1) end
 M.COL = {
-	bg = vmath.vector4(0.11, 0.09, 0.08, 1),
-	panel = vmath.vector4(0.2, 0.16, 0.13, 1),
-	panel2 = vmath.vector4(0.27, 0.21, 0.16, 1),
-	gold = vmath.vector4(0.88, 0.7, 0.32, 1),
-	text = vmath.vector4(0.96, 0.91, 0.8, 1),
-	dim = vmath.vector4(0.65, 0.6, 0.52, 1),
-	good = vmath.vector4(0.45, 0.78, 0.42, 1),
-	bad = vmath.vector4(0.86, 0.36, 0.3, 1),
-	love = vmath.vector4(0.9, 0.45, 0.6, 1),
-	coin = vmath.vector4(0.95, 0.8, 0.3, 1),
-	info = vmath.vector4(0.75, 0.8, 0.9, 1),
-	btn = vmath.vector4(0.36, 0.25, 0.16, 1),
-	btn_off = vmath.vector4(0.22, 0.19, 0.17, 1),
-	shade = vmath.vector4(0, 0, 0, 0.7),
+	ink = v4(0.2, 0.13, 0.08), ink2 = v4(0.38, 0.27, 0.17),
+	text = v4(0.97, 0.92, 0.82), dim = v4(0.75, 0.68, 0.56),
+	gold = v4(0.95, 0.76, 0.36), good = v4(0.5, 0.82, 0.45), bad = v4(0.92, 0.42, 0.34),
+	love = v4(0.95, 0.5, 0.65), coin = v4(1, 0.84, 0.35), info = v4(0.72, 0.82, 0.95),
+	level = v4(0.85, 0.65, 1), quest = v4(0.95, 0.76, 0.36),
+	white = v4(1, 1, 1), shade = v4(0, 0, 0, 0.72), clear = v4(1, 1, 1, 0),
+	wood_off = v4(0.45, 0.42, 0.4), wood_sel = v4(1.3, 1.1, 0.7),
 }
 
 M.FONT = {
-	body = { name = "body", size = 26 },
-	small = { name = "small", size = 21 },
-	title = { name = "title", size = 46 },
+	title = { name = "title", size = 46, m = "cinzel_bold" },
+	head = { name = "head", size = 30, m = "cinzel_bold" },
+	body = { name = "body", size = 28, m = "alegreya" },
+	bold = { name = "bold", size = 28, m = "alegreya_bold" },
+	small = { name = "small", size = 23, m = "alegreya" },
 }
-local ADV = 0.602   -- monospace advance (Vera Mono)
-local LINE = 1.2
+local LINE = 1.22
 
-local nodes = {}
-local buttons = {}
+local nodes, buttons = {}, {}
+local textures = {}
 M.root = nil
 
 local function Y(y) return M.H - y end
 
 function M.init()
 	M.root = gui.new_box_node(vmath.vector3(0, 0, 0), vmath.vector3(1, 1, 0))
-	gui.set_color(M.root, vmath.vector4(0, 0, 0, 0))
+	gui.set_color(M.root, M.COL.clear)
 end
 
 function M.clear()
@@ -51,42 +47,118 @@ local function track(n, parent)
 	return n
 end
 
--- box with TOP-LEFT anchor at (x,y)
+------------------------------------------------------------------------------
+-- textures (loaded on demand from bundled resources)
+------------------------------------------------------------------------------
+local tex_order = {}
+function M.texture(id, path)
+	if textures[id] then return id end
+	local ok, data = pcall(sys.load_resource, path)
+	if not ok or not data then return nil end
+	local img = image.load(data, { premultiply_alpha = true })
+	if not img then return nil end
+	gui.new_texture(id, img.width, img.height, img.type, img.buffer, false)
+	textures[id] = true
+	table.insert(tex_order, id)
+	if #tex_order > 70 then
+		for i = 1, #tex_order do
+			local old = tex_order[i]
+			local pre = old:sub(1, 3)
+			if pre == "pt_" or pre == "bg_" or pre == "en_" then
+				gui.delete_texture(old); textures[old] = nil; table.remove(tex_order, i); break
+			end
+		end
+	end
+	return id
+end
+local function ui_tex(name) return M.texture("ui_" .. name, "/assets/ui/" .. name .. ".png") end
+M.ui_tex = ui_tex
+function M.bg_tex(name) return M.texture("bg_" .. name, "/assets/bg/" .. name .. ".jpg") end
+function M.portrait_tex(p) return M.texture("pt_" .. p, "/assets/portraits/" .. p .. ".jpg") end
+function M.enemy_tex(e) return e and M.texture("en_" .. e, "/assets/enemies/" .. e .. ".jpg") end
+
+------------------------------------------------------------------------------
+-- primitives
+------------------------------------------------------------------------------
 function M.box(x, y, w, h, color, parent)
 	local n = gui.new_box_node(vmath.vector3(x + w / 2, Y(y + h / 2), 0), vmath.vector3(w, h, 0))
-	gui.set_color(n, color or M.COL.panel)
+	gui.set_color(n, color or M.COL.white)
 	return track(n, parent)
 end
 
-function M.circle(cx, cy, d, color, parent)
-	local n = gui.new_pie_node(vmath.vector3(cx, Y(cy), 0), vmath.vector3(d, d, 0))
-	gui.set_perimeter_vertices(n, 40)
-	gui.set_color(n, color)
-	return track(n, parent)
+function M.img(tex, x, y, w, h, color)
+	local n = M.box(x, y, w, h, color)
+	if tex then gui.set_texture(n, tex) end
+	return n
 end
 
--- word wrap for monospace font; returns string, line count
+local SLICE = { parchment = 40, dark = 28, wood = 26 }
+function M.panel(kind, x, y, w, h, color)
+	local n = M.box(x, y, w, h, color)
+	local t = ui_tex(kind)
+	if t then
+		gui.set_texture(n, t)
+		local s = SLICE[kind] or 24
+		gui.set_slice9(n, vmath.vector4(s, s, s, s))
+	end
+	return n
+end
+
+function M.icon(name, cx, cy, size, color)
+	local n = M.box(cx - size / 2, cy - size / 2, size, size, color or M.COL.gold)
+	local t = ui_tex(name)
+	if t then gui.set_texture(n, t) end
+	return n
+end
+
+-- full-screen painting, oversized so tall or short phones are covered (720x1280 art, 9:16)
+function M.background(name, dim)
+	local n = M.img(M.bg_tex(name), -120, -213, 960, 1706)
+	M.img(ui_tex("vignette"), -120, -213, 960, 1706)
+	if dim then M.box(-200, -400, 1120, 2080, vmath.vector4(0, 0, 0, dim)) end
+	return n
+end
+
+------------------------------------------------------------------------------
+-- text with proportional word wrap
+------------------------------------------------------------------------------
+local function char_w(font, c)
+	local adv = FM[font.m]
+	local b = c:byte()
+	if b and b >= 32 and b <= 126 then return adv[b - 31] * font.size end
+	return 0.5 * font.size
+end
+local function str_w(font, s)
+	local w = 0
+	for i = 1, #s do w = w + char_w(font, s:sub(i, i)) end
+	return w
+end
+M.str_w = str_w
+
 function M.wrap(str, width, font)
 	font = font or M.FONT.body
-	local maxc = math.max(4, math.floor(width / (font.size * ADV)))
 	local out = {}
+	local space = char_w(font, " ")
 	for para in (str .. "\n"):gmatch("(.-)\n") do
-		local line = ""
+		local line, lw = "", 0
 		if para == "" then table.insert(out, "") end
 		for word in para:gmatch("%S+") do
-			if #line == 0 then line = word
-			elseif #line + 1 + #word <= maxc then line = line .. " " .. word
-			else table.insert(out, line); line = word end
-			while #line > maxc do table.insert(out, line:sub(1, maxc)); line = line:sub(maxc + 1) end
+			local ww = str_w(font, word)
+			if lw == 0 then line, lw = word, ww
+			elseif lw + space + ww <= width then line, lw = line .. " " .. word, lw + space + ww
+			else table.insert(out, line); line, lw = word, ww end
 		end
-		if #line > 0 then table.insert(out, line) end
+		if lw > 0 then table.insert(out, line) end
 	end
 	return table.concat(out, "\n"), #out
 end
 
 function M.line_h(font) return (font or M.FONT.body).size * LINE end
+function M.text_height(str, w, font)
+	local _, n = M.wrap(str, w, font)
+	return n * M.line_h(font)
+end
 
--- text with top-left anchor; align "left" | "center" | "right"; returns node, height
 function M.text(str, x, y, w, opts)
 	opts = opts or {}
 	local font = opts.font or M.FONT.body
@@ -98,41 +170,71 @@ function M.text(str, x, y, w, opts)
 	gui.set_font(n, font.name)
 	gui.set_pivot(n, pivot)
 	gui.set_color(n, opts.color or M.COL.text)
+	gui.set_shadow(n, opts.shadow ~= false and vmath.vector4(0, 0, 0, 0.85) or vmath.vector4(0, 0, 0, 0))
+	gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
 	gui.set_line_break(n, false)
 	track(n, opts.parent)
 	return n, lines * M.line_h(font)
 end
 
-function M.text_height(str, w, font)
-	local _, lines = M.wrap(str, w, font)
-	return lines * M.line_h(font)
+function M.ink(str, x, y, w, opts)
+	opts = opts or {}
+	opts.color = opts.color or M.COL.ink
+	opts.shadow = false
+	return M.text(str, x, y, w, opts)
 end
 
--- button: top-left x,y
+------------------------------------------------------------------------------
+-- buttons
+------------------------------------------------------------------------------
 function M.button(label, x, y, w, h, cb, opts)
 	opts = opts or {}
 	local enabled = opts.enabled ~= false
-	local col = enabled and (opts.color or M.COL.btn) or M.COL.btn_off
-	local edge = M.box(x - 2, y - 2, w + 4, h + 4, enabled and (opts.edge or M.COL.gold) or M.COL.panel, opts.parent)
-	local b = M.box(x, y, w, h, col, opts.parent)
-	local font = opts.font or M.FONT.body
-	local lh = M.text_height(label, w - 16, font)
-	local t = M.text(label, x + 8, y + (h - lh) / 2 + 2, w - 16,
-		{ align = opts.align or "center", font = font, color = enabled and (opts.text_color or M.COL.text) or M.COL.dim, parent = opts.parent })
-	table.insert(buttons, { node = edge, inner = b, text = t, cb = cb, enabled = enabled })
+	local style = opts.style or "wood"
+	local tint = enabled and (opts.selected and M.COL.wood_sel or (opts.tint or M.COL.white)) or M.COL.wood_off
+	local b
+	if style == "ghost" then
+		b = M.box(x, y, w, h, vmath.vector4(1, 1, 1, 0.001))
+	else
+		b = M.panel(style, x, y, w, h, tint)
+	end
+	local font = opts.font or M.FONT.bold
+	local dark_text = style == "parchment"
+	local tcol = opts.text_color or (dark_text and M.COL.ink or M.COL.text)
+	if not enabled then tcol = vmath.vector4(0.72, 0.68, 0.64, 1) end
+	local tx, tw = x + 14, w - 28
+	if opts.icon then
+		M.icon(opts.icon, x + 32, y + h / 2, 34, enabled and M.COL.gold or M.COL.dim)
+		tx, tw = x + 58, w - 70
+	end
+	if label ~= "" then
+		local th = M.text_height(label, tw, font)
+		M.text(label, tx, y + (h - th) / 2 + 1, tw, { align = opts.align or (opts.icon and "left" or "center"), font = font,
+			color = tcol, shadow = not dark_text })
+	end
+	table.insert(buttons, { node = b, cb = cb, enabled = enabled })
 	return b
 end
 
 function M.bar(x, y, w, h, v, max, color, label)
-	M.box(x, y, w, h, vmath.vector4(0.08, 0.07, 0.06, 1))
+	M.box(x, y, w, h, vmath.vector4(0.06, 0.05, 0.04, 0.85))
 	local f = math.max(0, math.min(1, v / math.max(1, max)))
-	if f > 0 then
-		local dark = vmath.vector4(color.x * 0.55, color.y * 0.55, color.z * 0.55, 1)
-		M.box(x + 2, y + 2, (w - 4) * f, h - 4, dark)
+	if f > 0 then M.box(x + 2, y + 2, (w - 4) * f, h - 4, color) end
+	if label then M.text(label, x + 10, y + (h - M.line_h(M.FONT.small)) / 2 + 2, w - 20, { font = M.FONT.small }) end
+end
+
+function M.portrait(p, x, y, size, opts)
+	opts = opts or {}
+	local t = p and M.portrait_tex(p)
+	local n = M.img(t, x, y, size, size, opts.tint)
+	if not t then gui.set_color(n, vmath.vector4(0.25, 0.2, 0.15, 1)) end
+	local f = ui_tex("frame")
+	if f then
+		local fr = M.box(x - 5, y - 5, size + 10, size + 10, opts.frame_color or M.COL.white)
+		gui.set_texture(fr, f)
+		gui.set_slice9(fr, vmath.vector4(20, 20, 20, 20))
 	end
-	if label then
-		M.text(label, x + 8, y + (h - M.line_h(M.FONT.small)) / 2 + 1, w - 16, { font = M.FONT.small })
-	end
+	return n
 end
 
 ------------------------------------------------------------------------------
@@ -146,111 +248,77 @@ function M.on_input(action)
 			local b = buttons[i]
 			if gui.pick_node(b.node, action.x, action.y) then
 				pressed = b
-				if b.enabled then
-					gui.animate(b.node, "scale", vmath.vector3(0.94, 0.9, 1), gui.EASING_OUTQUAD, 0.06)
-					gui.animate(b.inner, "scale", vmath.vector3(0.94, 0.9, 1), gui.EASING_OUTQUAD, 0.06)
-				end
+				if b.enabled then gui.animate(b.node, "scale", vmath.vector3(0.95, 0.9, 1), gui.EASING_OUTQUAD, 0.06) end
 				break
 			end
 		end
+		return pressed ~= nil
 	elseif action.released and pressed then
 		local b = pressed
 		pressed = nil
 		if gui.pick_node(b.node, action.x, action.y) then
-			if b.enabled and b.cb then
-				M.sfx("tap")
-				b.cb()
-			else
-				M.sfx("deny")
-			end
+			if b.enabled and b.cb then M.sfx("tap"); b.cb() else M.sfx("deny") end
 		end
-		-- node may be gone after the callback rebuilt the screen; guard with pcall
-		pcall(function()
-			gui.animate(b.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.15)
-			gui.animate(b.inner, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.15)
-		end)
+		pcall(function() gui.animate(b.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end)
+		return true
 	end
+	return false
 end
 
 ------------------------------------------------------------------------------
--- feel: sound, shake, bursts, pop-in
+-- feel
 ------------------------------------------------------------------------------
-M.settings = { sfx = true, music = true }
+M.settings = { sfx = true, music = true, vibrate = true }
 function M.sfx(name)
 	if M.settings.sfx then msg.post("main:/audio#" .. name, "play_sound") end
 end
+M.vibrate = function() end
 
 function M.shake(strength)
-	strength = strength or 12
+	strength = strength or 14
 	gui.cancel_animations(M.root, "position")
-	gui.set_position(M.root, vmath.vector3(strength, 0, 0))
-	gui.animate(M.root, "position", vmath.vector3(0, 0, 0), gui.EASING_OUTELASTIC, 0.45)
+	gui.set_position(M.root, vmath.vector3(strength, -strength * 0.4, 0))
+	gui.animate(M.root, "position", vmath.vector3(0, 0, 0), gui.EASING_OUTELASTIC, 0.5)
 end
 
 function M.burst(cx, cy, color, count)
+	local t = ui_tex("circle")
 	for _ = 1, count or 24 do
-		local s = math.random(8, 16)
+		local s = math.random(8, 18)
 		local n = gui.new_box_node(vmath.vector3(cx, Y(cy), 0), vmath.vector3(s, s, 0))
+		if t then gui.set_texture(n, t) end
 		gui.set_color(n, color)
 		gui.set_parent(n, M.root)
 		local a = math.random() * math.pi * 2
-		local d = math.random(120, 320)
-		local to = vmath.vector3(cx + math.cos(a) * d, Y(cy) + math.sin(a) * d, 0)
-		gui.animate(n, "position", to, gui.EASING_OUTQUAD, 0.7)
-		gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.7, 0, function() gui.delete_node(n) end)
-		gui.animate(n, "euler.z", math.random(-360, 360), gui.EASING_LINEAR, 0.7)
+		local d = math.random(120, 340)
+		gui.animate(n, "position", vmath.vector3(cx + math.cos(a) * d, Y(cy) + math.sin(a) * d - 60, 0), gui.EASING_OUTQUAD, 0.8)
+		gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.8, 0, function() gui.delete_node(n) end)
 	end
 end
 
-function M.pop(node)
-	gui.set_scale(node, vmath.vector3(0.85, 0.85, 1))
-	gui.animate(node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.25)
+function M.pop(node, from)
+	gui.set_scale(node, vmath.vector3(from or 0.85, from or 0.85, 1))
+	gui.animate(node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.28)
 end
 
-------------------------------------------------------------------------------
--- rough portraits (placeholder until painterly art is approved)
-------------------------------------------------------------------------------
-local D = require("game.data")
-local RANK_BG = {
-	vmath.vector4(0.3, 0.28, 0.25, 1), vmath.vector4(0.25, 0.32, 0.4, 1), vmath.vector4(0.35, 0.25, 0.4, 1),
-	vmath.vector4(0.45, 0.3, 0.18, 1), vmath.vector4(0.55, 0.42, 0.15, 1),
-}
-local EYES = { vmath.vector4(0.25, 0.18, 0.1, 1), vmath.vector4(0.2, 0.4, 0.65, 1), vmath.vector4(0.3, 0.5, 0.3, 1), vmath.vector4(0.5, 0.5, 0.55, 1) }
-
-function M.portrait(look, race, sex, rank, cx, cy, d)
-	local function c3(t) return vmath.vector4(t[1], t[2], t[3], 1) end
-	M.circle(cx, cy, d, RANK_BG[rank or 1] or RANK_BG[1])
-	local skin = c3(D.SKIN[race][look.skin] or D.SKIN[race][1])
-	local hair = c3(D.HAIR[look.hair])
-	local fw, fh = d * 0.5, d * 0.6
-	-- hair back (long styles)
-	if look.style >= 3 then M.box(cx - fw * 0.62, cy - fh * 0.45, fw * 1.24, fh * (look.style == 4 and 1.2 or 0.95), hair) end
-	-- ears
-	if race == "elf" or race == "fae" then
-		local e1 = M.box(cx - fw * 0.66, cy - fh * 0.25, fw * 0.22, fh * 0.42, skin); gui.set_euler(e1, vmath.vector3(0, 0, -25))
-		local e2 = M.box(cx + fw * 0.44, cy - fh * 0.25, fw * 0.22, fh * 0.42, skin); gui.set_euler(e2, vmath.vector3(0, 0, 25))
-	end
-	local face = gui.new_pie_node(vmath.vector3(cx, Y(cy), 0), vmath.vector3(fw, fh, 0))
-	gui.set_color(face, skin); gui.set_perimeter_vertices(face, 32); track(face)
-	-- hair top
-	local top = gui.new_pie_node(vmath.vector3(cx, Y(cy - fh * 0.18), 0), vmath.vector3(fw * 1.08, fh * 0.75, 0))
-	gui.set_fill_angle(top, 180); gui.set_color(top, hair); gui.set_perimeter_vertices(top, 24); track(top)
-	-- eyes
-	local ew = fw * 0.14
-	M.box(cx - fw * 0.22 - ew / 2, cy + fh * 0.02, ew, ew, EYES[look.eyes] or EYES[1])
-	M.box(cx + fw * 0.22 - ew / 2, cy + fh * 0.02, ew, ew, EYES[look.eyes] or EYES[1])
-	-- mouth
-	M.box(cx - fw * 0.15, cy + fh * 0.27, fw * 0.3, fh * 0.04, vmath.vector4(0.5, 0.25, 0.22, 1))
-	if race == "orc" then
-		M.box(cx - fw * 0.2, cy + fh * 0.2, fw * 0.07, fh * 0.1, vmath.vector4(0.95, 0.92, 0.82, 1))
-		M.box(cx + fw * 0.13, cy + fh * 0.2, fw * 0.07, fh * 0.1, vmath.vector4(0.95, 0.92, 0.82, 1))
-	end
-	if race == "dwarf" and sex == "m" then
-		M.box(cx - fw * 0.36, cy + fh * 0.22, fw * 0.72, fh * 0.42, hair)
-	end
-	-- shoulders
-	M.box(cx - fw * 0.75, cy + fh * 0.48, fw * 1.5, fh * 0.28, vmath.vector4(0.3, 0.2, 0.15, 1))
+function M.squash(node)
+	gui.set_scale(node, vmath.vector3(1.12, 0.88, 1))
+	gui.animate(node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTELASTIC, 0.5)
 end
+
+function M.float(text, cx, cy, color, font)
+	local n = gui.new_text_node(vmath.vector3(cx, Y(cy), 0), text)
+	gui.set_font(n, (font or M.FONT.head).name)
+	gui.set_color(n, color or M.COL.gold)
+	gui.set_shadow(n, vmath.vector4(0, 0, 0, 0.9))
+	gui.set_parent(n, M.root)
+	gui.animate(n, "position.y", Y(cy) + 90, gui.EASING_OUTQUAD, 0.9)
+	gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.9, 0.2, function() gui.delete_node(n) end)
+end
+
+-- raw node creation for animated minigame pieces (caller owns lifetime via clear)
+function M.track(n) return track(n) end
+M.Y = Y
 
 function M._buttons() return buttons end
 function M._node_count() return #nodes end

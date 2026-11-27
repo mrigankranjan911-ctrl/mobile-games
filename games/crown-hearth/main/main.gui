@@ -1,22 +1,31 @@
 script: "/main/main.gui_script"
 fonts {
+  name: "title"
+  font: "/main/fonts/title.font"
+}
+fonts {
+  name: "head"
+  font: "/main/fonts/head.font"
+}
+fonts {
   name: "body"
   font: "/main/fonts/body.font"
+}
+fonts {
+  name: "bold"
+  font: "/main/fonts/bold.font"
 }
 fonts {
   name: "small"
   font: "/main/fonts/small.font"
 }
-fonts {
-  name: "title"
-  font: "/main/fonts/title.font"
-}
 background_color {
-  x: 0.11
-  y: 0.09
-  z: 0.08
+  x: 0.08
+  y: 0.06
+  z: 0.05
   w: 1.0
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 2048
+max_dynamic_textures: 128

@@ -1,0 +1,146 @@
+-- App shell: navigation, modal popups, toasts, saving, help.
+local ui = require("game.ui")
+local sim = require("game.sim")
+local C, F = ui.COL, ui.FONT
+
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil }
+local popups = {}
+local current
+
+M.SAVE = sys.get_save_file("crown_hearth", "save2")
+M.SETTINGS = sys.get_save_file("crown_hearth", "settings")
+
+function M.save()
+	local st = sim.state()
+	if st and not st.combat then sys.save(M.SAVE, st) end
+end
+function M.has_save()
+	local t = sys.load(M.SAVE)
+	return t and t.version == 2 and t.player ~= nil
+end
+function M.load()
+	local t = sys.load(M.SAVE)
+	sim.set_state(t)
+	return t
+end
+function M.save_settings() sys.save(M.SETTINGS, ui.settings) end
+
+local renders = 0
+local rendering, pending = false, false
+local function render()
+	renders = renders + 1
+	if rendering then pending = true return end
+	rendering = true
+	local guard = 0
+	repeat
+		pending = false
+		guard = guard + 1
+		ui.clear()
+		M.updater = nil
+		M.screens[M.nav.name](M.nav.args)
+		if current and not pending then M.draw_popup(current) end
+	until not pending or guard > 5
+	rendering = false
+end
+
+function M.end_week()
+	local summary, ranked = sim.end_week()
+	M.save()
+	M.go("week_end", { summary = summary, ranked = ranked })
+end
+
+function M.go(name, args)
+	M.nav = { name = name, args = args or {} }
+	render()
+end
+function M.refresh() render() end
+
+-- popup { title=, text=, mood=, portrait=, buttons = { {label, fn}, ... } }
+function M.popup(p)
+	table.insert(popups, p)
+	if not current then
+		current = table.remove(popups, 1)
+		render()
+		local m = current.mood
+		if m == "good" or m == "coin" then ui.sfx("good") elseif m == "bad" then ui.sfx("bad"); ui.vibrate(40)
+		elseif m == "love" then ui.sfx("love") elseif m == "level" then ui.sfx("fanfare"); ui.vibrate(80) end
+	end
+end
+function M.msg(text, mood, title, on_close)
+	M.popup({ text = text, mood = mood, title = title, buttons = { { "Continue", on_close } } })
+end
+
+local function close(fn)
+	current = table.remove(popups, 1)
+	local r = renders
+	if fn then fn() end
+	if renders == r then render() end
+	if current then
+		local m = current.mood
+		if m == "love" then ui.sfx("love") elseif m == "level" then ui.sfx("fanfare") elseif m == "bad" then ui.sfx("bad") end
+	end
+end
+
+function M.has_popup() return current ~= nil end
+
+function M.draw_popup(p)
+	ui.box(-200, -400, 1120, 2080, C.shade)
+	local w = 640
+	local x = 40
+	local tw = w - 80
+	local has_pt = p.portrait ~= nil
+	local th = ui.text_height(p.text or "", tw, F.body)
+	local bh = #p.buttons * 92
+	local h = th + 90 + bh + (p.title and 70 or 0) + (has_pt and 190 or 0)
+	h = math.max(h, 260)
+	local y = math.max(30, (ui.H - h) / 2)
+	local panel = ui.panel("parchment", x, y, w, h)
+	local ty = y + 36
+	if has_pt then
+		ui.portrait(p.portrait, ui.W / 2 - 80, ty, 160)
+		ty = ty + 190
+	end
+	if p.title then
+		local col = (p.mood == "bad" and vmath.vector4(0.55, 0.12, 0.08, 1)) or (p.mood == "love" and vmath.vector4(0.6, 0.15, 0.3, 1)) or C.ink
+		ui.ink(p.title, x + 40, ty, tw, { font = F.head, align = "center", color = col })
+		ty = ty + 70
+	end
+	ui.ink(p.text or "", x + 40, ty, tw)
+	local by = y + h - bh - 24
+	for i, b in ipairs(p.buttons) do
+		ui.button(b[1], x + 60, by + (i - 1) * 92, w - 120, 78, function() close(b[2]) end, { enabled = b.enabled ~= false })
+	end
+	ui.pop(panel)
+	if p.mood == "love" then ui.burst(360, y + 60, C.love, 18)
+	elseif p.mood == "level" then ui.burst(360, y + 60, C.gold, 34) end
+end
+
+-- toasts: drained from sim.state().toasts after actions
+function M.show_toasts()
+	local st = sim.state()
+	if not st or #st.toasts == 0 then return end
+	local y = 150
+	for i = 1, math.min(3, #st.toasts) do
+		local t = st.toasts[i]
+		local col = C[t.k] or C.text
+		local th = ui.text_height(t.t, 600, F.small)
+		local n = ui.panel("dark", 40, y, 640, th + 28)
+		ui.text(t.t, 60, y + 14, 600, { font = F.small, color = col })
+		gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.6, 2.6 + i * 0.4)
+		y = y + th + 36
+	end
+	st.toasts = {}
+end
+
+M.HELP = {
+	{ "Your goal", "Rise from a penniless Commoner to a Landholder of the Vale of Thornmere within a year - while uncovering the Ashfall conspiracy, and building whatever life you choose: friends, lovers, a family, rivals." },
+	{ "Time", "Each week has 5 time slots: Morning, Midday, Afternoon, Evening and Night. Going somewhere on the map uses one slot. When the slots run out, the week ends." },
+	{ "Places", "At each place you can do its activity once (trade, hunt, quests, dice, pray, rest) and talk to everyone there. People keep schedules - learn where to find them." },
+	{ "People", "Conversations are short scenes: pick a reply. Each person loves one tone of talk and hates another - watch their reactions and learn. Gifts work the same way." },
+	{ "Romance", "Flirt by day, date in the evening, spend the night together. Lovers can become spouses. Affairs and multiple lovers risk jealousy and scandal." },
+	{ "Growing stronger", "Everything you do earns XP. Each level gives 2 attribute points and a perk. Better gear from the market and quests makes a big difference." },
+	{ "Rising in station", "Your Journal shows exactly what you need for the next rank. The story chapters open new doors - including the castle." },
+	{ "Combat", "Watch what the enemy is about to do. Guard against heavy blows, use Tricks to break a guard, Strike when they attack. Tap Strike when the ring meets the circle for a critical hit." },
+}
+
+return M
