@@ -108,14 +108,35 @@ for name, m in meta.items():
     sm = ndimage.binary_opening(sm, iterations=2)
     shirt = np.asarray(Image.fromarray((sm * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.0))) / 255.0 * (1 - skin)
     save_layer(name + "_shirt", L, shirt)
+    # --- scalp cap: hair-coloured layer under every hairstyle so partings never show bare skin
+    top_y = int(np.argmax(keep[:, int(P[27][0]) - 3:int(P[27][0]) + 4].any(1)))
+    brow_y = min(P[19][1], P[24][1])
+    sw_rows = np.where(keep.any(1))[0]
+    hl_c = top_y + (brow_y - top_y) * 0.40          # hairline at the centre of the forehead
+    hl_s = brow_y - (brow_y - top_y) * 0.05          # lower at the temples
+    skull_cols = np.where(keep[int(top_y + (brow_y - top_y) * 0.5)])[0]
+    hw = max(10, (skull_cols.max() - skull_cols.min()) / 2) if len(skull_cols) else 60
+    cxs = P[27][0]
+    t = np.clip(np.abs(X - cxs) / hw, 0, 1)
+    line = hl_c + (hl_s - hl_c) * t ** 2
+    cap = (Y < line) & keep
+    cap = np.asarray(Image.fromarray((cap * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3))) / 255.0 * keep
+    # hair-like streaks: noise stretched along the direction of combing (down and outwards)
+    rng = np.random.default_rng(abs(hash(name)) % 2**32)
+    nz = rng.random((N // 8, N * 2))
+    streak = np.asarray(Image.fromarray((nz * 255).astype(np.uint8)).resize((N, N), Image.BICUBIC)).astype(float) / 255
+    shade = 0.75 + 0.25 * (1 - np.clip((Y - top_y) / max(1, line.mean() - top_y), 0, 1))
+    Lcap = np.clip((0.55 + 0.45 * streak) * shade, 0, 1)
+    save_layer(name + "_cap", Lcap, cap, 0.72)
     # --- face region: drawn back over long hair so it falls behind the face
     top_y = int(np.argmax(keep[:, int(P[27][0]) - 3:int(P[27][0]) + 4].any(1)))
     brow_y = min(P[19][1], P[24][1])
-    fy = top_y + (brow_y - top_y) * 0.3
+    fy = top_y + (brow_y - top_y) * 0.2
     face_poly = list(map(tuple, P[0:17])) + [(P[16][0] + 2, P[16][1] - 4), (P[26][0] + 4, fy + 10), (P[24][0], fy), (P[19][0], fy), (P[17][0] - 4, fy + 10), (P[0][0] - 2, P[0][1] - 4)]
     order = list(map(tuple, P[0:17]))
     top_arc = [(P[16][0], P[16][1] - (P[16][1] - fy) * 0.5), (P[26][0] + 2, fy + 8), (P[24][0], fy), (P[19][0], fy), (P[17][0] - 2, fy + 8), (P[0][0], P[0][1] - (P[0][1] - fy) * 0.5)]
     face = poly_mask(order + top_arc, 4, 0) * keep
+    face = face * np.clip((Y - (line - 2)) / 5, 0, 1)   # stop at the hairline, where the scalp layer takes over
     rgba = np.dstack([img, face])
     Image.fromarray((np.clip(rgba, 0, 1) * 255).astype(np.uint8), "RGBA").save(OUT + name + "_face.png", optimize=True)
     save_rgb_layer(name + "_skinface", img, skin_layer * face)

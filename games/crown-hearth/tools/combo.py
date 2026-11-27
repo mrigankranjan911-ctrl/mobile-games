@@ -25,6 +25,8 @@ def render(head, race, style, hc, sk, ey, lp, sh, brow=None):
     behind = style in (3, 4, 6, 7)
     feats = lambda: (lay("brow", brow or hc, "brow"), lay("lip", lp, "lips"), lay("iris", ey, "eyes"))
     if not behind: feats()
+    if style and style != 9:
+        lay("cap", hc, "hair")
     if style:
         k = skull[head]; st = hair[str(style)]; t = tune.get(str(style), {})
         sc = k["w"] * t.get("k", 1.0) / st["opening"]
@@ -37,6 +39,14 @@ def render(head, race, style, hc, sk, ey, lp, sh, brow=None):
         over(img, ld(head + "_face.png")); lay("skinface", sk, "skin"); feats()
     return Image.fromarray((np.clip(img[..., :3], 0, 1) * 255).astype(np.uint8))
 random.seed(int(sys.argv[1]) if len(sys.argv) > 1 else 3)
+if len(sys.argv) > 3:
+    # fixed grid: given heads x all styles, golden hair
+    heads_ = sys.argv[3].split(","); styles_ = [1, 2, 3, 4, 5, 6, 7, 9]; S = 170
+    W = Image.new("RGB", (S * len(styles_), S * len(heads_)))
+    for r, h in enumerate(heads_):
+        for c_, st in enumerate(styles_):
+            W.paste(render(h, h.split("_")[0], st, PAL["hair"][int(sys.argv[4]) if len(sys.argv) > 4 else 5][1], None, None, None, None).crop((32, 4, 352, 324)).resize((S, S), Image.LANCZOS), (c_ * S, r * S))
+    W.save(sys.argv[2], quality=88); sys.exit()
 heads = list(skull)
 S = 192; W = Image.new("RGB", (6 * S, 3 * S))
 for i in range(18):

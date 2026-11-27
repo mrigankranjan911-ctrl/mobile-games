@@ -85,6 +85,8 @@ function M.draw(look, race, sex, x, y, size, opts)
 	layer(tex(head, ".jpg"), 0, 0, 384, 384)
 	if skin then full(head .. "_skin", skin) end
 	local st = FD.STYLES[look.style]
+	-- scalp layer in the hair colour, so partings and gaps never show bare skin (not for the shaved-side mohawk)
+	if st.id and st.id ~= 9 then full(head .. "_cap", FD.HAIR[look.hair][2]) end
 	if not st.behind then features() end
 	if st.id then
 		local sc = H.w * st.k / st.opening

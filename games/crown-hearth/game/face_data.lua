@@ -17,13 +17,13 @@ M.HEADS = {
 }
 M.STYLES = {
 	{ name = "Bald" },
-	{ id = 1, name = "Cropped", w = 219, h = 189, hairline = 99, opening = 135.8, cx = 100.0, k = 1.000, f = 0.350, dx = 0.000, behind = false },
-	{ id = 2, name = "Tousled", w = 273, h = 258, hairline = 138, opening = 169.3, cx = 153.5, k = 1.000, f = 0.350, dx = 0.000, behind = false },
-	{ id = 3, name = "Long and straight", w = 239, h = 322, hairline = 47, opening = 148.2, cx = 118.0, k = 1.400, f = -0.050, dx = 0.000, behind = true },
-	{ id = 4, name = "Long waves", w = 263, h = 319, hairline = 48, opening = 163.1, cx = 130.5, k = 1.350, f = -0.050, dx = 0.000, behind = true },
+	{ id = 1, name = "Cropped", w = 219, h = 189, hairline = 99, opening = 135.8, cx = 100.0, k = 1.000, f = 0.420, dx = 0.000, behind = false },
+	{ id = 2, name = "Tousled", w = 273, h = 258, hairline = 138, opening = 169.3, cx = 153.5, k = 1.000, f = 0.420, dx = 0.000, behind = false },
+	{ id = 3, name = "Long and straight", w = 239, h = 322, hairline = 47, opening = 148.2, cx = 118.0, k = 1.400, f = 0.070, dx = 0.000, behind = true },
+	{ id = 4, name = "Long waves", w = 263, h = 319, hairline = 48, opening = 163.1, cx = 130.5, k = 1.350, f = 0.070, dx = 0.000, behind = true },
 	{ id = 5, name = "Topknot", w = 213, h = 317, hairline = 148, opening = 132.1, cx = 114.0, k = 1.000, f = 0.350, dx = 0.000, behind = false },
-	{ id = 6, name = "Twin braids", w = 150, h = 324, hairline = 45, opening = 93.0, cx = 75.5, k = 1.100, f = 0.280, dx = 0.000, behind = true },
-	{ id = 7, name = "Bob", w = 248, h = 245, hairline = 59, opening = 153.8, cx = 125.5, k = 1.300, f = 0.120, dx = 0.000, behind = true },
+	{ id = 6, name = "Twin braids", w = 150, h = 324, hairline = 45, opening = 93.0, cx = 75.5, k = 1.100, f = 0.340, dx = 0.000, behind = true },
+	{ id = 7, name = "Bob", w = 248, h = 245, hairline = 59, opening = 153.8, cx = 125.5, k = 1.300, f = 0.240, dx = 0.000, behind = true },
 	{ id = 9, name = "Mohawk", w = 176, h = 244, hairline = 170, opening = 122.0, cx = 88.0, k = 1.000, f = 0.350, dx = 0.000, behind = false },
 }
 M.HAIR = { { "Black", { 0.111, 0.083, 0.069 } }, { "Dark brown", { 0.306, 0.181, 0.097 } }, { "Chestnut", { 0.528, 0.278, 0.139 } }, { "Auburn", { 0.694, 0.236, 0.111 } }, { "Copper", { 0.889, 0.417, 0.167 } }, { "Golden", { 1.000, 0.764, 0.361 } }, { "Ash blonde", { 0.944, 0.861, 0.667 } }, { "Silver", { 1.000, 1.000, 1.000 } }, { "White", { 1.000, 1.000, 1.000 } }, { "Midnight blue", { 0.139, 0.167, 0.333 } }, { "Moss green", { 0.278, 0.500, 0.222 } }, { "Violet", { 0.583, 0.333, 0.778 } } }
