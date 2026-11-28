@@ -9,13 +9,36 @@ local W = sim.war
 
 local function S() return sim.state() end
 
+-- label above, bar below (labels inside thin bars are unreadable)
 local function stat_bar(label, v, x, y, col)
-	ui.bar(x, y, 316, 32, math.max(0, v), 100, col, label .. " " .. v)
+	ui.ink(label .. "  " .. v, x, y, 316, { font = F.small })
+	ui.bar(x, y + 32, 300, 22, math.max(0, v), 100, col, "")
 end
 
 local function act(ok, text)
 	if ok then ui.sfx("good"); app.save(); app.msg(text, "good", "Decree", function() app.refresh() end)
 	else app.msg(text, "bad", "Council") end
+end
+
+-- the one food decision: what to do when the granary runs dry
+function app.food_crisis(after)
+	local st = S()
+	local P = st.prov
+	if not P or not P.crisis then if after then after() end return end
+	local btns = {}
+	for _, c in ipairs(PV.CRISIS) do
+		local label = c.name .. (c.id == "buy" and (" (" .. PV.crisis_cost() .. ")") or "")
+		table.insert(btns, { label, function()
+			local ok, t = PV.resolve_crisis(c.id)
+			if not ok then app.msg(t, "bad", "The treasury", function() app.food_crisis(after) end) return end
+			app.save()
+			app.msg(t, c.id == "buy" and "good" or "bad", c.name, function() if after then after() else app.refresh() end end)
+		end })
+	end
+	app.popup({ title = "The granary is empty", mood = "bad",
+		text = "The Eastmarch is " .. P.crisis .. " stores of grain short." ..
+			"\n\n" .. PV.CRISIS[1].desc .. "\n" .. PV.CRISIS[2].desc .. "\n" .. PV.CRISIS[3].desc,
+		buttons = btns })
 end
 
 SC.council = function(a)
@@ -25,50 +48,84 @@ SC.council = function(a)
 	a.tab = a.tab or "realm"
 	ui.background("loc_castle", 0.65)
 	app.header("Council of the Eastmarch", function() app.go("location", { loc = "home" }) end)
-	-- treasury and decrees
+	-- treasury, food and decrees
 	ui.panel("dark", 24, 136, 672, 116)
 	ui.icon("i_coin", 52, 168, 34, C.coin)
 	ui.text(P.treasury .. " crowns", 80, 150, 300, { font = F.bold, color = P.treasury >= 0 and C.text or C.bad })
-	local L = PV.ledger()
-	ui.text("Next season: tax +" .. L.tax .. ", trade +" .. L.trade .. ", upkeep -" .. L.upkeep, 40, 196, 640, { font = F.small, color = C.dim })
+	ui.text("Grain " .. math.floor(P.food) .. " / " .. PV.granary_cap() .. " stores   -   " .. PV.SEASON[PV.season()].name, 40, 196, 640, { font = F.small, color = C.dim })
 	ui.text("Decrees left: " .. P.decrees .. " / 3", 400, 150, 280, { font = F.bold, color = C.gold, align = "right" })
-	local tabs = { { "realm", "Realm" }, { "build", "Build" }, { "decree", "Decrees" }, { "army", "Army" }, { "elves", "Aelthir" } }
+	local tabs = { { "realm", "Realm" }, { "ledger", "Ledger" }, { "build", "Build" }, { "decree", "Decree" }, { "army", "Army" }, { "elves", "Aelthir" } }
 	for i, t in ipairs(tabs) do
-		ui.button(t[2], 24 + (i - 1) * 136, 262, 128, 70, function() a.tab = t[1]; app.refresh() end, { selected = a.tab == t[1], font = F.small })
+		ui.button(t[2], 24 + (i - 1) * 113, 262, 107, 70, function() a.tab = t[1]; app.refresh() end, { selected = a.tab == t[1], font = F.small })
 	end
 	ui.panel("parchment", 24, 344, 672, 890)
+	local red = vmath.vector4(0.55, 0.12, 0.08, 1)
 	if a.tab == "realm" then
-		local y = 372
-		stat_bar("Approval", P.approval, 44, y, C.good); stat_bar("Prosperity", P.prosperity, 368, y, C.coin)
-		stat_bar("Order", P.order, 44, y + 44, C.info); stat_bar("Royal favour", st.favour or 0, 368, y + 44, C.gold)
-		ui.ink("Army: " .. W.units() * 10 .. " troops   -   Red Hand threat " .. st.war.threat .. " / 100", 44, y + 98, 640, { font = F.bold })
-		ui.ink("Rebuilt: " .. math.floor(PV.progress() * 100) .. "% of the Eastmarch", 44, y + 140, 640, { font = F.small, color = C.ink2 })
-		ui.ink("Tax rate", 44, y + 200, 300, { font = F.bold })
-		for i, t in ipairs(PV.TAX) do
-			ui.button(t[1], 44 + (i - 1) * 212, y + 240, 200, 76, function() PV.set_tax(i); app.save(); app.refresh() end, { selected = P.tax == i, font = F.small })
+		local y = 368
+		if P.crisis then
+			ui.button("Food crisis: " .. P.crisis .. " stores short. Decide now!", 44, y, 632, 70, function() app.food_crisis() end, { font = F.small })
+			y = y + 84
 		end
-		ui.ink("Low tax pleases the people; heavy tax fills the treasury but costs approval every season.", 44, y + 330, 620, { font = F.small, color = C.ink2 })
+		ui.ink("Peasants: " .. P.peasants .. " (room for " .. PV.land_cap() .. ")   Townsfolk: " .. P.town .. " (room for " .. PV.town_cap() .. ")", 44, y, 640, { font = F.small })
+		stat_bar("Peasant morale", P.m_peasant, 44, y + 44, C.good); stat_bar("Merchant morale", P.m_town, 368, y + 44, C.coin)
+		stat_bar("Safety", P.safety, 44, y + 112, C.info); stat_bar("Royal favour", st.favour or 0, 368, y + 112, C.gold)
+		ui.ink("Morale is productivity: miserable people work at 70%, thriving ones at 125%.", 44, y + 182, 630, { font = F.small, color = C.ink2 })
+		ui.ink("Army " .. W.units() * 10 .. "  -  Red Hand threat " .. st.war.threat .. "  -  Rebuilt " .. math.floor(PV.progress() * 100) .. "%", 44, y + 250, 640, { font = F.small })
+		y = y + 300
+		ui.ink("Land tax (peasants)", 44, y, 300, { font = F.bold })
+		for i, t in ipairs(PV.LAND_TAX) do
+			ui.button(t[1], 44 + (i - 1) * 212, y + 36, 200, 64, function() PV.set_land_tax(i); app.save(); app.refresh() end, { selected = P.land_tax == i, font = F.small })
+		end
+		ui.ink("Tolls (caravans)", 44, y + 116, 300, { font = F.bold })
+		for i, t in ipairs(PV.TOLLS) do
+			ui.button(t[1] .. " " .. t[2], 44 + (i - 1) * 212, y + 152, 200, 64, function() PV.set_toll(i); app.save(); app.refresh() end, { selected = P.toll == i, font = F.small })
+		end
+		ui.ink("Heavy land tax angers peasants. High tolls earn more per caravan, but fewer come and merchants sulk.", 44, y + 228, 630, { font = F.small, color = C.ink2 })
 		local warn = {}
-		if P.approval < 30 then table.insert(warn, "Approval is dangerously low. Two seasons below 25 means revolt.") end
+		if P.m_peasant < 30 then table.insert(warn, "Peasants are close to revolt: two seasons below 20 and the villages rise.") end
 		if (st.favour or 0) < 30 then table.insert(warn, "The King's favour is slipping. Below 20, he recalls you.") end
-		if P.treasury < 0 then table.insert(warn, "The treasury is in debt. Soldiers will desert.") end
-		if #warn > 0 then ui.ink(table.concat(warn, "\n"), 44, y + 420, 620, { font = F.small, color = vmath.vector4(0.55, 0.12, 0.08, 1) }) end
+		if P.treasury < 0 then table.insert(warn, "The treasury is in debt. Unpaid soldiers will desert.") end
+		if #warn > 0 then ui.ink(table.concat(warn, "\n"), 44, y + 300, 630, { font = F.small, color = red }) end
+	elseif a.tab == "ledger" then
+		local function col(L, x, title)
+			local y = 368
+			ui.ink(title, x, y, 300, { font = F.bold }); y = y + 44
+			local rows = {
+				{ "Land tax", L.land }, { "Market tax", L.market }, { "Tolls (" .. L.caravans .. " caravans)", L.tolls }, { "Caravan trade", L.trade },
+				{ "Army upkeep", -L.army }, { "Building upkeep", -L.buildings }, { "The King's share", -L.levy }, { "Varro loan", -L.loan },
+			}
+			for _, r in ipairs(rows) do
+				if r[2] ~= 0 then
+					ui.ink(r[1], x, y, 210, { font = F.small })
+					ui.ink((r[2] > 0 and "+" or "") .. r[2], x + 200, y, 100, { font = F.small, align = "right", color = r[2] >= 0 and C.ink or red })
+					y = y + 36
+				end
+			end
+			ui.ink("Net", x, y + 8, 200, { font = F.bold })
+			ui.ink((L.net >= 0 and "+" or "") .. L.net, x + 200, y + 8, 100, { font = F.bold, align = "right", color = L.net >= 0 and C.ink or red })
+			ui.ink("Grain: +" .. L.harvest .. " harvest, -" .. L.eat .. " eaten", x, y + 56, 310, { font = F.small, color = C.ink2 })
+		end
+		col(PV.ledger(), 44, "This season (forecast)")
+		if P.last then col(P.last, 370, "Last season") end
+		ui.ink("Spring: sowing. Summer: caravans and raids. Autumn: the harvest. Winter: snowed-in roads and hungry mouths. " ..
+			"Surplus grain beyond the granary is sold; a shortfall forces a choice.", 44, 900, 630, { font = F.small, color = C.ink2 })
+		local ok = PV.can_borrow()
+		ui.button(P.loan and ("Varro loan: " .. P.loan.left .. " payments left") or "Borrow 600 from the Varro house", 44, 1080, 632, 80, function() act(PV.borrow()) end, { enabled = ok, font = F.small })
+		ui.ink("Repay 180 a season for four seasons.", 44, 1170, 630, { font = F.small, color = C.ink2, align = "center" })
 	elseif a.tab == "build" then
-		local y = 360
+		local y = 356
 		for _, site in ipairs(PV.SITES) do
 			local s = P.sites[site.id]
-			ui.ink(site.name, 44, y, 300, { font = F.bold })
-			local stage = PV.STAGES[s.stage] .. (s.work > 0 and ("  (work: " .. s.work .. (s.work == 1 and " season" or " seasons") .. " left)") or "")
-			ui.ink(stage, 44, y + 34, 420, { font = F.small, color = s.stage == 3 and vmath.vector4(0.15, 0.4, 0.1, 1) or C.ink2 })
-			ui.ink(site.desc[s.stage], 44, y + 62, 440, { font = F.small, color = C.ink2 })
+			local stage = PV.STAGES[s.stage] .. (s.work > 0 and ("  (" .. s.work .. (s.work == 1 and " season" or " seasons") .. " of work left)") or "")
+			ui.ink(site.name .. ":  " .. stage, 44, y, 440, { font = F.small, color = s.stage == 3 and vmath.vector4(0.15, 0.4, 0.1, 1) or C.ink })
+			ui.ink(site.desc[s.stage], 44, y + 32, 440, { font = F.small, color = C.ink2 })
 			if s.stage < 3 and s.work == 0 then
 				local cost = site.cost[s.stage]
 				local can = PV.can_fund(site.id)
-				ui.button((s.stage == 1 and "Restore " or "Complete ") .. cost, 500, y + 10, 180, 72, function() act(PV.fund(site.id)) end, { enabled = can, font = F.small })
+				ui.button((s.stage == 1 and "Restore " or "Complete ") .. cost, 500, y + 4, 180, 66, function() act(PV.fund(site.id)) end, { enabled = can, font = F.small })
 			end
-			y = y + 106
+			y = y + 86
 		end
-		ui.ink("Building costs crowns, not decrees. Each step takes two seasons.", 44, 1196, 620, { font = F.small, color = C.ink2 })
 	elseif a.tab == "decree" then
 		local y = 372
 		local function row(title, desc, label, fn, enabled)
@@ -87,8 +144,8 @@ SC.council = function(a)
 			end
 			app.popup({ title = "A petitioner", text = c[1], buttons = btns })
 		end)
-		row("Festival", "80 crowns. A big boost to approval, and a little royal favour.", "Feast!", function() act(PV.festival()) end, not P.festival_held)
-		row("Tribute to the King", "100 crowns of silver sent to Thornmere. Royal favour up.", "Send", function() act(PV.tribute()) end)
+		row("Festival", PV.festival_cost() .. " crowns. Lifts peasant and merchant morale.", "Feast!", function() act(PV.festival()) end, not P.festival_held)
+		row("Gift to the King", "Silver for Thornmere, beyond his usual share. Royal favour up.", "Send", function() act(PV.tribute()) end)
 		row("Scout the hills", "25 crowns. A far better read on the next raid: its size and target.", "Scout", function() act(W.scout()) end)
 		row("Burn a raider camp", "Take the fight to them. Loot, renown, and lower threat. Needs 60+ standing troops.", "March", function()
 			local ok, why = W.counter_raid()
@@ -118,7 +175,7 @@ SC.council = function(a)
 			if n > 0 and t.id ~= "levy" then
 				ui.button("Dismiss 50", 470, y + 74, 210, 56, function() act(W.dismiss(t.id, 5)) end, { style = "ghost", font = F.small })
 			end
-			y = y + 150
+			y = y + 160
 		end
 		ui.ink("Army upkeep: " .. W.upkeep() .. " crowns a season (restored walls halve it).", 44, 1196, 620, { font = F.small, color = C.ink2 })
 	else

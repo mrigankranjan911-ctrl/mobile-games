@@ -11,7 +11,7 @@ local function rnd(a, b) return a + math.random() * (b - a) end
 -- standing troops cost upkeep every season; levies are called up only for a fight
 M.TROOPS = {
 	{ id = "levy", name = "Levies", power = 1.0, cost = 6, upkeep = 0, need = 0,
-	  desc = "Cheap and weak. Called up only when a raid is coming; cost approval; go home after." },
+	  desc = "Raised only when a raid is coming. Hurts peasant morale." },
 	{ id = "archer", name = "Archers", power = 2.2, cost = 22, upkeep = 2, need = 0,
 	  desc = "Standing bowmen. Extra damage against charges and volleys." },
 	{ id = "men", name = "Men-at-arms", power = 3.0, cost = 30, upkeep = 3, need = 2,
@@ -104,7 +104,7 @@ function M.recruit(id, n)
 	local t = M.TROOP_BY_ID[id]
 	S.prov.treasury = S.prov.treasury - t.cost * n
 	S.war.troops[id] = S.war.troops[id] + n
-	if id == "levy" then S.prov.approval = clamp(S.prov.approval - math.ceil(n / 4), 0, 100) end
+	if id == "levy" then S.prov.m_peasant = clamp(S.prov.m_peasant - math.ceil(n / 4), 0, 100) end
 	M.sync()
 	return true, (n * 10) .. " " .. t.name:lower() .. " join your banner."
 end
@@ -160,7 +160,7 @@ end
 ------------------------------------------------------------------------------
 local function new_raid()
 	-- wealth draws bigger hordes
-	local size = math.floor(10 + S.war.threat * 0.5 + S.prov.prosperity * 0.25 + math.sqrt(math.max(0, S.prov.treasury)) / 5 + rnd(-3, 5))
+	local size = math.floor(10 + S.war.threat * 0.5 + PV.wealth() * 0.25 + math.sqrt(math.max(0, S.prov.treasury)) / 5 + rnd(-3, 5))
 	local keys = { "village", "caravans", "hub", "treasury" }
 	local acc = M.scout_accuracy()
 	S.war.raid = {
@@ -178,7 +178,7 @@ function M.end_season()
 	local function line(t, k) table.insert(out, { t = t, k = k or "info" }) end
 	local arrived
 	if W.raid and W.raid.due then arrived = true end
-	W.threat = clamp(W.threat + 6 + math.floor(S.prov.prosperity / 15) - (W.gorran_dead and 9 or 0), 0, 100)
+	W.threat = clamp(W.threat + 7 + math.floor(PV.wealth() / 15) - (W.gorran_dead and 9 or 0), 0, 100)
 	-- elven friendship grows with the romance and with trade
 	local warm = 0
 	for _, n in ipairs(S.npcs) do
@@ -192,7 +192,7 @@ function M.end_season()
 	-- the Red Hand's war, once the threat peaks
 	if not W.gorran_dead and W.war == 0 and W.threat >= 80 then
 		W.war = 1
-		W.raid = { size = math.floor(30 + S.prov.prosperity * 0.2), target = "treasury", plan = "field", war = 1, bias_lo = 0.5, bias_hi = 0.5, due = true }
+		W.raid = { size = math.floor(30 + PV.wealth() * 0.2), target = "treasury", plan = "field", war = 1, bias_lo = 0.5, bias_hi = 0.5, due = true }
 		line("Gorran the Red has united the hill clans. The whole Red Hand is marching on the Eastmarch!", "bad")
 		return out
 	end
@@ -296,12 +296,14 @@ function M.battle_end()
 		P.treasury = P.treasury + loot
 		W.raids_won = W.raids_won + 1
 		W.threat = clamp(W.threat - 10, 0, 100)
-		P.approval = clamp(P.approval + 6, 0, 100)
+		P.m_peasant = clamp(P.m_peasant + 5, 0, 100)
+		P.safety = clamp(P.safety + 8, 0, 100)
 		S.favour = clamp((S.favour or 0) + 3, 0, 100)
 		S.renown = S.renown + 6
 		line("Victory! The Red Hand breaks and flees. You take " .. loot .. " crowns of plunder back.")
 		if b.plan == "walls" and r.target == "village" then
-			P.approval = clamp(P.approval - 4, 0, 100)
+			P.m_peasant = clamp(P.m_peasant - 6, 0, 100)
+			P.food = math.max(0, P.food - 5)
 			line("But you held the walls - the outlying villages were looted before they fled.")
 		end
 	else
@@ -310,8 +312,15 @@ function M.battle_end()
 		local loss = math.min(math.max(0, P.treasury), r.size * 10)
 		if r.target == "treasury" then loss = math.min(math.max(0, P.treasury), r.size * 18) end
 		P.treasury = P.treasury - loss
-		P.approval = clamp(P.approval - 10, 0, 100)
-		P.prosperity = clamp(P.prosperity - (r.target == "caravans" and 8 or 4), 0, 100)
+		P.m_peasant = clamp(P.m_peasant - 8, 0, 100)
+		P.m_town = clamp(P.m_town - (r.target == "caravans" and 12 or 5), 0, 100)
+		P.safety = clamp(P.safety - (r.target == "caravans" and 25 or 15), 0, 100)
+		if r.target == "village" then
+			local gone = math.floor(P.peasants * 0.05)
+			P.peasants = P.peasants - gone
+			P.food = math.max(0, P.food - 10)
+			line("Villages burn. " .. gone .. " peasants are killed or flee, and the granary is raided.")
+		end
 		line("Defeat. The raiders loot " .. M.TARGETS[r.target] .. " and carry off " .. loss .. " crowns.")
 		if r.target == "hub" and PV.stage("hub") > 1 and chance(0.5) then
 			P.sites.hub.stage = P.sites.hub.stage - 1

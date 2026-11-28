@@ -194,6 +194,21 @@ function M.new_game(opts)
 		condition = 100, hp = 1, pregnant = nil,
 		equip = { main = "club", body = "tunic" },
 	}
+	-- the background questionnaire ("Your story")
+	if opts.bg then
+		local fx = opts.bg.fx
+		for st_id, v in pairs(fx.stats) do stats[st_id] = clamp(stats[st_id] + v, 1, 15) end
+		S.coin = S.coin + fx.coin
+		S.renown = S.renown + fx.renown
+		S.inventory.potions = S.inventory.potions + fx.potions
+		for _, g in ipairs(fx.gifts) do table.insert(S.inventory.gifts, g) end
+		for _, it in ipairs(fx.items) do
+			table.insert(S.inventory.items, it)
+			local slot = D.ITEM_BY_ID[it].slot
+			if not S.player.equip[slot] then S.player.equip[slot] = it end
+		end
+		S.player.bg = { bio = opts.bg.bio, traits = opts.bg.traits, answers = opts.bg.answers }
+	end
 	S.player.hp = M.maxhp()
 	for _, c in ipairs(D.CAST) do if not c.pending and not c.retired then new_npc(c) end end
 	local pool = {}
@@ -347,6 +362,7 @@ function M.migrate()
 	S.favour = S.favour or 0
 	PV.bind(S); WAR.bind(S, PV)
 	if S.act == 2 and not S.war then WAR.init(); WAR.sync() end
+	if S.act == 2 then PV.migrate() end
 	-- anyone added to the cast since this save was made moves into the Vale
 	local have = {}
 	for _, n in ipairs(S.npcs) do if n.p then have[n.p] = true end end

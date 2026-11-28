@@ -8,6 +8,7 @@ local SC = app.screens
 
 local face = require("game.face")
 local livemap = require("game.livemap")
+local BG = require("game.background")
 local FD = require("game.face_data")
 local function S() return sim.state() end
 
@@ -196,15 +197,65 @@ SC.create = function()
 		cr.look = face.random_look(D.RACES[cr.race].id)
 		app.refresh()
 	end, { font = F.small })
-	ui.button("Begin", 260, 1090, 430, 96, function()
+	ui.button("Next: your story", 260, 1090, 430, 96, function()
 		stop_editing()
-		sim.new_game({ name = cr.name, sex = cr.sex, race = race.id, class = cls.id, look = cr.look })
-		cr.name = nil; cr.look = nil; cr.tab = "who"
-		app.save()
-		app.go("map")
-		app.msg("You arrive in the Vale of Thornmere with 30 coin and a name nobody knows.\n\nEach week has five time slots. Tap a place on the map to spend the morning there.",
-			"info", "Welcome")
-	end, { font = F.head })
+		cr.answers = cr.answers or {}
+		app.go("story_q", { i = 1 })
+	end, { font = F.bold })
+end
+
+local function begin_life()
+	local race, cls = D.RACES[cr.race], D.CLASSES[cr.class]
+	local bg = BG.build(cr.answers)
+	sim.new_game({ name = cr.name, sex = cr.sex, race = race.id, class = cls.id, look = cr.look, bg = bg })
+	cr.name = nil; cr.look = nil; cr.tab = "who"; cr.answers = nil
+	app.save()
+	app.go("map")
+	app.msg("You arrive in the Vale of Thornmere with " .. S().coin .. " coin and a name nobody knows.\n\nEach week has five time slots. Tap a place on the map to spend the morning there.",
+		"info", "Welcome")
+end
+
+-- "Your story": six questions, one at a time
+SC.story_q = function(a)
+	local i = a.i or 1
+	local q = BG.QUESTIONS[i]
+	ui.background("title", 0.55)
+	app.header("Your story", function()
+		if i > 1 then app.go("story_q", { i = i - 1 }) else app.go("create") end
+	end)
+	ui.text("Question " .. i .. " of " .. #BG.QUESTIONS, 40, 150, 640, { font = F.small, align = "center", color = C.dim })
+	ui.text(q.q, 40, 196, 640, { font = F.title, align = "center", color = C.gold })
+	local y = 330
+	for k, o in ipairs(q.opts) do
+		local chosen = cr.answers[i] == k
+		ui.button(o[1], 40, y, 640, 120, function()
+			cr.answers[i] = k
+			ui.sfx("tap")
+			if i < #BG.QUESTIONS then app.go("story_q", { i = i + 1 }) else app.go("story_done") end
+		end, { style = "parchment", selected = chosen, font = F.bold })
+		y = y + 140
+	end
+	ui.button("Choose for me", 160, 1000, 400, 80, function()
+		cr.answers = BG.random_answers()
+		app.go("story_done")
+	end, { style = "ghost", font = F.small })
+end
+
+SC.story_done = function()
+	local race, cls = D.RACES[cr.race], D.CLASSES[cr.class]
+	for i = 1, #BG.QUESTIONS do cr.answers[i] = cr.answers[i] or 1 end
+	local bg = BG.build(cr.answers)
+	ui.background("title", 0.55)
+	app.header("Your story", function() app.go("story_q", { i = #BG.QUESTIONS }) end)
+	ui.panel("parchment", 24, 140, 672, 900)
+	face.draw(cr.look, race.id, cr.sex, 50, 166, 150, { circle = true })
+	ui.ink(cr.name or "", 220, 172, 450, { font = F.head })
+	ui.ink(race.name .. " " .. cls.name, 220, 230, 450, { font = F.small, color = C.ink2 })
+	if #bg.traits > 0 then ui.ink(table.concat(bg.traits, "  -  "), 220, 266, 450, { font = F.small, color = vmath.vector4(0.45, 0.25, 0.08, 1) }) end
+	ui.ink(bg.bio, 50, 340, 620, { font = F.small })
+	ui.ink("You start with: " .. BG.fx_text(bg.fx, D), 50, 900, 620, { font = F.small, color = vmath.vector4(0.15, 0.35, 0.1, 1) })
+	ui.button("Change answers", 40, 1070, 260, 96, function() app.go("story_q", { i = 1 }) end, { style = "ghost", font = F.small })
+	ui.button("Begin your life", 320, 1070, 360, 96, begin_life, { font = F.head })
 end
 
 -- change your look later (from the character sheet)
@@ -572,6 +623,12 @@ local FEST = {
 
 local function after_week()
 	local st = S()
+	if sim.province.active() and st.prov.crisis and st.crisis_asked ~= st.week then
+		st.crisis_asked = st.week
+		app.go("map")
+		app.food_crisis(after_week)
+		return
+	end
 	if st.pending_battle then
 		if sim.province.active() and st.war and st.war.raid then app.go("raid") return end
 		st.pending_battle = nil

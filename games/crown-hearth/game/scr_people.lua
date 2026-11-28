@@ -380,6 +380,11 @@ SC.character = function(a)
 	app.header(p.name, function() if a.back == "location" then app.go("location", { loc = st.here }) else app.go("map") end end)
 	app.player_badge(80, 168, 70)
 	ui.button("Change look", 540, 222, 150, 40, function() app.go("restyle", { back = a.back }) end, { font = F.small })
+	if p.bg then
+		ui.button("Your story", 380, 222, 150, 40, function()
+			app.msg(p.bg.bio .. (#p.bg.traits > 0 and ("\n\n" .. table.concat(p.bg.traits, " - ")) or ""), "info", p.name)
+		end, { font = F.small })
+	end
 	ui.text("Level " .. p.level .. " " .. D.RACE_BY_ID[p.race].name .. " " .. D.CLASS_BY_ID[p.class].name .. "  -  " .. D.RANKS[st.rank], 140, 136, 560, { font = F.bold, color = C.gold })
 	ui.bar(140, 180, 550, 28, p.xp, sim.xp_need(p.level), C.level, "XP " .. p.xp .. " / " .. sim.xp_need(p.level))
 	-- push the attribute panel down a little to make room for the look button
