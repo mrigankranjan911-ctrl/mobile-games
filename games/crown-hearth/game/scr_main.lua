@@ -27,6 +27,8 @@ end
 app.help_button = help_button
 
 ------------------------------------------------------------------------------
+local cr = { sex = "f", race = 1, class = 1, tab = "who" }
+
 SC.title = function()
 	ui.background("title")
 	local t = ui.text("CROWN\n& HEARTH", 40, 120, 640, { font = F.title, color = C.gold, align = "center" })
@@ -37,11 +39,12 @@ SC.title = function()
 		ui.button("Continue", 170, y, 380, 96, function() app.load(); app.go("map") end, { font = F.head })
 		y = y + 116
 	end
-	ui.button("New life", 170, y, 380, 96, function() app.go("create") end, { font = F.head })
-	ui.button("How to play", 170, y + 116, 380, 84, function() app.go("help", { back = { name = "title", args = {} } }) end)
+	ui.button("New life", 170, y, 380, 96, function() cr.quick = nil; app.go("create") end, { font = F.head })
+	ui.button("Start as Governor (Act 2)", 120, y + 112, 480, 80, function() cr.quick = true; app.go("create") end, { font = F.small })
+	ui.button("How to play", 170, y + 208, 380, 80, function() app.go("help", { back = { name = "title", args = {} } }) end)
 	ui.button("", 620, 30, 70, 70, function() app.go("settings", { from = "title" }) end, { style = "ghost" })
 	ui.icon("i_gear", 655, 65, 56, C.gold)
-	ui.text("V3 preview", 40, 1220, 640, { font = F.small, color = C.dim, align = "center" })
+	ui.text("Version " .. sys.get_config_string("project.version", ""), 40, 1220, 640, { font = F.small, color = C.dim, align = "center" })
 end
 
 SC.help = function(a)
@@ -86,7 +89,6 @@ end
 ------------------------------------------------------------------------------
 -- CHARACTER CREATION (identity + discipline; the painted face creator plugs in here)
 ------------------------------------------------------------------------------
-local cr = { sex = "f", race = 1, class = 1, tab = "who" }
 local NAMES = {
 	m = { "Aldwin", "Bastian", "Cedric", "Dorian", "Edric", "Fenwick", "Garrick", "Leofric", "Roderick", "Tristan" },
 	f = { "Aveline", "Brienne", "Celestine", "Elinor", "Genevieve", "Isabeau", "Lysandra", "Morwen", "Rosamund", "Seraphine" },
@@ -224,6 +226,22 @@ local function begin_life()
 	local bg = BG.build(cr.answers)
 	sim.new_game({ name = cr.name, sex = cr.sex, race = race.id, class = cls.id, look = cr.look, bg = bg })
 	cr.name = nil; cr.look = nil; cr.tab = "who"; cr.answers = nil
+	if cr.quick then
+		-- quick start: a seasoned Landholder who has already earned the Eastmarch
+		cr.quick = nil
+		local st = S()
+		while st.player.level < 12 do sim.gain_xp(sim.xp_need(st.player.level)) end
+		st.rank = 4; st.renown = 200; st.favour = 65; st.coin = 400
+		st.story.ch = 6; st.story.done_ch = 6
+		local moved = sim.begin_governorship()
+		st.toasts = {}
+		app.save()
+		app.go("map")
+		app.msg("Years of service to the Crown, a conspiracy unmasked, and now the King's reward: the Eastmarch.\n\n" ..
+			"Greywatch is poorer than you were told. Each turn is now a season. Hold council at the keep: 3 decrees a season to rebuild, tax, judge and feast. " ..
+			"Ride the road west to Thornmere for the royal court.\n\nYou have level-ups waiting: spend your points.", "level", "Governor of the Eastmarch", nil, "st_act2")
+		return
+	end
 	app.save()
 	app.go("map")
 	app.msg("You arrive in the Vale of Thornmere with " .. S().coin .. " coin and a name nobody knows.\n\nEach week has five time slots. Tap a place on the map to spend the morning there.",

@@ -29,7 +29,12 @@ jobs:
       - name: Build APK
         working-directory: games/${{ matrix.game }}
         run: |
-          java -jar $GITHUB_WORKSPACE/bob.jar \
+          # a game with its own key keeps one signature across builds (updates install over each other)
+          SIGN=""
+          if [ -f signing/release.keystore ]; then
+            SIGN="--keystore signing/release.keystore --keystore-pass signing/release.pass --keystore-alias crownhearth"
+          fi
+          java -jar $GITHUB_WORKSPACE/bob.jar $SIGN \
             --platform armv7-android \
             --architectures armv7-android,arm64-android \
             --bundle-format apk \
