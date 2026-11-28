@@ -290,6 +290,10 @@ M.CAST = {
 	{ p = "p78", first = "Hesper", house = "Vane", race = "human", sex = "f", rank = 3, prof = "Seneschal of Greywatch", role = "steward", east = true, age = 34, pending = true },
 	{ p = "p79", first = "Rhea", house = "Thornfield", race = "human", sex = "f", rank = 3, prof = "Captain of the Greywatch guard", role = "guard_captain", east = true, age = 29, pending = true },
 	{ p = "p80", first = "Lirien", house = "Dawnwhisper", race = "elf", sex = "f", rank = 4, prof = "Envoy of Aelthir", role = "envoy", east = true, age = 130, pending = true },
+	{ p = "p86", first = "Agathe", house = "of the Temple", race = "human", sex = "f", rank = 3, prof = "Temple mother of Greywatch", east = true, age = 52, pending = true },
+	{ p = "p87", first = "Wenna", house = "Millbrook", race = "human", sex = "f", rank = 1, prof = "Miller's daughter", east = true, age = 24, pending = true },
+	{ p = "p88", first = "Tamsa", house = "Reedholm", race = "halfling", sex = "f", rank = 2, prof = "Tax-reeve of Greywatch", east = true, age = 31, pending = true },
+	{ p = "p89", first = "Corwin", house = "Ashby", race = "human", sex = "m", rank = 2, prof = "Master builder", east = true, age = 38, pending = true },
 }
 
 -- Where people spend each slot, by profession keyword: {morning, midday, afternoon, evening, night}
@@ -313,6 +317,10 @@ M.SCHEDULES = {
 	["River captain"] = { "market", "tavern", "market", "tavern", "home" },
 	["Mercenary captain"] = { "guild", "guild", "tavern", "tavern", "home" },
 	Seneschal = { "home", "home", "market", "home", "home" },
+	["Temple mother"] = { "chapel", "chapel", "chapel", "market", "chapel" },
+	["Miller's daughter"] = { "market", "market", "tavern", "tavern", "home" },
+	["Tax-reeve"] = { "home", "market", "market", "tavern", "home" },
+	["Master builder"] = { "market", "guild", "market", "tavern", "home" },
 	["Captain of the"] = { "guild", "guild", "guild", "tavern", "home" },
 	Envoy = { "tavern", "home", "market", "tavern", "tavern" },
 	["of Aelthir"] = { "forest", "forest", "forest", "forest", "forest" },
