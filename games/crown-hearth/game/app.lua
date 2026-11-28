@@ -21,6 +21,7 @@ end
 function M.load()
 	local t = sys.load(M.SAVE)
 	sim.set_state(t)
+	sim.migrate()
 	return t
 end
 function M.save_settings() sys.save(M.SETTINGS, ui.settings) end

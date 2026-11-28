@@ -115,10 +115,13 @@ end
 local function new_npc(c)
 	local likes = {}
 	local o = math.random()
-	local other = c.sex == "m" and "f" or "m"
-	if o < 0.62 then likes[other] = true
-	elseif o < 0.8 then likes[c.sex] = true
-	else likes.m = true; likes.f = true end
+	if c.sex == "f" then
+		-- most women in the Vale are drawn to men
+		if o < 0.8 then likes.m = true elseif o < 0.95 then likes.m = true; likes.f = true else likes.f = true end
+	else
+		if o < 0.62 then likes.f = true elseif o < 0.8 then likes.m = true else likes.m = true; likes.f = true end
+	end
+	if c.role == "housekeeper" then likes = { m = true, f = c.likes_f or false } end
 	local gifts = shuffle({ "flowers", "sweets", "wine", "book", "jewel", "blade", "herbs", "silk" })
 	local n = {
 		id = #S.npcs + 1, p = c.p, first = c.first, house = c.house, race = c.race, sex = c.sex,
@@ -134,6 +137,7 @@ local function new_npc(c)
 	}
 	if c.role == "ruler" then n.heir = true; n.monogamous = true end
 	if c.rank == 4 and chance(0.4) then n.heir = true end
+	if c.role == "housekeeper" then n.monogamous = false; n.keeper = true end
 	table.insert(S.npcs, n)
 	return n
 end
@@ -182,7 +186,7 @@ function M.new_game(opts)
 	S.player.hp = M.maxhp()
 	for _, c in ipairs(D.CAST) do if not c.pending and not c.retired then new_npc(c) end end
 	local pool = {}
-	for _, n in ipairs(S.npcs) do if n.rank <= 4 and n.role ~= "ruler" then table.insert(pool, n) end end
+	for _, n in ipairs(S.npcs) do if n.rank <= 4 and n.role ~= "ruler" and n.role ~= "housekeeper" then table.insert(pool, n) end end
 	shuffle(pool)
 	local couples = 0
 	for i = 1, #pool do
@@ -212,8 +216,9 @@ function M.new_game(opts)
 	S.npcs[S.rival].rival = true
 	local known = 0
 	for _, n in ipairs(shuffle({ unpack(S.npcs) })) do
-		if n.rank == 1 and not n.child and known < 3 then M.meet(n); known = known + 1 end
+		if n.rank == 1 and not n.child and known < 3 and not n.keeper then M.meet(n); known = known + 1 end
 	end
+	M.migrate()
 	M.roll_quests()
 	S.toasts = {}
 	return S
@@ -230,7 +235,9 @@ local function desire_score(n)
 end
 function M.base_attraction(n)
 	if not M.compatible(n) then return 0 end
-	return clamp(math.floor(desire_score(n) * 2.5 + M.eff("cha") * 2), 0, 50)
+	-- looks and charm, plus the shine of a rising name
+	local fame = math.min(15, S.renown / 8 + S.player.level)
+	return clamp(math.floor(desire_score(n) * 2.5 + M.eff("cha") * 2 + fame), 0, 60)
 end
 function M.barrier(n)
 	local b = math.max(0, n.rank - S.rank) * 12
@@ -246,6 +253,18 @@ function M.potential(n)
 	if not M.compatible(n) then return 0 end
 	local v = n.attraction + n.affection * 0.5 + n.trust * 0.3 + n.respect * 0.3 - M.barrier(n) - M.scandal(n)
 	return math.floor(clamp(v, 0, 100))
+end
+
+-- bring older saves up to date, and make sure the cottage has its keeper
+function M.migrate()
+	local keeper
+	for _, n in ipairs(S.npcs) do if n.role == "housekeeper" then keeper = n end end
+	if not keeper then
+		for _, c in ipairs(D.CAST) do if c.role == "housekeeper" then keeper = new_npc(c) end end
+	end
+	if keeper and not keeper.met then
+		M.meet(keeper); keeper.affection = 15; keeper.trust = 35; keeper.status = "acquaintance"
+	end
 end
 
 function M.meet(n)
@@ -311,14 +330,26 @@ function M.can_enter(loc)
 	return true
 end
 
+function M.household_present(n, sl)
+	if n.role == "housekeeper" then return true end
+	if n.status == "spouse" then return sl == 1 or sl >= 4 end
+	if n.status == "lover" and not n.partner then return sl >= 4 end   -- unattached lovers visit at night
+	return false
+end
+
 function M.people_at(loc)
 	local out = {}
 	local sl = math.min(S.slot, 5)
 	for _, n in ipairs(S.npcs) do
 		if n.alive and M.is_adult(n) and n.sched then
-			local where = n.sched[sl]
-			if n.id % 7 == S.week % 7 and sl == 2 then where = "market" end
-			if n.status == "spouse" and sl == 5 then where = "home" end
+			local at_home = M.household_present(n, sl)
+			local where
+			if at_home then where = "home"
+			else
+				where = n.sched[sl]
+				if n.id % 7 == S.week % 7 and sl == 2 then where = "market" end
+				if where == "home" then where = nil end      -- at their own house, off the map
+			end
 			if where == loc then table.insert(out, n) end
 		end
 	end
@@ -763,6 +794,7 @@ function M.romance(n, kind)
 			M.gain_xp(10)
 			if n.dates >= 2 and p >= 45 then
 				n.status = "lover"
+				n.promised = n.monogamous and #M.partners() == 1
 				local affair = n.partner and ("\n\nThis is an affair. Their " .. (n.married and "spouse" or "partner") .. " must not find out.") or ""
 				log("You and " .. M.full_name(n) .. " became lovers.", "love")
 				return "A walk by the river turns into a long evening, and the evening into a night spent together.\n\n[ the scene fades ]\n\n" .. n.first .. " is now your lover." .. affair, "love"
@@ -936,16 +968,22 @@ end
 local function jealousy()
 	local partners = M.partners()
 	if #partners < 2 then return end
-	local hide = M.eff("cun") * 0.025 + (M.has_perk("discreet") and 0.15 or 0)
+	local lovers, spouses = 0, 0
+	for _, n in ipairs(partners) do if n.status == "lover" then lovers = lovers + 1 else spouses = spouses + 1 end end
+	local hide = M.eff("cun") * 0.02 + (M.has_perk("discreet") and 0.12 or 0)
 	for _, n in ipairs(partners) do
-		if n.monogamous and chance(0.16 * (#partners - 1) - hide) then
-			M.add_affection(n, -30); n.trust = clamp(n.trust - 35, 0, 100)
-			if n.affection < 25 then
+		local others
+		if n.status == "spouse" then others = lovers + spouses - 1      -- a monogamous spouse minds anyone else
+		elseif n.promised then others = lovers + spouses - 1             -- she was told she was the only one
+		else others = 0 end                                              -- lovers know they aren't exclusive
+		if n.monogamous and others > 0 and chance(0.07 * others - hide) then
+			M.add_affection(n, -15); n.trust = clamp(n.trust - 15, 0, 100)
+			if n.affection < 5 then
 				if n.status == "spouse" then n.married = false end
 				n.status = "ex"; n.grudge = true
-				log(n.first .. " found out about your other lovers and left you.", "bad")
+				log(n.first .. " has had enough of sharing you, and leaves.", "bad")
 			else
-				log(n.first .. " found out about your other lovers. They are furious.", "bad")
+				log(n.first .. " found out about the others. It will take time to mend.", "bad")
 			end
 		end
 	end
@@ -980,7 +1018,7 @@ local function npc_life()
 	local function new_couple()
 		local singles = {}
 		for _, n in ipairs(S.npcs) do
-			if n.alive and M.is_adult(n) and not n.partner and n.status ~= "spouse" and n.role ~= "ruler"
+			if n.alive and M.is_adult(n) and not n.partner and n.status ~= "spouse" and n.role ~= "ruler" and n.role ~= "housekeeper"
 				and not (n.status == "lover" and n.affection >= 30) then table.insert(singles, n) end
 		end
 		shuffle(singles)
@@ -1090,8 +1128,15 @@ function M.end_week()
 	end
 	p.condition = clamp(p.condition + 25, 0, 100)
 	p.hp = math.min(M.maxhp(), p.hp + math.floor(M.maxhp() * 0.3))
+	-- reputation and skill slowly raise how the Vale sees you
+	local standing = math.floor(10 + S.renown / 3 + p.level * 2)
 	for _, n in ipairs(S.npcs) do
-		if n.met and M.is_adult(n) and n.attraction < M.base_attraction(n) then n.attraction = n.attraction + 1 end
+		if n.met and M.is_adult(n) and n.alive then
+			local ba = M.base_attraction(n)
+			if n.attraction < ba then n.attraction = math.min(ba, n.attraction + 2) end
+			if n.respect < math.min(75, standing) then n.respect = n.respect + 1 end
+			if n.affection >= 20 and n.trust < 60 then n.trust = n.trust + 1 end
+		end
 		if n.child and S.week % 52 == 0 then n.age = n.age + 1 end
 	end
 	S.week = S.week + 1

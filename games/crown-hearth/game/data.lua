@@ -226,10 +226,13 @@ M.CAST = {
 	{ p = "p50", first = "Quill", house = "Duskmantle", race = "fae", sex = "m", rank = 2, prof = "Barman", age = 32 },
 	{ p = "p51", first = "Arjun", house = "Inkwell", race = "human", sex = "m", rank = 2, prof = "Scholar", age = 30 },
 	{ p = "p52", first = "Elsa", house = "Blackmere", race = "human", sex = "f", rank = 3, prof = "Lady-in-waiting", age = 30 },
+	-- keeps your cottage; always at home
+	{ p = "p53", first = "Maelis", house = "Emberleaf", race = "elf", sex = "f", rank = 1, prof = "Housekeeper", role = "housekeeper", age = 168 },
 }
 
 -- Where people spend each slot, by profession keyword: {morning, midday, afternoon, evening, night}
 M.SCHEDULES = {
+	Housekeeper = { "home", "home", "home", "home", "home" },
 	Baroness = { "castle", "castle", "castle", "castle", "castle" },
 	Heir = { "castle", "market", "castle", "tavern", "castle" },
 	Widow = { "chapel", "market", "castle", "castle", "home" },

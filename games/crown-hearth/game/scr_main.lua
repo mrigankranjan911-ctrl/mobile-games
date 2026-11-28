@@ -7,6 +7,7 @@ local C, F = ui.COL, ui.FONT
 local SC = app.screens
 
 local face = require("game.face")
+local livemap = require("game.livemap")
 local FD = require("game.face_data")
 local function S() return sim.state() end
 
@@ -279,6 +280,7 @@ SC.map = function()
 	-- blurred-look fill for tall screens, then the map at exact 720x1280 so targets match the art
 	ui.img(ui.bg_tex("map"), -120, -213, 960, 1706, vmath.vector4(0.35, 0.33, 0.3, 1))
 	ui.img(ui.bg_tex("map"), 0, 0, 720, 1280)
+	local live = livemap.draw(st.slot)
 	hud()
 	local s = story.step()
 	for _, l in ipairs(D.LOCATIONS) do
@@ -324,6 +326,7 @@ SC.map = function()
 		local d = ui.icon("circle", 20 + 2 * (bw + 8) + bw - 14, 1150, 26, C.bad)
 		gui.animate(d, "scale", vmath.vector3(1.3, 1.3, 1), gui.EASING_INOUTSINE, 0.6, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
 	end
+	app.updater = live
 	app.show_toasts()
 	if not st.tutorial.map then
 		st.tutorial.map = true
