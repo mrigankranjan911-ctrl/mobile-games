@@ -52,8 +52,42 @@ M.LOCATIONS = {
 M.LOC_BY_ID = {}
 for i, l in ipairs(M.LOCATIONS) do M.LOC_BY_ID[l.id] = l; l.index = i end
 
+-- Act 2 is switched on once the Eastmarch map art is in the game (no placeholder art ships)
+M.ACT2_READY = false
+
+-- Act 2: the Eastmarch. Same ids as the Vale so activities and schedules carry over.
+-- Map positions are on the Eastmarch painting (720 wide); they are set when the art arrives.
+M.LOCATIONS_EAST = {
+	{ id = "home", name = "Greywatch Keep", x = 200, y = 620, bg = "loc_keep", site = "keep",
+	  verb = "Council", desc = "Your seat. Hold council, rest and see your household." },
+	{ id = "market", name = "Trade hub", x = 380, y = 640, bg = "loc_market", site = "hub",
+	  verb = "Trade", desc = "Where the cross-border road meets the town." },
+	{ id = "tavern", name = "Caravanserai", x = 470, y = 330, bg = "loc_tavern", site = "inn",
+	  verb = "Dice", desc = "Merchants, envoys and travellers from both sides of the river." },
+	{ id = "guild", name = "Barracks", x = 540, y = 900, bg = "loc_guild", site = "barracks",
+	  verb = "Drill", desc = "Your soldiers, your captain, and work for a strong arm." },
+	{ id = "chapel", name = "Temple", x = 170, y = 900, bg = "loc_chapel", site = "temple",
+	  verb = "Pray", desc = "Pray, give alms, and marry." },
+	{ id = "forest", name = "Border bridge", x = 360, y = 250, bg = "loc_forest", site = "bridge",
+	  verb = "Patrol", desc = "The river crossing into Aelthir. Hunt and patrol the border." },
+	{ id = "road", name = "Road to Thornmere", x = 360, y = 1110, bg = "loc_castle",
+	  verb = "Ride", desc = "A day's ride to the capital and the royal court." },
+}
+M.EAST_BY_ID = {}
+for i, l in ipairs(M.LOCATIONS_EAST) do M.EAST_BY_ID[l.id] = l; l.index = i end
+
+-- groups shown on the Court screen
+M.COURT_GROUPS = {
+	{ id = "royal", name = "House Aurenthal, the royal family" },
+	{ id = "aelthir", name = "Aelthir, the elven royals" },
+	{ id = "valcourt", name = "House Valcourt of the Eastmarch" },
+	{ id = "sarn", name = "House Sarn of the Saltcoast" },
+	{ id = "court", name = "The court" },
+	{ id = "nobility", name = "Nobles of Thornmere" },
+}
+
 -- Social ladder
-M.RANKS = { "Commoner", "Adventurer", "Retainer", "Landholder", "Noble" }
+M.RANKS = { "Commoner", "Adventurer", "Retainer", "Landholder", "Noble", "Royal" }
 
 -- Conversation tones. Each temperament loves one, likes one, hates one.
 M.TONES = { "kind", "witty", "bold", "flattering", "sincere" }
@@ -228,10 +262,60 @@ M.CAST = {
 	{ p = "p52", first = "Elsa", house = "Blackmere", race = "human", sex = "f", rank = 3, prof = "Lady-in-waiting", age = 30 },
 	-- keeps your cottage; always at home
 	{ p = "p53", first = "Maelis", house = "Emberleaf", race = "elf", sex = "f", rank = 1, prof = "Housekeeper", role = "housekeeper", age = 168 },
+	-- Act 2 and the royal court (pending = waiting for portraits from art pack v1 batch B / v2 batch G)
+	{ p = "p54", first = "Aldemar", house = "Aurenthal", race = "human", sex = "m", rank = 6, prof = "King of Aurenthal", role = "king", royal = true, group = "royal", age = 54 },
+	{ p = "p55", first = "Aveline", house = "Aurenthal", race = "human", sex = "f", rank = 6, prof = "Queen of Aurenthal", role = "queen", royal = true, group = "royal", age = 38, fae = true },
+	{ p = "p56", first = "Elara", house = "Aurenthal", race = "human", sex = "f", rank = 6, prof = "Princess of Aurenthal", role = "princess", royal = true, group = "royal", age = 20, fae = true },
+	{ p = "p57", first = "Liora", house = "Aurenthal", race = "human", sex = "f", rank = 6, prof = "Princess of Aurenthal", role = "princess", royal = true, group = "royal", age = 18, fae = true },
+	{ p = "p58", first = "Cressida", house = "Valcourt", race = "human", sex = "f", rank = 5, prof = "Lady of the Eastmarch Valcourts", group = "valcourt", age = 23 },
+	{ p = "p59", first = "Vivienne", house = "Valcourt", race = "human", sex = "f", rank = 5, prof = "Lady of the Eastmarch Valcourts", group = "valcourt", age = 38 },
+	{ p = "p60", first = "Oriane", house = "Sarn", race = "elf", sex = "f", rank = 5, prof = "Heir of the Saltcoast Sarns", group = "sarn", age = 26 },
+	{ p = "p61", first = "Delphine", house = "Marchbank", race = "human", sex = "f", rank = 4, prof = "Lady-in-waiting to the Queen", group = "court", age = 28 },
+	{ p = "p62", first = "Juniper", house = "Hollowell", race = "halfling", sex = "f", rank = 1, prof = "Baker", age = 27 },
+	{ p = "p63", first = "Brienne", house = "Ashvale", race = "human", sex = "f", rank = 1, prof = "Smith", age = 25 },
+	{ p = "p64", first = "Kestra", house = "Nightwind", race = "elf", sex = "f", rank = 2, prof = "Ranger", age = 110 },
+	{ p = "p65", first = "Odalys", house = "Vey", race = "human", sex = "f", rank = 1, prof = "Bard", age = 24 },
+	{ p = "p66", first = "Senna", house = "Moonwell", race = "fae", sex = "f", rank = 1, prof = "Herbalist", age = 29 },
+	{ p = "p67", first = "Hilde", house = "Barrowdeep", race = "dwarf", sex = "f", rank = 2, prof = "Brewmistress", age = 88 },
+	{ p = "p68", first = "Grukka", house = "Ashmaw", race = "orc", sex = "f", rank = 2, prof = "Chieftain's daughter", age = 26 },
+	{ p = "p69", first = "Clemence", house = "Varro", race = "human", sex = "f", rank = 3, prof = "Merchant's widow", age = 37 },
+	{ p = "p70", first = "Lucia", house = "Fenwright", race = "human", sex = "f", rank = 2, prof = "Chapel scholar", age = 31 },
+	{ p = "p71", first = "Sabine", house = "Dorrel", race = "human", sex = "f", rank = 2, prof = "Guild quartermaster", age = 33 },
+	{ p = "p72", first = "Marisol", house = "Quaye", race = "human", sex = "f", rank = 2, prof = "River captain", age = 34 },
+	{ p = "p73", first = "Ingrid", house = "Frostvale", race = "human", sex = "f", rank = 2, prof = "Mercenary captain", age = 30 },
+	{ p = "p74", first = "Sylvaine", house = "of Aelthir", race = "elf", sex = "f", rank = 6, prof = "Queen of Aelthir", role = "elf_queen", royal = true, group = "aelthir", age = 240, east = true },
+	{ p = "p75", first = "Ilsevel", house = "of Aelthir", race = "elf", sex = "f", rank = 6, prof = "Princess of Aelthir", role = "elf_princess", royal = true, group = "aelthir", age = 70, east = true },
+	{ p = "p76", first = "Nimriel", house = "of Aelthir", race = "elf", sex = "f", rank = 6, prof = "Princess of Aelthir", role = "elf_princess", royal = true, group = "aelthir", age = 55, east = true },
+	{ p = "p77", first = "Faelora", house = "of Aelthir", race = "elf", sex = "f", rank = 6, prof = "Princess of Aelthir", role = "elf_princess", royal = true, group = "aelthir", age = 45, east = true },
+	{ p = "p78", first = "Hesper", house = "Vane", race = "human", sex = "f", rank = 3, prof = "Seneschal of Greywatch", role = "steward", east = true, age = 34, pending = true },
+	{ p = "p79", first = "Rhea", house = "Thornfield", race = "human", sex = "f", rank = 3, prof = "Captain of the Greywatch guard", role = "guard_captain", east = true, age = 29, pending = true },
+	{ p = "p80", first = "Lirien", house = "Dawnwhisper", race = "elf", sex = "f", rank = 4, prof = "Envoy of Aelthir", role = "envoy", east = true, age = 130, pending = true },
 }
 
 -- Where people spend each slot, by profession keyword: {morning, midday, afternoon, evening, night}
 M.SCHEDULES = {
+	King = { "castle", "castle", "castle", "castle", "castle" },
+	Queen = { "castle", "chapel", "castle", "castle", "castle" },
+	Princess = { "castle", "market", "chapel", "castle", "castle" },
+	["Lady of"] = { "castle", "market", "castle", "tavern", "home" },
+	["Heir of the"] = { "castle", "chapel", "market", "castle", "home" },
+	["Lady-in-waiting to"] = { "castle", "castle", "market", "castle", "castle" },
+	Baker = { "market", "market", "market", "tavern", "home" },
+	Smith = { "market", "market", "guild", "tavern", "home" },
+	Ranger = { "forest", "forest", "guild", "tavern", "home" },
+	Bard = { "home", "market", "tavern", "tavern", "tavern" },
+	Herbalist = { "forest", "market", "chapel", "home", "home" },
+	Brewmistress = { "tavern", "market", "tavern", "tavern", "home" },
+	["Chieftain's"] = { "guild", "forest", "guild", "tavern", "home" },
+	["Merchant's widow"] = { "market", "market", "chapel", "tavern", "home" },
+	["Chapel scholar"] = { "chapel", "chapel", "chapel", "market", "home" },
+	["Guild quartermaster"] = { "guild", "guild", "guild", "tavern", "home" },
+	["River captain"] = { "market", "tavern", "market", "tavern", "home" },
+	["Mercenary captain"] = { "guild", "guild", "tavern", "tavern", "home" },
+	Seneschal = { "home", "home", "market", "home", "home" },
+	["Captain of the"] = { "guild", "guild", "guild", "tavern", "home" },
+	Envoy = { "tavern", "home", "market", "tavern", "tavern" },
+	["of Aelthir"] = { "forest", "forest", "forest", "forest", "forest" },
 	Housekeeper = { "home", "home", "home", "home", "home" },
 	Baroness = { "castle", "castle", "castle", "castle", "castle" },
 	Heir = { "castle", "market", "castle", "tavern", "castle" },

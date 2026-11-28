@@ -5,6 +5,7 @@ require("game.story")
 require("game.scr_main")
 require("game.scr_people")
 require("game.scr_play")
+require("game.scr_council")
 
 function init(self)
 	msg.post(".", "acquire_input_focus")

@@ -136,6 +136,7 @@ local function advance()
 		st.done_ch = st.ch
 		local r = ch.reward
 		local lines = { "Chapter complete: " .. ch.title }
+		sim.add_favour(st.ch >= 5 and 12 or 8); table.insert(lines, "Royal favour up")
 		if r.coin then S().coin = S().coin + r.coin; table.insert(lines, "+" .. r.coin .. " coin") end
 		if r.renown and r.renown > 0 then sim.gain_renown(r.renown); table.insert(lines, "+" .. r.renown .. " renown") end
 		if r.xp then sim.gain_xp(r.xp); table.insert(lines, "+" .. r.xp .. " XP") end

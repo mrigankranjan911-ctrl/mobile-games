@@ -271,17 +271,37 @@ SC.map = function()
 	local st = S()
 	if st.slot > st.slots_max then app.end_week() return end
 	-- blurred-look fill for tall screens, then the map at exact 720x1280 so targets match the art
-	ui.img(ui.bg_tex("map"), -120, -213, 960, 1706, vmath.vector4(0.35, 0.33, 0.3, 1))
-	ui.img(ui.bg_tex("map"), 0, 0, 720, 1280)
-	local live = livemap.draw(st.slot)
+	local east = app.on_east()
+	local live
+	if east then
+		local base = ui.bg_tex("east_1")
+		ui.img(base, -120, -213, 960, 1706, vmath.vector4(0.35, 0.33, 0.3, 1))
+		ui.img(base, 0, 0, 720, 1280)
+		-- each restored site is a patch cut from the same painting at a later stage
+		for _, site in ipairs(sim.province.SITES) do
+			local stg = sim.province.stage(site.id)
+			local r = D.EAST_PATCHES and D.EAST_PATCHES[site.id]
+			if stg > 1 and r then ui.img(ui.texture("bg_es_" .. site.id .. stg, "/assets/bg/es_" .. site.id .. "_" .. stg .. ".png"), r[1], r[2], r[3], r[4]) end
+		end
+		live = livemap.draw(st.slot, "east")
+	else
+		ui.img(ui.bg_tex("map"), -120, -213, 960, 1706, vmath.vector4(0.35, 0.33, 0.3, 1))
+		ui.img(ui.bg_tex("map"), 0, 0, 720, 1280)
+		live = livemap.draw(st.slot)
+	end
 	hud()
 	local s = story.step()
-	for _, l in ipairs(D.LOCATIONS) do
+	for _, l in ipairs(app.locations()) do
 		local ok = sim.can_enter(l.id)
 		local here = #sim.people_at(l.id)
 		local is_obj = s and ((s.loc == l.id) or (s.kind == "talk" and (function()
 			for _, n in ipairs(sim.people_at(l.id)) do if n.role == s.role then return true end end end)()))
 		local b = ui.button("", l.x - 60, l.y - 60, 120, 120, function()
+			if l.id == "road" then
+				app.popup({ title = l.name, text = "Ride to Thornmere for the rest of this season's time? The ride itself takes this time slot.",
+					buttons = { { "Ride", function() st.where = "vale"; sim.spend_slot(); app.save(); app.go("map") end }, { "Stay" } } })
+				return
+			end
 			local can, why = sim.can_enter(l.id)
 			if not can then app.msg(why, "bad", l.name) return end
 			sim.arrive(l.id)
@@ -307,16 +327,25 @@ SC.map = function()
 	local oh = ui.text_height(obj, ow - 40, F.small) + 20
 	ui.panel("dark", 360 - ow / 2, 300, ow, oh)
 	ui.text(obj, 360 - ow / 2 + 20, 310, ow - 40, { font = F.small, color = C.gold, align = "center" })
-	-- bottom bar
-	local bw = 136
-	local bar = { { "Journal", "i_book", "journal" }, { "People", "i_person", "people" }, { "You", "i_sword", "character" }, { "Bag", "i_bag", "bag" } }
-	for i, b in ipairs(bar) do
-		ui.button(b[1], 20 + (i - 1) * (bw + 8), 1140, bw, 90, function() app.go(b[3], { back = "map" }) end, { icon = b[2], font = F.small })
+	if st.act == 2 and not east then
+		ui.button("Ride home to the Eastmarch", 160, 1040, 400, 80, function()
+			st.where = "east"; sim.spend_slot(); app.save(); app.go("map")
+		end, { font = F.small })
 	end
-	ui.button("", 20 + 4 * (bw + 8), 1140, 120, 90, function() app.go("settings", { from = "map" }) end)
-	ui.icon("i_gear", 20 + 4 * (bw + 8) + 60, 1185, 50, C.gold)
+	-- bottom bar
+	local bw = 116
+	local bar = { { "Journal", "i_book", "journal" }, { "People", "i_person", "people" }, { "Court", "i_crown", "court" }, { "You", "i_sword", "character" }, { "Bag", "i_bag", "bag" } }
+	for i, b in ipairs(bar) do
+		local bx = 12 + (i - 1) * (bw + 6)
+		ui.button("", bx, 1140, bw, 90, function() app.go(b[3], { back = "map" }) end)
+		ui.icon(b[2], bx + bw / 2, 1170, 34, C.gold)
+		ui.text(b[1], bx, 1190, bw, { font = F.small, align = "center" })
+	end
+	local gx = 12 + 5 * (bw + 6)
+	ui.button("", gx, 1140, 720 - 12 - gx, 90, function() app.go("settings", { from = "map" }) end)
+	ui.icon("i_gear", gx + (720 - 12 - gx) / 2, 1185, 46, C.gold)
 	if (st.player.pending_perk or 0) > 0 or st.player.points > 0 then
-		local d = ui.icon("circle", 20 + 2 * (bw + 8) + bw - 14, 1150, 26, C.bad)
+		local d = ui.icon("circle", 12 + 3 * (bw + 6) + bw - 14, 1150, 26, C.bad)
 		gui.animate(d, "scale", vmath.vector3(1.3, 1.3, 1), gui.EASING_INOUTSINE, 0.6, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
 	end
 	app.updater = live
@@ -330,13 +359,17 @@ end
 ------------------------------------------------------------------------------
 -- LOCATION
 ------------------------------------------------------------------------------
+local ACTIVITIES_EAST = {
+	home = { { "Hold council", "council", free = true }, { "Rest", "rest" }, { "Household", "household", free = true }, { "Change gear", "character", free = true } },
+	guild = { { "Spar", "spar" }, { "Quest board", "quests" } },
+}
 local ACTIVITIES = {
 	home = { { "Rest", "rest" }, { "Household", "household", free = true }, { "Change gear", "character", free = true } },
 	market = { { "Trade (haggle)", "trade" }, { "Labour (forge)", "labour" }, { "Shop", "shop", free = true } },
 	tavern = { { "Play dice", "dice" } },
 	guild = { { "Quest board", "quests" }, { "Spar", "spar" } },
 	chapel = { { "Pray", "pray" }, { "Give alms (5c)", "alms" } },
-	castle = { { "Pay respects", "respects" } },
+	castle = { { "Pay respects", "respects" }, { "Petition the King", "petition", free = true } },
 	forest = { { "Hunt", "hunt" }, { "Explore", "explore" } },
 }
 
@@ -363,8 +396,29 @@ local function do_activity(loc, id)
 			end
 		end
 		sim.gain_xp(6)
+		sim.add_favour(st.rank >= 3 and 3 or 2)
 		app.msg(#names > 0 and ("You attend the court and make yourself useful. " .. table.concat(names, ", ") .. " take note of you. (respect up)")
 			or "The hall is quiet today. You wait, and no one important passes.", "good", "At court")
+	elseif id == "petition" then
+		local needs = sim.petition_needs()
+		if #needs > 0 then
+			app.msg("The chamberlain looks you over. \"His Majesty grants provinces to proven servants of the Crown. Come back when you can show:\"\n\n- " ..
+				table.concat(needs, "\n- ") .. "\n\nRoyal favour rises when you pay respects at court, serve the Crown in the story, and give gifts to the royal family.", "info", "Petition the King")
+		elseif not D.ACT2_READY then
+			app.msg("The chamberlain bows. \"His Majesty will hear your petition when the Eastmarch is ready to receive a governor.\"\n\n(Act 2, the governorship, arrives in the next update. Your progress is kept.)", "info", "Petition the King")
+		else
+			app.popup({ title = "An audience with the King", portrait = nil,
+				text = "King Aldemar studies you for a long moment. \"The Eastmarch. Poor, broken walls, the elves of Aelthir across the river. Every lord I send there fails. Make it rich, keep the border, and you will have earned more than a title.\"",
+				buttons = { { "Accept the Eastmarch", function()
+					local moved = sim.begin_governorship()
+					sim.leave()
+					app.save()
+					app.go("map")
+					app.msg("You ride east with your household" .. (#moved > 0 and (": " .. table.concat(moved, ", ")) or "") ..
+						".\n\nGreywatch is poorer than you were told. Each turn is now a season. Hold council at the keep: 3 decrees a season to rebuild, tax, judge and feast.", "level", "Governor of the Eastmarch")
+				end }, { "Not yet" } } })
+		end
+	elseif id == "council" then app.go("council")
 	elseif id == "quests" then app.go("quests")
 	elseif id == "spar" then done(); sim.start_combat("dummy", { kind = "spar", name = "Sparring partner", tier = math.max(1, math.floor(st.player.level / 3) + 1) }); app.go("combat", {})
 	elseif id == "trade" or id == "labour" or id == "hunt" or id == "dice" then app.go("mini_" .. id, { loc = loc })
@@ -405,7 +459,7 @@ end
 
 SC.location = function(a)
 	local st = S()
-	local loc = D.LOC_BY_ID[a.loc]
+	local loc = app.loc_def(a.loc)
 	local v = st.visit
 	if not v or v.loc ~= a.loc then app.go("map") return end
 	ui.background(loc.bg, 0.1)
@@ -464,7 +518,7 @@ SC.location = function(a)
 		end
 	end
 	-- activities
-	local acts = ACTIVITIES[a.loc] or {}
+	local acts = (app.on_east() and ACTIVITIES_EAST[a.loc]) or ACTIVITIES[a.loc] or {}
 	local by = 820
 	for i, ac in ipairs(acts) do
 		local en = ac.free or not v.activity_done
@@ -538,7 +592,7 @@ app.after_week = after_week
 SC.week_end = function(a)
 	local summary, ranked = a.summary, a.ranked
 	ui.background("loc_tavern", 0.55)
-	app.header("The week passes", nil)
+	app.header(S().act == 2 and "The season passes" or "The week passes", nil)
 	ui.text(sim.date_text(), 30, 140, 660, { color = C.gold })
 	ui.panel("parchment", 24, 190, 672, 860)
 	local y = 220

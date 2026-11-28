@@ -28,7 +28,7 @@ SC.talk = function(a)
 	local st = S()
 	local n = sim.npc(a.id)
 	if not st.visit or st.visit.loc ~= a.loc then app.go("map") return end
-	local loc = D.LOC_BY_ID[a.loc]
+	local loc = app.loc_def(a.loc)
 	ui.background(loc.bg, 0.45)
 	if not a.c then
 		st.visit.talked[n.id] = true
@@ -199,7 +199,7 @@ SC.profile = function(a)
 	if n.request and n.request.accepted then table.insert(lines, "Your promise: " .. n.request.text) end
 	local where = {}
 	if n.sched then
-		for i, l in ipairs(n.sched) do table.insert(where, D.SLOTS[i]:sub(1, 3) .. ": " .. D.LOC_BY_ID[l].name) end
+		for i, l in ipairs(n.sched) do table.insert(where, D.SLOTS[i]:sub(1, 3) .. ": " .. (l == "home" and "at home" or (app.loc_def(l) or D.LOC_BY_ID[l]).name)) end
 		table.insert(lines, "Usually: " .. table.concat(where, ", "))
 	end
 	ui.panel("parchment", 24, y, 672, 1250 - y)
@@ -209,6 +209,70 @@ end
 ------------------------------------------------------------------------------
 -- PEOPLE LIST
 ------------------------------------------------------------------------------
+-- the great houses: royals, ducal families, elven royals and the court
+SC.court = function(a)
+	a.page = a.page or 1
+	local st = S()
+	ui.background("loc_castle", 0.6)
+	app.header("Court", function() app.go("map") end)
+	ui.icon("i_crown", 44, 160, 34, C.gold)
+	ui.text("Royal favour " .. (st.favour or 0) .. " / 100", 70, 142, 400, { font = F.bold, color = C.gold })
+	-- flatten the groups into rows (headers + people)
+	local rows = {}
+	for _, g in ipairs(D.COURT_GROUPS) do
+		local members = {}
+		for _, n in ipairs(st.npcs) do
+			if n.alive and sim.is_adult(n) then
+				local grp = n.group or ((n.rank >= 4 and not n.east) and "nobility" or nil)
+				if grp == g.id then table.insert(members, n) end
+			end
+		end
+		if #members > 0 then
+			table.sort(members, function(x, y) if x.rank ~= y.rank then return x.rank > y.rank end return x.id < y.id end)
+			table.insert(rows, { head = g.name })
+			for _, n in ipairs(members) do table.insert(rows, { n = n }) end
+		end
+	end
+	if #rows == 0 then ui.text("No great houses yet.", 40, 220, 640, { color = C.dim }) return end
+	-- never leave a house name alone at the foot of a page
+	local per = 9
+	local i = per
+	while i < #rows do
+		if rows[i].head then table.insert(rows, i, { pad = true }) end
+		i = i + per
+	end
+	local pages = math.max(1, math.ceil(#rows / per))
+	local page = math.min(a.page, pages)
+	local y = 200
+	for i = (page - 1) * per + 1, math.min(#rows, page * per) do
+		local r = rows[i]
+		if r.pad then
+		elseif r.head then
+			ui.text(r.head, 30, y + 14, 660, { font = F.bold, color = C.gold })
+			y = y + 60
+		else
+			local n = r.n
+			ui.button("", 24, y, 672, 100, function()
+				if n.met then app.go("profile", { id = n.id, back = { name = "court", args = { page = page } } })
+				else app.msg(n.first .. " " .. n.house .. ", " .. n.prof:lower() .. ". You have not been introduced yet." ..
+					(n.east and " Seek them in the Eastmarch." or " Seek them at court in Thornmere."), "info", "Not yet met") end
+			end, { style = "parchment" })
+			local pnode = ui.portrait(n.p, 40, y + 10, 80)
+			ui.ink(sim.full_name(n), 140, y + 10, 420, { font = F.bold })
+			ui.ink(n.prof .. (n.met and (" - " .. status_text(n)) or " - not yet met"), 140, y + 50, 440, { font = F.small, color = C.ink2 })
+			if n.met then
+				ui.ink(tostring(n.affection), 590, y + 26, 90, { font = F.head, align = "right", color = n.affection >= 0 and vmath.vector4(0.15, 0.4, 0.1, 1) or vmath.vector4(0.55, 0.12, 0.08, 1) })
+			end
+			y = y + 108
+		end
+	end
+	if pages > 1 then
+		ui.button("<", 24, 1140, 140, 90, function() app.go("court", { page = math.max(1, page - 1) }) end, { enabled = page > 1 })
+		ui.text("Page " .. page .. " / " .. pages, 180, 1166, 360, { align = "center" })
+		ui.button(">", 556, 1140, 140, 90, function() app.go("court", { page = math.min(pages, page + 1) }) end, { enabled = page < pages })
+	end
+end
+
 SC.people = function(a)
 	a.tab = a.tab or "all"; a.page = a.page or 1
 	ui.background("loc_tavern", 0.6)

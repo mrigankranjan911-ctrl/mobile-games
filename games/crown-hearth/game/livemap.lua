@@ -89,8 +89,14 @@ local function fade_alpha(d, total, edge)
 	return math.min(1, d / edge, (total - d) / edge)
 end
 
-function M.draw(slot)
+function M.draw(slot, mode)
 	slot = math.min(slot or 2, 6)
+	if mode == "east" then
+		-- the Eastmarch gets its own roads once its map art is in; for now only the light changes
+		local tc = TINT[slot]
+		if tc[4] > 0 then ui.box(-200, -400, 1120, 2080, vmath.vector4(tc[1], tc[2], tc[3], tc[4])) end
+		return function() end
+	end
 	local night = slot >= 4
 	local deep = slot >= 5
 	local actors = {}

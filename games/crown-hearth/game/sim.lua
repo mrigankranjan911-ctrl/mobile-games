@@ -1,5 +1,6 @@
 -- Crown & Hearth V2 simulation core. Pure Lua: no Defold calls (testable headlessly).
 local D = require("game.data")
+local PV = require("game.province")
 
 local M = {}
 local S
@@ -12,7 +13,8 @@ local function shuffle(t) for i = #t, 2, -1 do local j = math.random(i); t[i], t
 M.clamp, M.chance, M.pick, M.rnd, M.shuffle = clamp, chance, pick, rnd, shuffle
 
 function M.state() return S end
-function M.set_state(st) S = st end
+function M.set_state(st) S = st; PV.bind(st) end
+M.province = PV
 function M.npc(id) return S and S.npcs[id] end
 
 ------------------------------------------------------------------------------
@@ -108,8 +110,11 @@ function M.is_adult(n) return n and not n.child end
 function M.compatible(n) return M.is_adult(n) and n.likes[S.player.sex] == true end
 
 local function sched_key(prof)
-	for k, _ in pairs(D.SCHEDULES) do if prof:find(k, 1, true) then return k end end
-	return "Farmhand"
+	local best
+	for k, _ in pairs(D.SCHEDULES) do
+		if prof:find(k, 1, true) and (not best or #k > #best) then best = k end
+	end
+	return best or "Farmhand"
 end
 
 local function new_npc(c)
@@ -138,6 +143,9 @@ local function new_npc(c)
 	if c.role == "ruler" then n.heir = true; n.monogamous = true end
 	if c.rank == 4 and chance(0.4) then n.heir = true end
 	if c.role == "housekeeper" then n.monogamous = false; n.keeper = true end
+	n.royal, n.group, n.east, n.fae = c.royal, c.group, c.east, c.fae
+	if c.role == "queen" then n.monogamous = false; n.likes = { m = true } end
+	if c.role == "princess" or c.role == "elf_princess" then n.likes = { m = true } end
 	table.insert(S.npcs, n)
 	return n
 end
@@ -206,6 +214,13 @@ function M.new_game(opts)
 			end
 		end
 	end
+	S.favour = 0
+	PV.bind(S)
+	local king, queen
+	for _, n in ipairs(S.npcs) do
+		if n.role == "king" then king = n elseif n.role == "queen" then queen = n end
+	end
+	if king and queen then link_couple(king, queen, true) end
 	local suspects, swords = {}, {}
 	for _, n in ipairs(S.npcs) do
 		if n.role == "suspect" then table.insert(suspects, n.id) end
@@ -240,6 +255,8 @@ function M.base_attraction(n)
 	return clamp(math.floor(desire_score(n) * 2.5 + M.eff("cha") * 2 + fame), 0, 60)
 end
 function M.barrier(n)
+	-- as governor, only royalty still looks down on you
+	if S.act == 2 and not n.royal then return (n.heir and n.status ~= "spouse") and 5 or 0 end
 	local b = math.max(0, n.rank - S.rank) * 12
 	if n.heir and n.status ~= "spouse" then b = b + 10 end
 	return b
@@ -255,13 +272,51 @@ function M.potential(n)
 	return math.floor(clamp(v, 0, 100))
 end
 
+function M.add_favour(v) S.favour = clamp((S.favour or 0) + v, 0, 100) end
+
+function M.begin_governorship()
+	PV.start()
+	S.where = "east"
+	local moved = {}
+	for _, n in ipairs(S.npcs) do
+		if n.alive and not n.royal and (n.role == "housekeeper" or n.status == "spouse" or n.status == "family"
+			or (n.status == "lover" and not n.partner) or (n.rank <= 2 and not n.partner and n.affection >= 35)) then
+			n.east = true
+			if n.status ~= "family" then table.insert(moved, n.first) end
+		end
+	end
+	for _, n in ipairs(S.npcs) do
+		if n.east and not n.met and n.role then M.meet(n) end
+	end
+	log("You are named Governor of the Eastmarch.", "level")
+	return moved
+end
+
+-- the King grants a province once you have proven yourself
+function M.petition_needs()
+	local needs = {}
+	if S.rank < 4 then table.insert(needs, "be a Landholder") end
+	if S.renown < 150 then table.insert(needs, "Renown 150 (now " .. S.renown .. ")") end
+	if (S.favour or 0) < 60 then table.insert(needs, "Royal favour 60 (now " .. (S.favour or 0) .. ")") end
+	if (S.story.done_ch or 0) < 6 then table.insert(needs, "finish the Ashfall Conspiracy") end
+	return needs
+end
+
 -- bring older saves up to date, and make sure the cottage has its keeper
 function M.migrate()
-	local keeper
-	for _, n in ipairs(S.npcs) do if n.role == "housekeeper" then keeper = n end end
-	if not keeper then
-		for _, c in ipairs(D.CAST) do if c.role == "housekeeper" then keeper = new_npc(c) end end
+	S.favour = S.favour or 0
+	PV.bind(S)
+	-- anyone added to the cast since this save was made moves into the Vale
+	local have = {}
+	for _, n in ipairs(S.npcs) do if n.p then have[n.p] = true end end
+	for _, c in ipairs(D.CAST) do
+		if not c.pending and not c.retired and not have[c.p] then new_npc(c) end
 	end
+	local keeper, king, queen
+	for _, n in ipairs(S.npcs) do
+		if n.role == "housekeeper" then keeper = n elseif n.role == "king" then king = n elseif n.role == "queen" then queen = n end
+	end
+	if king and queen and not king.partner then link_couple(king, queen, true) end
 	if keeper and not keeper.met then
 		M.meet(keeper); keeper.affection = 15; keeper.trust = 35; keeper.status = "acquaintance"
 	end
@@ -277,6 +332,7 @@ function M.meet(n)
 end
 
 function M.add_affection(n, a)
+	if S.act == 2 and a > 0 then a = a * 2 end
 	n.affection = clamp(n.affection + a, -100, 100)
 	if n.status == "acquaintance" and n.affection >= 30 then n.status = "friend" end
 	if n.status == "friend" and n.affection < 15 then n.status = "acquaintance" end
@@ -320,6 +376,7 @@ function M.date_text()
 	local w = S.week
 	local year = math.floor((w - 1) / 52) + 1
 	local wy = (w - 1) % 52
+	if S.act == 2 then return D.SEASONS[math.floor(wy / 13) + 1] .. "  -  Year " .. year end
 	return D.SEASONS[math.floor(wy / 13) + 1] .. ", week " .. (wy % 13 + 1) .. "  -  Year " .. year
 end
 
@@ -331,6 +388,7 @@ function M.can_enter(loc)
 end
 
 function M.household_present(n, sl)
+	if n.role == "steward" then return sl <= 2 end
 	if n.role == "housekeeper" then return true end
 	if n.status == "spouse" then return sl == 1 or sl >= 4 end
 	if n.status == "lover" and not n.partner then return sl >= 4 end   -- unattached lovers visit at night
@@ -340,8 +398,9 @@ end
 function M.people_at(loc)
 	local out = {}
 	local sl = math.min(S.slot, 5)
+	local east = S.act == 2 and (S.where or "east") == "east"
 	for _, n in ipairs(S.npcs) do
-		if n.alive and M.is_adult(n) and n.sched then
+		if n.alive and M.is_adult(n) and n.sched and ((n.east and true or false) == east) then
 			local at_home = M.household_present(n, sl)
 			local where
 			if at_home then where = "home"
@@ -353,9 +412,15 @@ function M.people_at(loc)
 			if where == loc then table.insert(out, n) end
 		end
 	end
+	-- people the story needs are always findable, then those you know, then the highest born
+	local KEY = { ruler = true, suspect = true, captain = true, guildmaster = true, priestess = true, innkeeper = true }
 	table.sort(out, function(a, b)
+		local ka, kb = KEY[a.role or ""] or false, KEY[b.role or ""] or false
+		if ka ~= kb then return ka end
+		if (a.status == "lover" or a.status == "spouse") ~= (b.status == "lover" or b.status == "spouse") then return a.status == "lover" or a.status == "spouse" end
 		if a.met ~= b.met then return a.met end
-		return a.rank > b.rank
+		if a.rank ~= b.rank then return a.rank > b.rank end
+		return a.id < b.id
 	end)
 	while #out > 6 do table.remove(out) end
 	return out
@@ -366,6 +431,12 @@ function M.arrive(loc)
 	S.visit = { loc = loc, activity_done = false, talked = {}, acted = {} }
 	for _, n in ipairs(M.people_at(loc)) do M.meet(n) end
 	M.story_on_visit(loc)
+end
+
+-- spend a time slot without visiting anywhere (travel)
+function M.spend_slot()
+	S.slot = S.slot + 1
+	S.player.condition = clamp(S.player.condition - 4, 0, 100)
 end
 
 -- step back out without spending the slot (nothing was done here)
@@ -773,7 +844,7 @@ end
 
 function M.romance(n, kind)
 	n.seen_week = S.week
-	local hb = M.has_perk("heartbreaker") and 0.2 or 0
+	local hb = (M.has_perk("heartbreaker") and 0.2 or 0) + (S.act == 2 and 0.25 or 0)
 	if kind == "flirt" then
 		local p = M.potential(n)
 		if chance(0.25 + p / 120 + hb) then
@@ -836,7 +907,7 @@ function M.romance(n, kind)
 		M.add_affection(n, 4)
 		local base = M.has_perk("hearth") and 0.65 or 0.35
 		if chance(base + M.eff("endu") * 0.02) then
-			local due = S.week + 12
+			local due = S.week + (S.act == 2 and 36 or 12)
 			if n.sex == "f" then n.pregnant = { with = "P", due = due } else S.player.pregnant = { with = n.id, due = due } end
 			log((n.sex == "f" and (n.first .. " is") or "You are") .. " expecting a child.", "love")
 			local affair = (n.married and n.status ~= "spouse") and "\n\nThere will be questions about the father." or ""
@@ -869,6 +940,7 @@ function M.give_gift(n, gi)
 	n.seen_week = S.week
 	local name = D.GIFT_BY_ID[g].name:lower()
 	n.known_gift = n.known_gift or {}
+	if n.royal and g ~= n.gift_hate then M.add_favour(g == n.gift_love and 3 or 1) end
 	if g == n.gift_love then
 		M.add_affection(n, 18); n.known_gift[g] = "love"
 		return n.first .. " gasps. \"How did you know? I adore " .. name .. "!\"", "love"
@@ -1018,7 +1090,7 @@ local function npc_life()
 	local function new_couple()
 		local singles = {}
 		for _, n in ipairs(S.npcs) do
-			if n.alive and M.is_adult(n) and not n.partner and n.status ~= "spouse" and n.role ~= "ruler" and n.role ~= "housekeeper"
+			if n.alive and M.is_adult(n) and not n.partner and n.status ~= "spouse" and n.role ~= "ruler" and n.role ~= "housekeeper" and not n.royal
 				and not (n.status == "lover" and n.affection >= 30) then table.insert(singles, n) end
 		end
 		shuffle(singles)
@@ -1045,7 +1117,7 @@ local function npc_life()
 			end
 			if o and n.married and n.sex ~= o.sex and not n.pregnant and not o.pregnant and chance(0.02) then
 				local carrier = n.sex == "f" and n or o
-				carrier.pregnant = { with = (carrier == n) and o.id or n.id, due = S.week + 12 }
+				carrier.pregnant = { with = (carrier == n) and o.id or n.id, due = S.week + (S.act == 2 and 36 or 12) }
 			end
 		end
 	end
@@ -1116,6 +1188,17 @@ function M.end_week()
 	end
 	local mark = S.history[1]
 	births(); jealousy(); affairs(); npc_life(); rival_turn(); weekly_events()
+	local outcome
+	if PV.active() then
+		local lines
+		lines, outcome = PV.end_season()
+		for _, l in ipairs(lines) do table.insert(summary, l) end
+		if outcome then
+			PV.depose()
+			table.insert(summary, { t = outcome == "revolt" and "The Eastmarch rises in revolt. You flee back to Thornmere, a governor no more."
+				or "A royal messenger arrives: the King has recalled you. The Eastmarch is no longer yours.", k = "bad" })
+		end
+	end
 	local fresh = {}
 	for _, h in ipairs(S.history) do
 		if h == mark then break end
@@ -1137,16 +1220,18 @@ function M.end_week()
 			if n.respect < math.min(75, standing) then n.respect = n.respect + 1 end
 			if n.affection >= 20 and n.trust < 60 then n.trust = n.trust + 1 end
 		end
-		if n.child and S.week % 52 == 0 then n.age = n.age + 1 end
 	end
-	S.week = S.week + 1
+	local step = (S.act == 2) and 13 or 1
+	local years = math.floor((S.week - 1 + step) / 52) - math.floor((S.week - 1) / 52)
+	if years > 0 then for _, n in ipairs(S.npcs) do if n.child then n.age = n.age + years end end end
+	S.week = S.week + step
 	S.slot = 1
 	M.roll_quests()
 	local ranked = M.rank_check()
 	if ranked then table.insert(summary, { t = "You are now " .. D.RANKS[S.rank] .. "!", k = "level" }) end
 	S.toasts = {}
 	if S.week > 52 and not S.year_done then S.year_done = true end
-	return summary, ranked
+	return summary, ranked, outcome
 end
 
 function M.festival()

@@ -1,6 +1,7 @@
 -- App shell: navigation, modal popups, toasts, saving, help.
 local ui = require("game.ui")
 local sim = require("game.sim")
+local D = require("game.data")
 local C, F = ui.COL, ui.FONT
 
 local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil }
@@ -45,10 +46,17 @@ local function render()
 end
 
 function M.end_week()
-	local summary, ranked = sim.end_week()
+	local summary, ranked, outcome = sim.end_week()
+	local st = sim.state()
+	if st.act == 2 then st.where = "east" end
 	M.save()
-	M.go("week_end", { summary = summary, ranked = ranked })
+	M.go("week_end", { summary = summary, ranked = ranked, outcome = outcome })
 end
+
+-- which map the player is on, and the location definitions for it
+function M.on_east() local st = sim.state(); return st and st.act == 2 and (st.where or "east") == "east" end
+function M.locations() return M.on_east() and D.LOCATIONS_EAST or D.LOCATIONS end
+function M.loc_def(id) return (M.on_east() and D.EAST_BY_ID[id]) or D.LOC_BY_ID[id] end
 
 function M.go(name, args)
 	M.nav = { name = name, args = args or {} }
@@ -141,6 +149,8 @@ M.HELP = {
 	{ "Romance", "Flirt by day, date in the evening, spend the night together. Lovers can become spouses. Affairs and multiple lovers risk jealousy and scandal." },
 	{ "Growing stronger", "Everything you do earns XP. Each level gives 2 attribute points and a perk. Better gear from the market and quests makes a big difference." },
 	{ "Rising in station", "Your Journal shows exactly what you need for the next rank. The story chapters open new doors - including the castle." },
+	{ "The court", "The Court button lists the royal family, the great houses and (later) the elven royals of Aelthir. Royal favour grows when you pay respects at the castle, finish story chapters and give royals gifts they like. With enough favour, renown and land, petition the King for a province." },
+	{ "Governing (Act 2)", "As Governor of the Eastmarch each turn is a season. At the keep, hold council: 3 decrees a season to rebuild the 8 sites, judge cases, hold festivals, pay tribute and muster troops. Each site goes Depleted, Restoring, Complete, two seasons per step. Keep approval and royal favour up or you lose the province." },
 	{ "Combat", "Watch what the enemy is about to do. Guard against heavy blows, use Tricks to break a guard, Strike when they attack. Tap Strike when the ring meets the circle for a critical hit." },
 }
 
