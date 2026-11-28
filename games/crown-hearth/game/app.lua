@@ -10,6 +10,7 @@ local current
 
 M.SAVE = sys.get_save_file("crown_hearth", "save2")
 M.SETTINGS = sys.get_save_file("crown_hearth", "settings")
+M.CHECKPOINT = sys.get_save_file("crown_hearth", "season_start")
 
 function M.save()
 	local st = sim.state()
@@ -23,6 +24,15 @@ function M.load()
 	local t = sys.load(M.SAVE)
 	sim.set_state(t)
 	sim.migrate()
+	return t
+end
+-- the state as a season began, for when the line of the house ends
+function M.load_checkpoint()
+	local t = sys.load(M.CHECKPOINT)
+	if not (t and t.player) then return M.load() end
+	sim.set_state(t)
+	sim.migrate()
+	M.save()
 	return t
 end
 function M.save_settings() sys.save(M.SETTINGS, ui.settings) end
@@ -51,6 +61,7 @@ function M.end_week()
 	local st = sim.state()
 	if st.act == 2 then st.where = "east" end
 	M.save()
+	if st.act == 2 then sys.save(M.CHECKPOINT, st) end
 	M.go("week_end", { summary = summary, ranked = ranked, outcome = outcome })
 end
 
@@ -151,7 +162,8 @@ M.HELP = {
 	{ "Growing stronger", "Everything you do earns XP. Each level gives 2 attribute points and a perk. Better gear from the market and quests makes a big difference." },
 	{ "Rising in station", "Your Journal shows exactly what you need for the next rank. The story chapters open new doors - including the castle." },
 	{ "The court", "The Court button lists the royal family, the great houses and (later) the elven royals of Aelthir. Royal favour grows when you pay respects at the castle, finish story chapters and give royals gifts they like. With enough favour, renown and land, petition the King for a province." },
-	{ "Governing (Act 2)", "As Governor of the Eastmarch each turn is a season. At the keep, hold council: 3 decrees a season to rebuild the 8 sites, judge cases, hold festivals, pay tribute and muster troops. Each site goes Depleted, Restoring, Complete, two seasons per step. Keep approval and royal favour up or you lose the province." },
+	{ "Governing (Act 2)", "As Governor of the Eastmarch each turn is a season. At the keep, hold council: 3 decrees a season to judge cases, hold festivals, pay tribute, scout and court Aelthir. Building costs crowns: each of the 8 sites goes Depleted, Restoring, Complete, two seasons per step. Keep approval and royal favour up or you lose the province." },
+	{ "The Red Hand", "Raiders from the hills grow bolder as you grow richer. Scouts warn you a season ahead with the horde's size - better scouting, a narrower guess. Keep standing troops (they cost upkeep) or call up levies when a raid comes. Fight in the field, hold the walls, or pay them off. In battle, read the horde's move and play the card that counters it." },
 	{ "Combat", "Watch what the enemy is about to do. Guard against heavy blows, use Tricks to break a guard, Strike when they attack. Tap Strike when the ring meets the circle for a critical hit." },
 }
 

@@ -572,6 +572,10 @@ local FEST = {
 
 local function after_week()
 	local st = S()
+	if st.pending_battle then
+		if sim.province.active() and st.war and st.war.raid then app.go("raid") return end
+		st.pending_battle = nil
+	end
 	local f = sim.festival()
 	if f and st.fest_done ~= st.week then
 		st.fest_done = st.week

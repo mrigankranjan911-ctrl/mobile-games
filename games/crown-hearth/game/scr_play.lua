@@ -69,6 +69,19 @@ SC.combat = function(a)
 		if ev.dealt and ev.dealt > 0 then ui.sfx(ev.crit and "fanfare" or "strike") end
 		if ev.taken and ev.taken > 0 then ui.sfx("hit") end
 		if ev.over then
+			if ev.ctx and ev.ctx.kind == "duel" then
+				-- a champion duel inside a battle
+				sim.war.duel_result(ev.won)
+				if not ev.won and math.random() < sim.war.DEATH_CHANCE then
+					app.save()
+					app.go("death")
+					return
+				end
+				app.save()
+				app.msg(ev.won and "The champion falls. A roar goes up from your lines!" or "You are beaten down and dragged back to your lines, bloodied but alive.",
+					ev.won and "good" or "bad", ev.won and "Champion slain" or "Wounded", function() app.go("battle", {}) end)
+				return
+			end
 			local title = ev.won and "Victory!" or (ev.fled and "Retreat" or "Defeat")
 			local text = ev.text
 			if ev.won then
@@ -115,6 +128,8 @@ end
 
 SC.combat_over = function(a)
 	ui.background("loc_forest", 0.55)
+	if a.shown then return end
+	a.shown = true
 	if a.won then ui.burst(360, 400, C.gold, 40); ui.vibrate(100) end
 	app.popup({ title = a.title, text = a.text, mood = a.won and "good" or "bad", buttons = { { "Continue", back_to_place } } })
 end
@@ -341,4 +356,36 @@ SC.mini_dice = function(a)
 		end)
 	end
 	ui.button("Stand", 120, 790, 480, 100, settle, { font = F.head })
+end
+
+------------------------------------------------------------------------------
+-- DEATH: play on as the heir, or the line ends
+------------------------------------------------------------------------------
+SC.death = function(a)
+	local st = S()
+	ui.background("title", 0.75)
+	if a.shown then return end
+	a.shown = true
+	ui.sfx("bad"); ui.vibrate(200)
+	local name = st.player.name
+	local heir = sim.heir()
+	if heir then
+		app.popup({ title = "The death of " .. name,
+			text = "The champion's blade finds the gap in your armour. " .. name .. " dies on the field, in the arms of their soldiers.\n\n" ..
+				heir.first .. ", eldest of your blood, takes up the house, the province and the sword.",
+			mood = "bad", buttons = { { "Play on as " .. heir.first, function()
+				st.battle = nil
+				if st.war and st.war.raid and not st.war.raid.war then st.war.raid = nil end
+				sim.succeed()
+				app.save()
+				app.go("map")
+			end } } })
+	else
+		app.popup({ title = "The death of " .. name,
+			text = name .. " dies on the field. With no grown heir, the house ends here.\n\nThe tale returns to the start of this season.",
+			mood = "bad", buttons = { { "Return to the season's start", function()
+				app.load_checkpoint()
+				if S().pending_battle then app.after_week() else app.go("map") end
+			end } } })
+	end
 end

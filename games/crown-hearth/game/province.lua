@@ -32,6 +32,7 @@ M.TAX = { { "Low", 0.6, 4 }, { "Fair", 1.0, 0 }, { "Heavy", 1.5, -8 } }
 M.WORK = 2   -- seasons per stage
 
 function M.bind(state) S = state end
+M.war = nil   -- set by sim (game.war)
 function M.active() return S and S.act == 2 and S.prov ~= nil end
 function M.stage(id) return S.prov.sites[id].stage end
 local function st(id) return S.prov.sites[id].stage end
@@ -57,14 +58,14 @@ function M.ledger()
 	local P = S.prov
 	local tax = math.floor((100 + P.prosperity * 7) * M.TAX[P.tax][2])
 	local trade_mult = 0.4 + f("bridge") * 1.6        -- a broken bridge strangles trade
-	local trade = math.floor((f("hub") * 260 + f("inn") * 110 + f("bridge") * 130) * trade_mult)
-	local upkeep = math.floor(P.army * 1.5 * (1 - f("walls") * 0.5)) + 20
+	local treaty = S.war and S.war.treaty
+	local trade = math.floor((f("hub") * 260 + f("inn") * 110 + f("bridge") * 130 * (treaty and 2 or 1)) * trade_mult)
+	local upkeep = M.war.upkeep() + 20
 	return { tax = tax, trade = trade, upkeep = upkeep, net = tax + trade - upkeep }
 end
 
 function M.defence()
-	local P = S.prov
-	return math.floor(P.army * (1 + f("walls") * 1.5) + f("barracks") * 10)
+	return M.war.strength("walls")
 end
 
 -- funding the next stage of a site
@@ -116,18 +117,6 @@ function M.tribute()
 	P.treasury = P.treasury - 100
 	S.favour = clamp((S.favour or 0) + 8 + f("keep") * 4, 0, 100)
 	return true, "A wagon of silver rolls toward Thornmere. The King will hear of your loyalty. (royal favour up)"
-end
-
-function M.muster()
-	local P = S.prov
-	if P.decrees <= 0 then return false, "No decrees left this season." end
-	if P.treasury < 60 then return false, "Mustering costs 60 crowns." end
-	use_decree()
-	P.treasury = P.treasury - 60
-	local gain = 8 + math.floor(f("barracks") * 12)
-	P.army = P.army + gain
-	P.approval = clamp(P.approval - 2, 0, 100)
-	return true, "You raise " .. gain * 10 .. " men. (army +" .. gain .. ")"
 end
 
 -- petitioner cases: { text, { label, approval, order, treasury } x3 }
@@ -184,20 +173,15 @@ function M.end_season()
 	local appr = M.TAX[P.tax][3] + math.floor(f("farms") * 6 + f("temple") * 6) + math.floor((50 - P.approval) / 10)
 	if P.treasury < 0 then appr = appr - 6 end
 	P.approval = clamp(P.approval + appr, 0, 100)
-	P.order = clamp(P.order + math.floor(f("temple") * 5 + f("walls") * 4) - (P.army < 15 and 4 or 0) + math.floor((45 - P.order) / 10), 0, 100)
+	P.order = clamp(P.order + math.floor(f("temple") * 5 + f("walls") * 4) - (M.war.standing() < 6 and 4 or 0) + math.floor((45 - P.order) / 10), 0, 100)
 	local before = P.prosperity
 	P.prosperity = clamp(P.prosperity + 2 + math.floor(f("farms") * 4 + f("hub") * 6 + f("bridge") * 3 + f("inn") * 2) + (P.order > 60 and 1 or 0) - (P.order < 25 and 3 or 0), 0, 100)
 	S.favour = clamp((S.favour or 0) + math.floor(f("keep") * 4) + (P.approval >= 60 and 2 or 0) - (P.approval < 30 and 4 or 0), 0, 100)
 	if P.prosperity > before then line("Prosperity rises to " .. P.prosperity .. ".", "good") end
-	-- events
-	if chance(0.35) then
-		if M.defence() < 30 and chance(0.6) then
-			local loss = math.min(math.max(0, P.treasury), 40 + math.random(40))
-			P.treasury = P.treasury - loss
-			P.approval = clamp(P.approval - 6, 0, 100)
-			line("Raiders from the border hills slipped through the broken walls and took " .. loss .. " crowns.", "bad")
-		elseif st("bridge") >= 2 then
-			local g = 30 + math.random(40)
+	-- events (raids are handled by game.war)
+	if chance(0.3) then
+		if st("bridge") >= 2 then
+			local g = 30 + math.random(40) + (S.war and S.war.treaty and 40 or 0)
 			P.treasury = P.treasury + g
 			line("An elven caravan paid handsomely to cross your bridge. (+" .. g .. ")", "coin")
 		elseif st("farms") >= 2 then
@@ -209,7 +193,8 @@ function M.end_season()
 	P.low_approval = P.approval < 25 and P.low_approval + 1 or 0
 	P.in_debt = P.treasury < 0 and P.in_debt + 1 or 0
 	if P.in_debt >= 2 then
-		P.army = math.max(5, math.floor(P.army * 0.6))
+		for id, n in pairs(S.war.troops) do S.war.troops[id] = math.floor(n * 0.6) end
+		M.war.sync()
 		line("Unpaid soldiers desert in the night.", "bad")
 	end
 	P.decrees = 3

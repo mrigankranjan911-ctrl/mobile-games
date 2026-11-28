@@ -1,6 +1,8 @@
 -- Crown & Hearth V2 simulation core. Pure Lua: no Defold calls (testable headlessly).
 local D = require("game.data")
 local PV = require("game.province")
+local WAR = require("game.war")
+PV.war = WAR
 
 local M = {}
 local S
@@ -13,8 +15,9 @@ local function shuffle(t) for i = #t, 2, -1 do local j = math.random(i); t[i], t
 M.clamp, M.chance, M.pick, M.rnd, M.shuffle = clamp, chance, pick, rnd, shuffle
 
 function M.state() return S end
-function M.set_state(st) S = st; PV.bind(st) end
+function M.set_state(st) S = st; PV.bind(st); WAR.bind(st, PV) end
 M.province = PV
+M.war = WAR
 function M.npc(id) return S and S.npcs[id] end
 
 ------------------------------------------------------------------------------
@@ -107,7 +110,7 @@ end
 ------------------------------------------------------------------------------
 function M.full_name(n) return n.first .. " " .. n.house end
 function M.is_adult(n) return n and not n.child end
-function M.compatible(n) return M.is_adult(n) and n.likes[S.player.sex] == true end
+function M.compatible(n) return M.is_adult(n) and not n.kin and n.likes[S.player.sex] == true end
 
 local function sched_key(prof)
 	local best
@@ -215,7 +218,7 @@ function M.new_game(opts)
 		end
 	end
 	S.favour = 0
-	PV.bind(S)
+	PV.bind(S); WAR.bind(S, PV)
 	local king, queen
 	for _, n in ipairs(S.npcs) do
 		if n.role == "king" then king = n elseif n.role == "queen" then queen = n end
@@ -274,8 +277,45 @@ end
 
 function M.add_favour(v) S.favour = clamp((S.favour or 0) + v, 0, 100) end
 
+-- the eldest grown child (18+) who can take up the house if the player dies
+function M.heir()
+	local best
+	for _, id in ipairs(S.player_children) do
+		local c = S.npcs[id]
+		if c and c.alive and (c.age or 0) >= 18 and (not best or c.age > best.age) then best = c end
+	end
+	return best
+end
+
+-- the player has died: play on as the heir. Returns the heir, or nil if the line ends.
+function M.succeed()
+	local h = M.heir()
+	if not h then return nil end
+	local p = S.player
+	local old = p.name
+	p.name, p.sex, p.race = h.first, h.sex, h.race or p.race
+	p.look = nil
+	p.hp = M.maxhp(); p.condition = 100; p.pregnant = nil
+	h.alive = false; h.became_player = true
+	-- the old ruler's partners and children are the heir's family now: no romance with any of them
+	for _, n in ipairs(S.npcs) do
+		if n.status == "spouse" or n.status == "lover" or n.status == "ex" then
+			n.status = "friend"; n.married = false; n.kin = true
+		end
+		if n.pregnant and n.pregnant.with == "P" then n.pregnant = nil end
+	end
+	for _, id in ipairs(S.player_children) do
+		local c = S.npcs[id]
+		if c then c.kin = true end
+	end
+	S.player_children = {}
+	log(old .. " is dead. " .. h.first .. " takes up the house, the province and the sword.", "level")
+	return h
+end
+
 function M.begin_governorship()
 	PV.start()
+	WAR.init(); WAR.sync()
 	S.where = "east"
 	local moved = {}
 	for _, n in ipairs(S.npcs) do
@@ -305,7 +345,8 @@ end
 -- bring older saves up to date, and make sure the cottage has its keeper
 function M.migrate()
 	S.favour = S.favour or 0
-	PV.bind(S)
+	PV.bind(S); WAR.bind(S, PV)
+	if S.act == 2 and not S.war then WAR.init(); WAR.sync() end
 	-- anyone added to the cast since this save was made moves into the Vale
 	local have = {}
 	for _, n in ipairs(S.npcs) do if n.p then have[n.p] = true end end
@@ -1190,7 +1231,9 @@ function M.end_week()
 	births(); jealousy(); affairs(); npc_life(); rival_turn(); weekly_events()
 	local outcome
 	if PV.active() then
-		local lines
+		local lines, fight = WAR.end_season()
+		for _, l in ipairs(lines) do table.insert(summary, l) end
+		if fight then S.pending_battle = true end
 		lines, outcome = PV.end_season()
 		for _, l in ipairs(lines) do table.insert(summary, l) end
 		if outcome then
