@@ -223,7 +223,7 @@ function M.button(label, x, y, w, h, cb, opts)
 		M.text(label, tx, y + (h - th) / 2 + 1, tw, { align = opts.align or (opts.icon and "left" or "center"), font = font,
 			color = tcol, shadow = not dark_text })
 	end
-	table.insert(buttons, { node = b, cb = cb, enabled = enabled })
+	table.insert(buttons, { node = b, cb = cb, enabled = enabled, label = label })
 	return b
 end
 

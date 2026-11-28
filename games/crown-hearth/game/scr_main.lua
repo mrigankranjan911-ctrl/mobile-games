@@ -349,6 +349,7 @@ SC.map = function()
 		gui.animate(d, "scale", vmath.vector3(1.3, 1.3, 1), gui.EASING_INOUTSINE, 0.6, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
 	end
 	app.updater = live
+	app.updater_ambient = true
 	app.show_toasts()
 	if not st.tutorial.map then
 		st.tutorial.map = true

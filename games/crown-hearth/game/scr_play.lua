@@ -151,6 +151,11 @@ SC.mini_trade = function(a)
 	ui.ink("The price climbs. Stop it as high as you dare - push too far and they walk away.", 70, 240, 580, { font = F.small, color = C.ink2 })
 	local price = b.base * 0.8
 	local label = ui.text("", 40, 420, 640, { font = F.title, align = "center", color = C.coin })
+	if b.sold then
+		-- this customer is settled (the result pop-up is showing): don't start the price again
+		gui.set_text(label, b.sold > 0 and string.format("%.1f coin", b.sold) or "No sale")
+		return
+	end
 	local mood = ui.text("", 40, 500, 640, { font = F.head, align = "center" })
 	local barbg = ui.box(80, 580, 560, 40, vmath.vector4(0.06, 0.05, 0.04, 0.85))
 	local fill = ui.box(82, 582, 10, 36, C.coin)

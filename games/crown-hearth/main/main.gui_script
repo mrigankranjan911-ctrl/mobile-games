@@ -28,7 +28,8 @@ function init(self)
 end
 
 function update(self, dt)
-	if app.updater then app.updater(dt) end
+	-- games and timers freeze while a pop-up is open; only ambient animation (the living map) keeps going
+	if app.updater and (app.updater_ambient or not app.has_popup()) then app.updater(dt) end
 end
 
 function on_input(self, action_id, action)

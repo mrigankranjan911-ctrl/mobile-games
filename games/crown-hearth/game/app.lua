@@ -39,6 +39,7 @@ local function render()
 		guard = guard + 1
 		ui.clear()
 		M.updater = nil
+		M.updater_ambient = false
 		M.screens[M.nav.name](M.nav.args)
 		if current and not pending then M.draw_popup(current) end
 	until not pending or guard > 5
