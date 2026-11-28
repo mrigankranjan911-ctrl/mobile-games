@@ -400,6 +400,13 @@ function M.migrate()
 	for _, c in ipairs(D.CAST) do
 		if not c.pending and not c.retired and not have[c.p] then new_npc(c) end
 	end
+	-- people who now live in the Eastmarch move there, unless they already share your bed in the Vale
+	local by_p = {}
+	for _, c in ipairs(D.CAST) do by_p[c.p] = c end
+	for _, n in ipairs(S.npcs) do
+		local c = n.p and by_p[n.p]
+		if c and c.east and not n.east and n.status ~= "lover" and n.status ~= "spouse" then n.east = true end
+	end
 	local keeper, king, queen
 	for _, n in ipairs(S.npcs) do
 		if n.role == "housekeeper" then keeper = n elseif n.role == "king" then king = n elseif n.role == "queen" then queen = n end
@@ -459,6 +466,9 @@ end
 ------------------------------------------------------------------------------
 function M.slot_name() return S.slot > 5 and "Late night" or D.SLOTS[S.slot] end
 function M.is_night() return S.slot >= 4 end
+-- dates from the afternoon on; the bedroom from the evening on
+function M.date_time() return S.slot >= 3 end
+function M.bed_time() return S.slot >= 4 end
 
 function M.date_text()
 	local w = S.week
@@ -483,19 +493,35 @@ function M.household_present(n, sl)
 	return false
 end
 
+-- a partner you send for waits at your home for the rest of this week (a season in Act 2)
+function M.is_called(n) return n.called_week == S.week end
+function M.call_home(n)
+	n.called_week = S.week
+	local pro = n.sex == "m" and "He" or "She"
+	local extra = ""
+	if n.group == "royal" and n.status == "lover" then
+		IN.add_suspicion(6)
+		extra = "\n\nA royal carriage at your door will be noticed. (Whispers at court +6)"
+	end
+	return "You send word. " .. pro .. " will be waiting at your home for the rest of the " .. (S.act == 2 and "season" or "week") .. "." .. extra, "love"
+end
+
 function M.people_at(loc)
 	local out = {}
 	local sl = math.min(S.slot, 5)
 	local east = S.act == 2 and (S.where or "east") == "east"
 	for _, n in ipairs(S.npcs) do
 		local visiting = east and n.group == "royal" and n.role ~= "king" and IN.visiting()
-		if n.alive and M.is_adult(n) and n.sched and (visiting or ((n.east and true or false) == east)) then
+		local called = M.is_called(n) and (n.status == "lover" or n.status == "spouse")
+		if n.alive and M.is_adult(n) and n.sched and (called or visiting or ((n.east and true or false) == east)) then
 			local at_home = M.household_present(n, sl)
 			local where
-			if visiting then where = (n.role == "queen" or sl >= 4) and "home" or ({ "chapel", "market", "forest" })[sl]
+			if called then where = "home"
+			elseif visiting then where = (n.role == "queen" or sl >= 4) and "home" or ({ "chapel", "market", "forest" })[sl]
 			elseif at_home then where = "home"
 			else
 				where = n.sched[sl]
+				if east and where == "castle" then where = (sl % 2 == 1) and "market" or "tavern" end
 				if n.id % 7 == S.week % 7 and sl == 2 then where = "market" end
 				if where == "home" then where = nil end      -- at their own house, off the map
 			end
@@ -505,6 +531,8 @@ function M.people_at(loc)
 	-- people the story needs are always findable, then those you know, then the highest born
 	local KEY = { ruler = true, suspect = true, captain = true, guildmaster = true, priestess = true, innkeeper = true }
 	table.sort(out, function(a, b)
+		local ca, cb = M.is_called(a), M.is_called(b)
+		if ca ~= cb then return ca end
 		local ka, kb = KEY[a.role or ""] or false, KEY[b.role or ""] or false
 		if ka ~= kb then return ka end
 		if (a.status == "lover" or a.status == "spouse") ~= (b.status == "lover" or b.status == "spouse") then return a.status == "lover" or a.status == "spouse" end
@@ -660,6 +688,11 @@ end
 ------------------------------------------------------------------------------
 -- quests (guild) & combat
 ------------------------------------------------------------------------------
+-- foes keep a little pace with you: a level well past a foe's tier makes it tougher (and better paid)
+function M.veteran(tier)
+	return clamp((S.player.level or 1) - (tier or 1) * 2 - 1, 0, 10)
+end
+
 function M.roll_quests()
 	S.quests = {}
 	local pool = {}
@@ -668,9 +701,11 @@ function M.roll_quests()
 	for i = 1, math.min(2, #pool) do
 		local q = pool[i]
 		local tier = D.ENEMIES[q.foe].tier
+		local v = M.veteran(tier)
 		table.insert(S.quests, {
 			id = q.id, name = q.name, foe = q.foe, tier = tier, loot = q.loot,
-			coin = tier * 10 + rnd(0, 6), renown = tier * 2 + rnd(0, 1), xp = 15 + tier * 10,
+			coin = math.floor((tier * 10 + rnd(0, 6)) * (1 + 0.08 * v)), renown = math.floor((tier * 2 + rnd(0, 1)) * (1 + 0.08 * v)),
+			xp = 15 + tier * 10 + v * 5,
 		})
 	end
 end
@@ -686,8 +721,11 @@ end
 function M.start_combat(foe, ctx)
 	ctx = ctx or {}
 	local es = M.enemy_stats(foe, ctx.tier)
+	local v = (ctx.kind == "spar" or ctx.kind == "duel") and 0 or M.veteran(ctx.tier or D.ENEMIES[foe].tier)
+	ctx.vet = v
+	es.hp = math.floor(es.hp * (1 + 0.07 * v)); es.atk = math.floor(es.atk * (1 + 0.045 * v) + 0.5); es.def = es.def + math.floor(v / 4)
 	S.combat = {
-		foe = foe, name = ctx.name or D.ENEMIES[foe].name,
+		foe = foe, name = ctx.name or D.ENEMIES[foe].name, vet = v,
 		ehp = es.hp, emax = es.hp, atk = es.atk, def = es.def,
 		intent = pick(INTENTS), turn = 1, ctx = ctx,
 	}
@@ -802,9 +840,10 @@ function M.combat_reward(ctx)
 		log("You bested your rival " .. r.first .. " in a duel.", "good")
 	elseif ctx.kind == "request" then
 		local n = S.npcs[ctx.npc]
-		S.coin = S.coin + 8 + n.rank * 4
+		local pay = math.floor((8 + n.rank * 4) * (1 + 0.06 * (ctx.vet or 0)))
+		S.coin = S.coin + pay
 		M.complete_request(n)
-		table.insert(lines, n.first .. " will be glad to hear it.  +" .. (8 + n.rank * 4) .. " coin")
+		table.insert(lines, n.first .. " will be glad to hear it.  +" .. pay .. " coin")
 	elseif ctx.kind == "story" then
 		table.insert(lines, M.story_fight_won())
 	end
@@ -911,20 +950,25 @@ function M.romance_options(n)
 	local o = {}
 	local function add(id, label, ok, why) table.insert(o, { id = id, label = label, enabled = ok, why = why }) end
 	local partner = n.status == "lover" or n.status == "spouse"
-	local night = M.is_night()
+	local dt, bed = M.date_time(), M.bed_time()
 	if M.compatible(n) and not partner then
 		add("flirt", "Flirt", n.affection >= 12, "Get to know them first")
-		add("date", "Ask on a date", night and n.affection >= 30 and n.attraction >= 25,
-			night and "Needs affection 30+, attraction 25+" or "Dates are for evening or night")
+		add("date", "Ask on a date", dt and n.affection >= 30 and n.attraction >= 25,
+			dt and "Needs affection 30+, attraction 25+" or "Dates are for the afternoon, evening or night")
 	end
 	if n.status == "lover" then
 		if n.role == "princess" then add("royal_hand", "Ask the King for her hand", true)
 		else add("propose", "Propose marriage", n.affection >= 65 and n.trust >= 55, "Needs affection 65+, trust 55+") end
 	end
 	if partner then
-		add("night", "Spend the night", S.slot >= 5, "Only at night")
-		if n.sex ~= S.player.sex then
-			add("child", "Try for a child", S.slot >= 5 and not (n.pregnant or S.player.pregnant), S.slot < 5 and "Only at night" or "Already expecting")
+		if n.status == "spouse" or n.status == "lover" then
+			add("date", "Take them out", dt, "Dates are for the afternoon, evening or night")
+		end
+		add("night", "Spend the night", bed, "Evening or night")
+		-- a commoner doesn't risk his head over a princess's belly; a governor might
+		local royal_risk = n.role == "princess" and n.status ~= "spouse" and S.act ~= 2
+		if n.sex ~= S.player.sex and not royal_risk then
+			add("child", "Try for a child", bed and not (n.pregnant or S.player.pregnant), not bed and "Evening or night" or "Already expecting")
 		elseif n.status == "spouse" then
 			add("adopt", "Adopt a foundling (30c)", S.coin >= 30, "Not enough coin")
 		end
@@ -947,6 +991,10 @@ function M.romance(n, kind)
 		M.add_affection(n, -4)
 		local why = M.barrier(n) > 0 and "\n(Your station is far beneath theirs.)" or (M.scandal(n) > 0 and "\n(They are spoken for.)" or "")
 		return n.first .. " gives you a polite, cool smile." .. why, "bad"
+	elseif kind == "date" and (n.status == "lover" or n.status == "spouse") then
+		M.add_affection(n, 6); n.attraction = clamp(n.attraction + 3, 0, 100); M.gain_xp(6)
+		return M.pick({ "You ride out to the river and lose the afternoon there.", "Supper by the fire, just the two of you.",
+			"A long walk, and longer talk. " .. n.first .. " doesn't let go of your hand." }), "love"
 	elseif kind == "date" then
 		local p = M.potential(n)
 		if chance(0.25 + p / 100 + hb) then

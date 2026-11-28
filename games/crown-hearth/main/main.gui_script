@@ -35,7 +35,7 @@ function update(self, dt)
 end
 
 function on_input(self, action_id, action)
-	if action_id == hash("touch") then ui.on_input(action)
+	if action_id == hash("touch") or (action_id == nil and action.x) then ui.on_input(action)
 	elseif app.text_handler then
 		if action_id == hash("text") then app.text_handler("text", action.text)
 		elseif action_id == hash("marked_text") then app.text_handler("marked", action.text or "")

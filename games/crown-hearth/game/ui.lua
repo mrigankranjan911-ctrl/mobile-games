@@ -39,18 +39,76 @@ end
 -- (it was declared below clear(), so clear() reset a stray global and nothing was ever unloaded)
 local tex_order = {}
 local frame_used = {}
+-- inside a scroll region new nodes hang off its moving content node (keeping their screen position)
+local cur_parent, cur_clip
 
 function M.clear()
 	for i = #nodes, 1, -1 do gui.delete_node(nodes[i]) end
 	nodes = {}
 	buttons = {}
 	frame_used = {}
+	cur_parent, cur_clip = nil, nil
+	M.regions = {}
 end
 
 local function track(n, parent)
-	gui.set_parent(n, parent or M.root)
+	if parent or not cur_parent then gui.set_parent(n, parent or M.root)
+	else gui.set_parent(n, cur_parent, true) end
 	table.insert(nodes, n)
 	return n
+end
+
+------------------------------------------------------------------------------
+-- scroll regions: drag a list up and down; the offset survives refreshes (keyed by id)
+------------------------------------------------------------------------------
+M.scrolls = {}
+M.regions = {}
+function M.scroll_begin(id, x, y, w, h)
+	local st = M.scrolls[id] or { off = 0, max = 0 }
+	M.scrolls[id] = st
+	local clip = gui.new_box_node(vmath.vector3(x + w / 2, Y(y + h / 2), 0), vmath.vector3(w, h, 0))
+	gui.set_color(clip, vmath.vector4(1, 1, 1, 1))
+	gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
+	gui.set_clipping_visible(clip, false)
+	track(clip)
+	local content = gui.new_box_node(vmath.vector3(0, 0, 0), vmath.vector3(1, 1, 0))
+	gui.set_color(content, M.COL.clear)
+	gui.set_parent(content, clip, true)
+	table.insert(nodes, content)
+	local base = gui.get_position(content)
+	local r = { id = id, clip = clip, content = content, base = base, st = st, x = x, y = y, w = w, h = h }
+	table.insert(M.regions, r)
+	cur_parent, cur_clip = content, r
+	gui.set_position(content, vmath.vector3(base.x, base.y + st.off, base.z))
+	return y      -- lay rows out from here, as if unscrolled
+end
+-- content_h: how tall the laid-out rows are; shows a thin bar when there is more to see
+function M.scroll_end(content_h)
+	local r = cur_clip
+	cur_parent, cur_clip = nil, nil
+	if not r then return end
+	r.st.max = math.max(0, content_h - r.h)
+	if r.st.off > r.st.max then
+		r.st.off = r.st.max
+		gui.set_position(r.content, vmath.vector3(r.base.x, r.base.y + r.st.off, r.base.z))
+	end
+	if r.st.max > 0 then
+		local bh = math.max(60, r.h * r.h / content_h)
+		local by = r.y + (r.h - bh) * (r.st.off / r.st.max)
+		r.bar = M.box(r.x + r.w - 8, by, 6, bh, vmath.vector4(1, 0.85, 0.5, 0.55))
+		r.bar_h = bh
+		M.text("drag to scroll", r.x, r.y + r.h + 4, r.w, { font = M.FONT.small, align = "center", color = vmath.vector4(1, 1, 1, 0.45) })
+	end
+end
+function M.scroll_reset(id) M.scrolls[id] = nil end
+local function set_off(r, off)
+	r.st.off = math.max(0, math.min(r.st.max, off))
+	gui.set_position(r.content, vmath.vector3(r.base.x, r.base.y + r.st.off, r.base.z))
+	if r.bar and r.st.max > 0 then
+		local by = r.y + (r.h - r.bar_h) * (r.st.off / r.st.max)
+		local p = gui.get_position(r.bar)
+		gui.set_position(r.bar, vmath.vector3(p.x, Y(by + r.bar_h / 2), p.z))
+	end
 end
 
 ------------------------------------------------------------------------------
@@ -241,7 +299,7 @@ function M.button(label, x, y, w, h, cb, opts)
 		M.text(label, tx, y + (h - th) / 2 + 1, tw, { align = opts.align or (opts.icon and "left" or "center"), font = font,
 			color = tcol, shadow = not dark_text })
 	end
-	table.insert(buttons, { node = b, cb = cb, enabled = enabled, label = (label ~= "" and label) or opts.name or "" })
+	table.insert(buttons, { node = b, cb = cb, enabled = enabled, label = (label ~= "" and label) or opts.name or "", clip = cur_clip and cur_clip.clip })
 	return b
 end
 
@@ -269,26 +327,48 @@ end
 ------------------------------------------------------------------------------
 -- input
 ------------------------------------------------------------------------------
-local pressed
+local pressed, drag
+local DRAG_START = 14
 function M.on_input(action)
 	if action.pressed then
-		pressed = nil
+		pressed, drag = nil, nil
+		for _, r in ipairs(M.regions) do
+			if r.st.max > 0 and gui.pick_node(r.clip, action.x, action.y) then drag = { r = r, y0 = action.y, off0 = r.st.off, moving = false } end
+		end
 		for i = #buttons, 1, -1 do
 			local b = buttons[i]
-			if gui.pick_node(b.node, action.x, action.y) then
+			-- a button scrolled out of its region can't be pressed through whatever covers it
+			if gui.pick_node(b.node, action.x, action.y) and (not b.clip or gui.pick_node(b.clip, action.x, action.y)) then
 				pressed = b
 				if b.enabled then gui.animate(b.node, "scale", vmath.vector3(0.95, 0.9, 1), gui.EASING_OUTQUAD, 0.06) end
 				break
 			end
 		end
-		return pressed ~= nil
-	elseif action.released and pressed then
+		return pressed ~= nil or drag ~= nil
+	elseif action.released then
+		local d = drag
+		drag = nil
+		if d and d.moving then
+			if pressed then pcall(function() gui.animate(pressed.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end) end
+			pressed = nil
+			return true
+		end
+		if not pressed then return d ~= nil end
 		local b = pressed
 		pressed = nil
 		if gui.pick_node(b.node, action.x, action.y) then
 			if b.enabled and b.cb then M.sfx("tap"); b.cb() else M.sfx("deny") end
 		end
 		pcall(function() gui.animate(b.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end)
+		return true
+	elseif drag and action.y then
+		-- finger moving: past a small threshold it's a scroll, not a tap
+		local dy = action.y - drag.y0
+		if not drag.moving and math.abs(dy) > DRAG_START then
+			drag.moving = true
+			if pressed then pcall(function() gui.animate(pressed.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end) end
+		end
+		if drag.moving then set_off(drag.r, drag.off0 + dy) end
 		return true
 	end
 	return false

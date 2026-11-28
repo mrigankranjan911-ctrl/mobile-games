@@ -507,9 +507,12 @@ local function do_activity(loc, id)
 			end
 		end
 		sim.gain_xp(6)
-		sim.add_favour(st.rank >= 3 and 3 or 2)
-		app.msg(#names > 0 and ("You attend the court and make yourself useful. " .. table.concat(names, ", ") .. " take note of you. (respect up)")
-			or "The hall is quiet today. You wait, and no one important passes.", "good", "At court")
+		-- a name the court already knows counts for more: rank, renown and charm all raise the favour
+		local fav = math.min(10, 2 + math.floor(st.rank * 0.75) + math.floor(st.renown / 75) + math.floor(sim.eff("cha") / 5))
+		sim.add_favour(fav)
+		if st.rank >= 3 then sim.gain_renown(1) end
+		app.msg((#names > 0 and ("You attend the court and make yourself useful. " .. table.concat(names, ", ") .. " take note of you.")
+			or "The hall is quiet today, but the chamberlain marks your attendance.") .. "\n\n(Royal favour +" .. fav .. ")", "good", "At court")
 	elseif id == "petition" then
 		local needs = sim.petition_needs()
 		if #needs > 0 then

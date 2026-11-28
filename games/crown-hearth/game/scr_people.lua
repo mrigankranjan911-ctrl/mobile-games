@@ -32,8 +32,18 @@ SC.talk = function(a)
 	ui.background(app.loc_bg(loc), 0.45)
 	if not a.c then
 		st.visit.talked[n.id] = true
-		a.c = talk.start(n)
-		a.phase = "open"
+		if (n.status == "lover" or n.status == "spouse") and not a.chat then
+			-- your partners skip the small talk: straight to what you came for
+			a.c = { quick = true }
+			a.phase = "actions"
+			if n.talk_week ~= st.week then sim.add_affection(n, 2); n.trust = math.min(100, n.trust + 1); sim.gain_xp(2) end
+			n.talk_week = st.week; n.seen_week = st.week
+			a.greet = sim.pick({ n.first .. " brightens the moment you walk in.", n.first .. " slips a hand into yours.",
+				"\"There you are.\" " .. n.first .. " smiles.", n.first .. " pulls you close for a moment." })
+		else
+			a.c = talk.start(n)
+			a.phase = "open"
+		end
 		local lines = story.on_talk(n)
 		for _, l in ipairs(sim.request_progress(n)) do table.insert(lines, l) end
 		if #lines > 0 then
@@ -94,7 +104,7 @@ SC.talk = function(a)
 		-- actions after the conversation
 		local y = by
 		ui.panel("dark", 40, y, 640, 60)
-		ui.text(talk.known_text(n), 60, y + 14, 600, { font = F.small, color = C.dim })
+		ui.text(a.greet or talk.known_text(n), 60, y + 14, 600, { font = F.small, color = a.greet and C.love or C.dim })
 		y = y + 80
 		local function btn(label, fn, en)
 			ui.button(label, 40 + ((a._col or 0) * 330), y, 310, 84, fn, { enabled = en ~= false, font = F.small })
@@ -123,6 +133,7 @@ SC.talk = function(a)
 				app.msg(text, mood, n.first, function() if app.after_event_check then app.after_event_check() else app.refresh() end end, scene)
 			end, o.enabled and not done)
 		end
+		if a.c.quick then btn("Talk a while", function() app.go("talk", { id = n.id, loc = a.loc, chat = true }) end) end
 		btn("Profile", function() app.go("profile", { id = n.id, back = { name = "talk", args = a } }) end)
 		if a._col == 1 then y = y + 98 end
 		ui.button("Goodbye", 170, math.max(y + 10, 1110), 380, 90, function() app.go("location", { loc = a.loc }) end, { font = F.head })
@@ -307,18 +318,27 @@ SC.household = function(a)
 	local st = S()
 	ui.background(app.on_east() and (sim.province.active() and sim.province.stage("keep") >= 3 and "loc_keep_done" or "loc_keep_ruin") or "loc_home", 0.5)
 	app.header("Household", function() if a.back == "location" then app.go("location", { loc = st.here }) else app.go("map") end end)
-	local y = 160
-	local function row(n, sub)
+	local y = ui.scroll_begin("household", 0, 150, 720, 1080) + 10
+	local top = y
+	local function row(n, sub, call)
 		ui.button("", 30, y, 660, 104, function() if n.met then app.go("profile", { id = n.id, back = { name = "household", args = a } }) end end, { style = "parchment" })
 		if n.p then ui.portrait(n.p, 46, y + 10, 84) end
-		ui.ink(sim.full_name(n), 150, y + 14, 520, { font = F.bold })
-		ui.ink(sub, 150, y + 54, 520, { font = F.small, color = C.ink2 })
+		ui.ink(sim.full_name(n), 150, y + 14, call and 360 or 520, { font = F.bold })
+		ui.ink(sub, 150, y + 54, call and 360 or 520, { font = F.small, color = C.ink2 })
+		if call then
+			local here = sim.is_called(n)
+			ui.button(here and "Expected" or "Call home", 520, y + 18, 156, 68, function()
+				local text, mood = sim.call_home(n)
+				app.save()
+				app.msg(text, mood, n.first, function() app.refresh() end)
+			end, { enabled = not here, font = F.small })
+		end
 		y = y + 116
 	end
 	local any = false
 	for _, n in ipairs(sim.partners()) do
 		any = true
-		row(n, (n.status == "spouse" and "Spouse" or "Lover") .. (n.partner and " - an affair" or "") .. (n.pregnant and " - expecting" or ""))
+		row(n, (n.status == "spouse" and "Spouse" or "Lover") .. (n.partner and " - an affair" or "") .. (n.pregnant and " - expecting" or ""), true)
 	end
 	if st.player.pregnant then
 		local o = sim.npc(st.player.pregnant.with)
@@ -340,7 +360,9 @@ SC.household = function(a)
 	if not any then
 		ui.panel("dark", 30, y, 660, 120)
 		ui.text("Your cottage is quiet. For now.", 30, y + 40, 660, { align = "center", color = C.dim })
+		y = y + 130
 	end
+	ui.scroll_end(y - top)
 end
 
 ------------------------------------------------------------------------------
@@ -515,9 +537,11 @@ SC.shop = function(a)
 	ui.icon("i_coin", 40, 160, 34, C.coin); ui.text(tostring(st.coin), 64, 144, 200, { font = F.bold })
 	local tabs = { { "gear", "Gear" }, { "gifts", "Gifts" }, { "potions", "Draughts" } }
 	for i, t in ipairs(tabs) do
-		ui.button(t[2], 24 + (i - 1) * 228, 190, 216, 70, function() app.go("shop", { tab = t[1] }) end, { selected = a.tab == t[1], font = F.small })
+		ui.button(t[2], 24 + (i - 1) * 228, 190, 216, 70, function() ui.scroll_reset("shop"); app.go("shop", { tab = t[1] }) end, { selected = a.tab == t[1], font = F.small })
 	end
-	local y = 280
+	-- every item is reachable: the list scrolls (drag it)
+	local y = ui.scroll_begin("shop", 0, 276, 720, 956) + 4
+	local top = y
 	local function item_row(name, desc, price, fn, icon)
 		ui.panel("parchment", 24, y, 672, 100)
 		local tx = icon and 130 or 50
@@ -530,7 +554,7 @@ SC.shop = function(a)
 	if a.tab == "gear" then
 		local items = sim.shop_items()
 		if #items == 0 then ui.text("You own everything for sale at your station. Rise higher for finer goods.", 40, y, 640) end
-		for i = 1, math.min(8, #items) do
+		for i = 1, #items do
 			local it = items[i]
 			local b = {}
 			for _, k in ipairs({ "atk", "def", "str", "agi", "endu", "int", "cha", "cun" }) do
@@ -548,6 +572,7 @@ SC.shop = function(a)
 		item_row("Healing draught", "Drink in combat to restore 45% health. You have " .. st.inventory.potions .. ".", sim.price(15), function()
 			sim.buy_potion(); ui.sfx("good"); app.save(); app.refresh() end, "potion")
 	end
+	ui.scroll_end(y - top + 10)
 end
 
 ------------------------------------------------------------------------------

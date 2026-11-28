@@ -5,7 +5,7 @@ local D = require("game.data")
 local M = {}
 
 local CH = {
-	{ title = "Ash in the Water", week = 2,
+	{ title = "Ash in the Water", week = 2, level = 1,
 	  intro = "Rosalind, keeper of the Gilded Goose, waves you over. Three of her salt barrels vanished in the night, and someone painted a grey sigil - a burning eye - on the mill door.\n\n\"The Watch won't bother with the likes of me,\" she says. \"But you might.\"",
 	  steps = {
 		{ kind = "talk", role = "innkeeper", obj = "Talk to Rosalind at the Gilded Goose",
@@ -16,7 +16,7 @@ local CH = {
 		  text = "Grisha turns the grey sigil over in her scarred hands. \"The Burning Eye. Ashfall's mark. Those dogs were selling salt to the Duke's men.\" She studies you. \"Good work. I'll remember it.\"" },
 	  },
 	  reward = { xp = 70, renown = 8, coin = 40, respect = { captain = 15 } } },
-	{ title = "The Burning Eye", week = 6,
+	{ title = "The Burning Eye", week = 6, level = 3,
 	  intro = "At dawn the chapel bell rings wildly. The same burning-eye sigil has been daubed across the chapel doors in ash.\n\nSister Nimue is asking for you.",
 	  steps = {
 		{ kind = "talk", role = "priestess", obj = "Speak with Sister Nimue at the chapel",
@@ -31,7 +31,7 @@ local CH = {
 		  } },
 	  },
 	  reward = { xp = 90, renown = 10, coin = 30, respect = { priestess = 15 } } },
-	{ title = "The Baroness's Summons", week = 10, rank = 2,
+	{ title = "The Baroness's Summons", week = 10, level = 5, rank = 2,
 	  intro = "A rider in Thornmere red finds you. \"Her Ladyship the Baroness has heard of the Burning Eye - and of you. You are summoned to the castle.\"",
 	  steps = {
 		{ kind = "talk", role = "ruler", obj = "Answer the summons at Thornmere Castle",
@@ -42,14 +42,14 @@ local CH = {
 		  text = "\"The silver arrived. Every coin.\" The Baroness almost smiles. Then it fades. \"Someone told Ashfall which road it would take. Someone close to me.\"" },
 	  },
 	  reward = { xp = 120, renown = 14, coin = 80, respect = { ruler = 20 } } },
-	{ title = "A Traitor at Court", week = 16,
+	{ title = "A Traitor at Court", week = 16, level = 7,
 	  intro = "The Baroness asks you, quietly, to find her traitor. Three people knew the wagon's road: Steward Maren Crane, the court mage Caelan Nightvale, and young Lord Aldric Vance. Captain Grisha may know more.",
 	  steps = {
 		{ kind = "clues", obj = "Question Maren, Caelan, Aldric and Grisha" },
 		{ kind = "accuse", loc = "castle", obj = "Name the traitor before the Baroness (castle)" },
 	  },
 	  reward = { xp = 160, renown = 0, coin = 60 } },
-	{ title = "Smoke on the Horizon", week = 26,
+	{ title = "Smoke on the Horizon", week = 26, level = 9,
 	  intro = "Smoke rises over the eastern farms. Ashfall's deserters are burning their way toward the Vale, and the farmers are terrified.",
 	  steps = {
 		{ kind = "rally", loc = "market", obj = "Rally the villagers in the market square" },
@@ -57,7 +57,7 @@ local CH = {
 		  pre = "Their camp is a ring of stolen wagons and burning torches. The warlord steps forward, grinning." },
 	  },
 	  reward = { xp = 180, renown = 16, coin = 100, item = "amulet_ward" } },
-	{ title = "Trial by Combat", week = 36,
+	{ title = "Trial by Combat", week = 36, level = 11,
 	  intro = "A herald in ash-grey rides into Thornmere. The Duke of Ashfall claims the Vale by ancient right - and demands trial by combat against his champion.\n\nThe Baroness looks at you.",
 	  steps = {
 		{ kind = "talk", role = "ruler", obj = "Stand before the Baroness at the castle",
@@ -99,7 +99,9 @@ function M.objective()
 		local nxt = CH[(st.ch or 0) + 1]
 		if not nxt then return "The Ashfall tale is told." end
 		if nxt.rank and S().rank < nxt.rank then return "Next chapter: become an Adventurer." end
-		return "Next chapter begins soon (week " .. nxt.week .. ")."
+		local lv = S().player.level
+		if lv < (nxt.level or 1) then return "Next chapter at level " .. nxt.level .. " (you are " .. lv .. ")." end
+		return "The next chapter begins soon."
 	end
 	local s = ch.steps[st.step]
 	if s.kind == "clues" then
@@ -121,7 +123,10 @@ function M.check_new_chapter()
 	if st.ch > 0 and st.done_ch ~= st.ch then return nil end
 	local nxt = CH[st.ch + 1]
 	if not nxt then return nil end
-	if S().week < nxt.week then return nil end
+	-- chapters open by level, with a short breather after the last one (not by the calendar)
+	if st.ch == 0 and S().week < nxt.week then return nil end
+	if (S().player.level or 1) < (nxt.level or 1) then return nil end
+	if S().week < (st.done_week or 0) + 2 then return nil end
 	if nxt.rank and S().rank < nxt.rank then return nil end
 	st.ch = st.ch + 1
 	st.step = 1
@@ -134,6 +139,7 @@ local function advance()
 	st.step = st.step + 1
 	if st.step > #ch.steps then
 		st.done_ch = st.ch
+		st.done_week = S().week
 		local r = ch.reward
 		local lines = { "Chapter complete: " .. ch.title }
 		sim.add_favour(st.ch >= 5 and 12 or 8); table.insert(lines, "Royal favour up")
