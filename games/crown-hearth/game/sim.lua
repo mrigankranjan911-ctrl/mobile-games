@@ -2,6 +2,7 @@
 local D = require("game.data")
 local PV = require("game.province")
 local WAR = require("game.war")
+local IN = require("game.intrigue")
 PV.war = WAR
 
 local M = {}
@@ -15,9 +16,20 @@ local function shuffle(t) for i = #t, 2, -1 do local j = math.random(i); t[i], t
 M.clamp, M.chance, M.pick, M.rnd, M.shuffle = clamp, chance, pick, rnd, shuffle
 
 function M.state() return S end
-function M.set_state(st) S = st; PV.bind(st); WAR.bind(st, PV) end
+function M.set_state(st) S = st; PV.bind(st); WAR.bind(st, PV); IN.bind(st, M) end
 M.province = PV
 M.war = WAR
+M.intrigue = IN
+
+-- painted scenes waiting to be shown between screens (births, the new year...)
+function M.queue_scene(scene, title, text, mood)
+	S.scenes = S.scenes or {}
+	table.insert(S.scenes, { scene = scene, title = title, text = text, mood = mood or "good" })
+end
+function M.next_scene()
+	if not S.scenes or #S.scenes == 0 then return nil end
+	return table.remove(S.scenes, 1)
+end
 function M.npc(id) return S and S.npcs[id] end
 
 ------------------------------------------------------------------------------
@@ -156,6 +168,16 @@ end
 local function compatible_pair(a, b) return a.likes[b.sex] and b.likes[a.sex] end
 local function link_couple(a, b, married)
 	a.partner = b.id; b.partner = a.id; a.married = married; b.married = married
+end
+
+-- painted child portraits (art pack v4): by age, sex and elven blood
+function M.child_portrait(c)
+	local age = c.age or 0
+	if age < 3 then return "c_baby" end
+	local elfish = c.race == "elf" or c.race == "fae"
+	if elfish and age < 13 then return "c_elf" end
+	if age < 13 then return c.sex == "m" and "c_boy" or "c_girl" end
+	return c.sex == "m" and "c_boy_teen" or "c_girl_teen"
 end
 
 local CHILD_NAMES = { m = { "Edmund", "Tom", "Finn", "Hugo", "Alaric", "Ned", "Kit", "Oren" }, f = { "Ada", "Lily", "Mira", "Elsie", "Bree", "Nora", "Ivy", "Lena" } }
@@ -347,6 +369,15 @@ function M.begin_governorship()
 	return moved
 end
 
+-- the heir of a traitor keeps their life, not the province
+function M.after_treason()
+	if PV.active() then PV.depose() end
+	S.favour = 0
+	local t = IN.I()
+	t.suspicion = 0; t.stage = 0; t.discovered = false; t.queue = {}
+	for _, n in ipairs(S.npcs) do if n.role == "king" then n.affection = -40 end end
+end
+
 -- the King grants a province once you have proven yourself
 function M.petition_needs()
 	local needs = {}
@@ -360,7 +391,7 @@ end
 -- bring older saves up to date, and make sure the cottage has its keeper
 function M.migrate()
 	S.favour = S.favour or 0
-	PV.bind(S); WAR.bind(S, PV)
+	PV.bind(S); WAR.bind(S, PV); IN.bind(S, M); IN.I()
 	if S.act == 2 and not S.war then WAR.init(); WAR.sync() end
 	if S.act == 2 then PV.migrate() end
 	-- anyone added to the cast since this save was made moves into the Vale
@@ -457,10 +488,12 @@ function M.people_at(loc)
 	local sl = math.min(S.slot, 5)
 	local east = S.act == 2 and (S.where or "east") == "east"
 	for _, n in ipairs(S.npcs) do
-		if n.alive and M.is_adult(n) and n.sched and ((n.east and true or false) == east) then
+		local visiting = east and n.group == "royal" and n.role ~= "king" and IN.visiting()
+		if n.alive and M.is_adult(n) and n.sched and (visiting or ((n.east and true or false) == east)) then
 			local at_home = M.household_present(n, sl)
 			local where
-			if at_home then where = "home"
+			if visiting then where = (n.role == "queen" or sl >= 4) and "home" or ({ "chapel", "market", "forest" })[sl]
+			elseif at_home then where = "home"
 			else
 				where = n.sched[sl]
 				if n.id % 7 == S.week % 7 and sl == 2 then where = "market" end
@@ -885,7 +918,8 @@ function M.romance_options(n)
 			night and "Needs affection 30+, attraction 25+" or "Dates are for evening or night")
 	end
 	if n.status == "lover" then
-		add("propose", "Propose marriage", n.affection >= 65 and n.trust >= 55, "Needs affection 65+, trust 55+")
+		if n.role == "princess" then add("royal_hand", "Ask the King for her hand", true)
+		else add("propose", "Propose marriage", n.affection >= 65 and n.trust >= 55, "Needs affection 65+, trust 55+") end
 	end
 	if partner then
 		add("night", "Spend the night", S.slot >= 5, "Only at night")
@@ -925,7 +959,10 @@ function M.romance(n, kind)
 				n.promised = n.monogamous and #M.partners() == 1
 				local affair = n.partner and ("\n\nThis is an affair. Their " .. (n.married and "spouse" or "partner") .. " must not find out.") or ""
 				log("You and " .. M.full_name(n) .. " became lovers.", "love")
-				return "A walk by the river turns into a long evening, and the evening into a night spent together.\n\n[ the scene fades ]\n\n" .. n.first .. " is now your lover." .. affair, "love"
+				if n.group == "royal" then
+					affair = "\n\nThis is the most dangerous secret in the realm. Keep the court from whispering: cunning, charm, friends at court and the King's own goodwill all help."
+				end
+				return "A walk by the river turns into a long evening, and the evening into a night spent together.\n\n[ the scene fades ]\n\n" .. n.first .. " is now your lover." .. affair, "love", "ev_romance"
 			end
 			return "The evening goes beautifully. " .. n.first .. " wants to see you again.", "love"
 		end
@@ -951,11 +988,20 @@ function M.romance(n, kind)
 				if nr > S.rank then S.rank = nr; log("Marriage raises you to " .. D.RANKS[S.rank] .. ".", "level") end
 			end
 			log("You married " .. M.full_name(n) .. ".", "love")
-			return n.first .. " says yes!\n\nThe wedding is held at the Chapel of the Dawn within the week. Half the Vale comes, and the other half gossips about it.", "love"
+			if n.role == "elf_queen" then
+				if S.war then S.war.aelthir = math.min(100, (S.war.aelthir or 0) + 30) end
+				IN.push("ending", { id = "aelthir" })
+				return "Sylvaine says yes.\n\nYou are wed under the silver trees of Aelthir, by moonlight, in a rite no human has spoken in a thousand years.", "love", "ev_wedding"
+			end
+			local where = (S.act == 2 and (S.where or "east") == "east") and "in the temple at Greywatch" or "at the Chapel of the Dawn"
+			return n.first .. " says yes!\n\nThe wedding is held " .. where .. " within the week. Half the land comes, and the other half gossips about it.", "love", "ev_wedding"
 		end
 		M.add_affection(n, -5)
 		return n.first .. " turns you down, gently." .. (M.barrier(n) > 0 and " Their family expects a better match." or " They aren't ready."), "bad"
+	elseif kind == "royal_hand" then
+		return IN.ask_hand(n)
 	elseif kind == "night" then
+		if n.group == "royal" and n.status == "lover" and (n.role == "queen" or n.role == "king") then IN.add_suspicion(1) end
 		M.add_affection(n, 5)
 		n.attraction = clamp(n.attraction + 2, 0, 100)
 		S.player.condition = clamp(S.player.condition + 15, 0, 100)
@@ -967,9 +1013,9 @@ function M.romance(n, kind)
 			local due = S.week + (S.act == 2 and 36 or 12)
 			if n.sex == "f" then n.pregnant = { with = "P", due = due } else S.player.pregnant = { with = n.id, due = due } end
 			log((n.sex == "f" and (n.first .. " is") or "You are") .. " expecting a child.", "love")
-			local affair = (n.married and n.status ~= "spouse") and "\n\nThere will be questions about the father." or ""
+			local affair = (n.group == "royal") and IN.on_conceive(n) or ((n.married and n.status ~= "spouse") and "\n\nThere will be questions about the father." or "")
 			return "[ the scene fades ]\n\nWeeks later the news comes: " .. (n.sex == "f" and (n.first .. " is") or "you are") ..
-				" with child. Due in 12 weeks." .. affair, "love"
+				" with child. Due in " .. (S.act == 2 and "three seasons." or "12 weeks.") .. affair, "love"
 		end
 		return "[ the scene fades ]\n\nNo child this time.", "info"
 	elseif kind == "adopt" then
@@ -1069,6 +1115,10 @@ local function births()
 		c.parents = { "P", other.id }
 		table.insert(other.children, c.id); table.insert(S.player_children, c.id)
 		log("A child is born: " .. c.first .. ", to you and " .. other.first .. ".", "love")
+		local title, text = IN.on_birth(c, other)
+		M.queue_scene("ev_birth", title or "A child is born", text or (other.first .. " is delivered of a healthy " .. (c.sex == "m" and "son" or "daughter") ..
+			". You name " .. (c.sex == "m" and "him " or "her ") .. c.first .. "."), "love")
+		if title then return end
 		if other.married and other.status ~= "spouse" and other.partner then
 			local sp = S.npcs[other.partner]
 			if sp and chance(0.5) then
@@ -1120,7 +1170,7 @@ end
 
 local function affairs()
 	for _, n in ipairs(M.partners()) do
-		if n.partner and n.status == "lover" then
+		if n.partner and n.status == "lover" and n.group ~= "royal" then
 			local sp = S.npcs[n.partner]
 			if sp and chance(0.08 + n.jealousy / 1000 - M.eff("cun") * 0.01 - (M.has_perk("discreet") and 0.06 or 0)) then
 				sp.met = true; sp.grudge = true; M.add_affection(sp, -60); M.gain_renown(-4)
@@ -1245,6 +1295,7 @@ function M.end_week()
 	end
 	local mark = S.history[1]
 	births(); jealousy(); affairs(); npc_life(); rival_turn(); weekly_events()
+	for _, l in ipairs(IN.season()) do table.insert(summary, l) end
 	local outcome
 	if PV.active() then
 		local lines, fight = WAR.end_season()
@@ -1282,7 +1333,14 @@ function M.end_week()
 	end
 	local step = (S.act == 2) and 13 or 1
 	local years = math.floor((S.week - 1 + step) / 52) - math.floor((S.week - 1) / 52)
-	if years > 0 then for _, n in ipairs(S.npcs) do if n.child then n.age = n.age + years end end end
+	if years > 0 then
+		for _, n in ipairs(S.npcs) do if n.child then n.age = n.age + years end end
+		if S.act == 2 then
+			M.queue_scene("ev_new_year", "Year " .. (math.floor((S.week - 1 + step) / 52) + 1) .. " begins",
+				"Fireworks over Greywatch. " .. (PV.active() and ("The Eastmarch is " .. math.floor(PV.progress() * 100) .. "% rebuilt and " ..
+				S.prov.treasury .. " crowns sit in the treasury. ") or "") .. "Another year turns.", "level")
+		end
+	end
 	S.week = S.week + step
 	S.slot = 1
 	M.roll_quests()

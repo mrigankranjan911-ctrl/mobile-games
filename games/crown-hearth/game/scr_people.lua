@@ -29,7 +29,7 @@ SC.talk = function(a)
 	local n = sim.npc(a.id)
 	if not st.visit or st.visit.loc ~= a.loc then app.go("map") return end
 	local loc = app.loc_def(a.loc)
-	ui.background(loc.bg, 0.45)
+	ui.background(app.loc_bg(loc), 0.45)
 	if not a.c then
 		st.visit.talked[n.id] = true
 		a.c = talk.start(n)
@@ -118,9 +118,9 @@ SC.talk = function(a)
 			local done = st.visit.acted[n.id .. o.id]
 			btn(o.label, function()
 				st.visit.acted[n.id .. o.id] = true
-				local text, mood = sim.romance(n, o.id)
+				local text, mood, scene = sim.romance(n, o.id)
 				app.save()
-				app.msg(text, mood, n.first, function() app.refresh() end)
+				app.msg(text, mood, n.first, function() if app.after_event_check then app.after_event_check() else app.refresh() end end, scene)
 			end, o.enabled and not done)
 		end
 		btn("Profile", function() app.go("profile", { id = n.id, back = { name = "talk", args = a } }) end)
@@ -213,7 +213,7 @@ end
 SC.court = function(a)
 	a.page = a.page or 1
 	local st = S()
-	ui.background("loc_castle", 0.6)
+	ui.background("throne_room", 0.55)
 	app.header("Court", function() app.go("map") end)
 	ui.icon("i_crown", 44, 160, 34, C.gold)
 	ui.text("Royal favour " .. (st.favour or 0) .. " / 100", 70, 142, 400, { font = F.bold, color = C.gold })
@@ -305,7 +305,7 @@ end
 
 SC.household = function(a)
 	local st = S()
-	ui.background("loc_home", 0.5)
+	ui.background(app.on_east() and (sim.province.active() and sim.province.stage("keep") >= 3 and "loc_keep_done" or "loc_keep_ruin") or "loc_home", 0.5)
 	app.header("Household", function() if a.back == "location" then app.go("location", { loc = st.here }) else app.go("map") end end)
 	local y = 160
 	local function row(n, sub)
@@ -329,9 +329,12 @@ SC.household = function(a)
 		if c then
 			any = true
 			local o = c.parents and sim.npc(c.parents[2])
-			ui.panel("parchment", 30, y, 660, 80)
-			ui.ink(c.first .. " " .. c.house .. ", age " .. c.age .. (o and (" - your child with " .. o.first) or ""), 56, y + 22, 610, { font = F.small })
-			y = y + 92
+			ui.panel("parchment", 30, y, 660, 104)
+			ui.portrait(sim.child_portrait(c), 46, y + 10, 84)
+			ui.ink(c.first .. " " .. c.house .. ", age " .. c.age, 150, y + 14, 520, { font = F.bold })
+			ui.ink(c.secret and ("Your secret, raised as the King's")
+				or (o and ("Your child with " .. o.first) or "Your child"), 150, y + 54, 520, { font = F.small, color = c.secret and vmath.vector4(0.6, 0.15, 0.3, 1) or C.ink2 })
+			y = y + 116
 		end
 	end
 	if not any then

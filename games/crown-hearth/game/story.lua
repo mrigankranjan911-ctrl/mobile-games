@@ -225,6 +225,8 @@ function M.choose(opt_index)
 	local s = M.step()
 	local st = S().story
 	local text
+	-- a second copy of a choice can be queued behind the first: once answered, it is gone
+	if not s or (s.kind ~= "choice" and s.kind ~= "accuse" and s.kind ~= "rally") then return "The moment has passed." end
 	if s.kind == "choice" then
 		local o = s.options[opt_index]
 		if o.effect == "learning" then S().player.stats.int = S().player.stats.int + 1 end

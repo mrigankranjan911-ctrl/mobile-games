@@ -70,6 +70,12 @@ local function measure(r)
 end
 local LEN = {}
 for k, r in pairs(ROUTES) do local s, t = measure(r); LEN[k] = { seg = s, total = t } end
+-- the Eastmarch: its own roads, traced from the art pack v4 map
+local EM = require("game.eastmap")
+for k, r in pairs(EM.ROUTES) do
+	ROUTES["e_" .. k] = r
+	local s, t = measure(r); LEN["e_" .. k] = { seg = s, total = t }
+end
 
 local function point_on(route, d)
 	local r, L = ROUTES[route], LEN[route]
@@ -89,14 +95,130 @@ local function fade_alpha(d, total, edge)
 	return math.min(1, d / edge, (total - d) / edge)
 end
 
-function M.draw(slot, mode)
-	slot = math.min(slot or 2, 6)
-	if mode == "east" then
-		-- the Eastmarch gets its own roads once its map art is in; for now only the light changes
-		local tc = TINT[slot]
-		if tc[4] > 0 then ui.box(-200, -400, 1120, 2080, vmath.vector4(tc[1], tc[2], tc[3], tc[4])) end
-		return function() end
+-- the Eastmarch: river mist, smoke from whatever has been rebuilt, more people on the road as it prospers
+local function draw_east(slot, stage)
+	stage = stage or function() return 1 end
+	local night, deep = slot >= 4, slot >= 5
+	local t = 0
+	local function built(site) return stage(site) >= 2 end
+	local glints = {}
+	for i = 1, 14 do
+		local p = EM.RIVER[math.random(#EM.RIVER)]
+		table.insert(glints, { n = sprite("fx_spark", p[1], p[2], 18, 18, vmath.vector4(1, 1, 1, 0), true), life = rnd(0, 1.6), dur = rnd(0.9, 1.8) })
 	end
+	local mist = {}
+	for _, m in ipairs(EM.MIST) do
+		table.insert(mist, { n = sprite("fx_puff", m[1], m[2], 180, 70, vmath.vector4(1, 1, 1, 0)), x = m[1], y = m[2], ph = rnd(0, 6), sp = rnd(5, 10) })
+	end
+	local puffs = {}
+	for ci, c in ipairs(EM.CHIMNEYS) do
+		if built(c[3]) then
+			for k = 1, 3 do
+				table.insert(puffs, { n = sprite("fx_puff", c[1], c[2], 20, 20, vmath.vector4(1, 1, 1, 0)), c = c, life = (k - 1) * 1.2 + ci * 0.3, dur = 3.6 })
+			end
+		end
+	end
+	-- people: a trickle on a ruined march, a crowd once the road, market and bridge are mended
+	local busy = 0
+	for _, s in ipairs({ "roads", "hub", "bridge", "inn", "farms" }) do busy = busy + stage(s) - 1 end
+	local routes = { "e_north", "e_south", "e_south", "e_west", "e_guild", "e_chapel", "e_keep" }
+	if stage("bridge") >= 3 then table.insert(routes, "e_bridge"); table.insert(routes, "e_bridge") end
+	local count = deep and 1 or (night and 2 or (3 + busy))
+	local walkers = {}
+	for i = 1, count do
+		local route = routes[(i - 1) % #routes + 1]
+		local P = PEOPLE[math.random(#PEOPLE)]
+		local h = P[3] * 0.9
+		table.insert(walkers, { route = route, d = rnd(0, LEN[route].total), dir = (math.random() < 0.5) and 1 or -1,
+			speed = rnd(8, 13), bob = rnd(0, 6), lift = h / 2, n = sprite(P[1], 0, 0, h * P[2], h, vmath.vector4(1, 1, 1, 0)) })
+	end
+	local carts = {}
+	if not night then
+		if stage("roads") >= 2 then table.insert(carts, { "fx_oxcart", 54, 107 / 200, "e_south", 9 }) end
+		if stage("hub") >= 2 then table.insert(carts, { "fx_wagon", 58, 118 / 200, "e_south", 12 }) end
+		if stage("bridge") >= 3 then table.insert(carts, { "fx_wagon", 56, 118 / 200, "e_bridge", 11 }) end
+		if stage("keep") >= 3 then table.insert(carts, { "fx_knight", 36, 229 / 200, "e_keep", 18 }) end
+	end
+	for i, V in ipairs(carts) do
+		local w, h = V[2], V[2] * V[3]
+		carts[i] = { route = V[4], d = rnd(0, LEN[V[4]].total), dir = (math.random() < 0.5) and 1 or -1, speed = V[5],
+			lift = h / 2 - 2, n = sprite(V[1], 0, 0, w, h, vmath.vector4(1, 1, 1, 0)) }
+	end
+	local birds = {}
+	if not night then
+		for i = 1, 5 do
+			table.insert(birds, { n = sprite("fx_bird", -60, 0, 18, 9, vmath.vector4(0.85, 0.85, 0.9, 0.85)), ox = i * 20 + rnd(-6, 6), oy = (i % 2) * 12 + rnd(-4, 4), ph = rnd(0, 6) })
+		end
+	end
+	local flock = { x = -120, y = rnd(220, 520), vx = 34, wait = rnd(1, 4) }
+	local tc = TINT[slot]
+	if tc[4] > 0 then ui.box(-200, -400, 1120, 2080, vmath.vector4(tc[1], tc[2], tc[3], tc[4] + 0.04)) end
+	local windows = {}
+	if night then
+		for _, w in ipairs(EM.WINDOWS) do
+			if built(w[3]) or w[3] == "keep" then
+				table.insert(windows, { n = sprite("fx_glow", w[1], w[2], deep and 22 or 18, deep and 22 or 18, vmath.vector4(1, 0.72, 0.3, 0.8), true), ph = rnd(0, 6), sp = rnd(1.5, 3.5) })
+			end
+		end
+	end
+	return function(dt)
+		t = t + dt
+		for _, g in ipairs(glints) do
+			g.life = g.life + dt
+			if g.life > g.dur then
+				g.life = 0; g.dur = rnd(0.9, 1.8)
+				local p = EM.RIVER[math.random(#EM.RIVER)]
+				gui.set_position(g.n, v3(p[1], p[2]))
+			end
+			local a = math.sin(g.life / g.dur * math.pi)
+			gui.set_color(g.n, vmath.vector4(1, 1, 1, a * (night and 0.4 or 0.8)))
+			gui.set_scale(g.n, vmath.vector3(0.5 + a * 0.7, 0.5 + a * 0.7, 1))
+		end
+		for _, m in ipairs(mist) do
+			gui.set_position(m.n, v3(m.x + math.sin(t / m.sp + m.ph) * 30, m.y + math.cos(t / (m.sp * 1.3) + m.ph) * 6))
+			gui.set_color(m.n, vmath.vector4(1, 1, 1, (night and 0.12 or 0.22) * (0.6 + 0.4 * math.sin(t / 4 + m.ph))))
+		end
+		for _, p in ipairs(puffs) do
+			p.life = p.life + dt
+			if p.life > p.dur then p.life = p.life - p.dur end
+			local f = p.life / p.dur
+			gui.set_position(p.n, v3(p.c[1] + f * 18 + math.sin(f * 5) * 4, p.c[2] - 6 - f * 40))
+			local sc = 0.5 + f * 1.3
+			gui.set_scale(p.n, vmath.vector3(sc, sc, 1))
+			gui.set_color(p.n, vmath.vector4(1, 1, 1, math.sin(f * math.pi) * 0.7))
+		end
+		local function move(a)
+			local L = LEN[a.route].total
+			a.d = a.d + a.dir * a.speed * dt
+			if a.d > L or a.d < 0 then a.dir = -a.dir; a.d = math.max(0, math.min(L, a.d)) end
+			local x, y, dx = point_on(a.route, a.d)
+			local bob = a.bob and math.abs(math.sin(t * 9 + a.bob)) * 1.5 or 0
+			gui.set_position(a.n, v3(x, y - bob - a.lift))
+			gui.set_scale(a.n, vmath.vector3((dx * a.dir) >= 0 and 1 or -1, 1, 1))
+			gui.set_color(a.n, vmath.vector4(1, 1, 1, fade_alpha(a.d, L, 18)))
+		end
+		for _, w in ipairs(walkers) do move(w) end
+		for _, c in ipairs(carts) do move(c) end
+		if #birds > 0 then
+			if flock.wait > 0 then flock.wait = flock.wait - dt
+			else
+				flock.x = flock.x + flock.vx * dt
+				if flock.x > 860 then flock.x = -120; flock.y = rnd(220, 520); flock.wait = rnd(5, 12) end
+			end
+			for _, b in ipairs(birds) do
+				gui.set_position(b.n, v3(flock.x - b.ox, flock.y + b.oy + math.sin(t * 2 + b.ph) * 4))
+				gui.set_scale(b.n, vmath.vector3(1, 0.6 + 0.4 * math.abs(math.sin(t * 8 + b.ph)), 1))
+			end
+		end
+		for _, w in ipairs(windows) do
+			gui.set_color(w.n, vmath.vector4(1, 0.72, 0.3, 0.62 + 0.25 * math.sin(t * w.sp + w.ph)))
+		end
+	end
+end
+
+function M.draw(slot, mode, stage)
+	slot = math.min(slot or 2, 6)
+	if mode == "east" then return draw_east(slot, stage) end
 	local night = slot >= 4
 	local deep = slot >= 5
 	local actors = {}

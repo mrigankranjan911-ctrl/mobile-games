@@ -15,8 +15,8 @@ local function stat_bar(label, v, x, y, col)
 	ui.bar(x, y + 32, 300, 22, math.max(0, v), 100, col, "")
 end
 
-local function act(ok, text)
-	if ok then ui.sfx("good"); app.save(); app.msg(text, "good", "Decree", function() app.refresh() end)
+local function act(ok, text, scene)
+	if ok then ui.sfx("good"); app.save(); app.msg(text, "good", "Decree", function() app.refresh() end, scene)
 	else app.msg(text, "bad", "Council") end
 end
 
@@ -35,7 +35,7 @@ function app.food_crisis(after)
 			app.msg(t, c.id == "buy" and "good" or "bad", c.name, function() if after then after() else app.refresh() end end)
 		end })
 	end
-	app.popup({ title = "The granary is empty", mood = "bad",
+	app.popup({ title = "The granary is empty", mood = "bad", scene = "ev_famine",
 		text = "The Eastmarch is " .. P.crisis .. " stores of grain short." ..
 			"\n\n" .. PV.CRISIS[1].desc .. "\n" .. PV.CRISIS[2].desc .. "\n" .. PV.CRISIS[3].desc,
 		buttons = btns })
@@ -46,17 +46,21 @@ SC.council = function(a)
 	if not PV.active() then app.go("map") return end
 	local P = st.prov
 	a.tab = a.tab or "realm"
-	ui.background("loc_castle", 0.65)
+	ui.background(PV.stage("keep") >= 3 and "loc_keep_done" or "loc_keep_ruin", 0.65)
 	app.header("Council of the Eastmarch", function() app.go("location", { loc = "home" }) end)
 	-- treasury, food and decrees
 	ui.panel("dark", 24, 136, 672, 116)
-	ui.icon("i_coin", 52, 168, 34, C.coin)
+	ui.img(ui.ui_tex("ic_crowns"), 30, 144, 48, 48)
 	ui.text(P.treasury .. " crowns", 80, 150, 300, { font = F.bold, color = P.treasury >= 0 and C.text or C.bad })
 	ui.text("Grain " .. math.floor(P.food) .. " / " .. PV.granary_cap() .. " stores   -   " .. PV.SEASON[PV.season()].name, 40, 196, 640, { font = F.small, color = C.dim })
 	ui.text("Decrees left: " .. P.decrees .. " / 3", 400, 150, 280, { font = F.bold, color = C.gold, align = "right" })
-	local tabs = { { "realm", "Realm" }, { "ledger", "Ledger" }, { "build", "Build" }, { "decree", "Decree" }, { "army", "Army" }, { "elves", "Aelthir" } }
+	local tabs = { { "realm", "Realm", "morale" }, { "ledger", "Ledger", "ledger" }, { "build", "Build", "hub" }, { "decree", "Decree", "decree" },
+		{ "army", "Army", "men" }, { "elves", "Elves", "aelthir" }, { "crown", "Crown", "royal" } }
 	for i, t in ipairs(tabs) do
-		ui.button(t[2], 24 + (i - 1) * 113, 262, 107, 70, function() a.tab = t[1]; app.refresh() end, { selected = a.tab == t[1], font = F.small })
+		local bx = 24 + (i - 1) * 97
+		ui.button("", bx, 258, 91, 80, function() a.tab = t[1]; app.refresh() end, { selected = a.tab == t[1], name = t[2] })
+		ui.img(ui.ui_tex("ic_" .. t[3]), bx + 25, 262, 42, 42)
+		ui.text(t[2], bx, 304, 91, { font = F.small, align = "center" })
 	end
 	ui.panel("parchment", 24, 344, 672, 890)
 	local red = vmath.vector4(0.55, 0.12, 0.08, 1)
@@ -113,18 +117,19 @@ SC.council = function(a)
 		ui.button(P.loan and ("Varro loan: " .. P.loan.left .. " payments left") or "Borrow 600 from the Varro house", 44, 1080, 632, 80, function() act(PV.borrow()) end, { enabled = ok, font = F.small })
 		ui.ink("Repay 180 a season for four seasons.", 44, 1170, 630, { font = F.small, color = C.ink2, align = "center" })
 	elseif a.tab == "build" then
-		local y = 356
+		local y = 352
 		for _, site in ipairs(PV.SITES) do
 			local s = P.sites[site.id]
 			local stage = PV.STAGES[s.stage] .. (s.work > 0 and ("  (" .. s.work .. (s.work == 1 and " season" or " seasons") .. " of work left)") or "")
-			ui.ink(site.name .. ":  " .. stage, 44, y, 440, { font = F.small, color = s.stage == 3 and vmath.vector4(0.15, 0.4, 0.1, 1) or C.ink })
-			ui.ink(site.desc[s.stage], 44, y + 32, 440, { font = F.small, color = C.ink2 })
+			ui.img(ui.ui_tex("ic_" .. site.id), 34, y + 6, 60, 60)
+			ui.ink(site.name .. ":  " .. stage, 102, y, 400, { font = F.small, color = s.stage == 3 and vmath.vector4(0.15, 0.4, 0.1, 1) or C.ink })
+			ui.ink(site.desc[s.stage], 102, y + 28, s.stage < 3 and s.work == 0 and 400 or 580, { font = F.small, color = C.ink2 })
 			if s.stage < 3 and s.work == 0 then
 				local cost = site.cost[s.stage]
 				local can = PV.can_fund(site.id)
-				ui.button((s.stage == 1 and "Restore " or "Complete ") .. cost, 500, y + 4, 180, 66, function() act(PV.fund(site.id)) end, { enabled = can, font = F.small })
+				ui.button((s.stage == 1 and "Restore " or "Complete ") .. cost, 510, y + 8, 170, 66, function() act(PV.fund(site.id)) end, { enabled = can, font = F.small })
 			end
-			y = y + 86
+			y = y + 88
 		end
 	elseif a.tab == "decree" then
 		local y = 372
@@ -168,8 +173,9 @@ SC.council = function(a)
 		y = y + 150
 		for _, t in ipairs(W.TROOPS) do
 			local n = st.war.troops[t.id] or 0
-			ui.ink(t.name .. ": " .. n * 10, 44, y, 400, { font = F.bold })
-			ui.ink("Power " .. t.power .. " per 10, " .. (t.upkeep > 0 and ("upkeep " .. t.upkeep) or "no upkeep") .. ". " .. t.desc, 44, y + 36, 410, { font = F.small, color = C.ink2 })
+			ui.img(ui.ui_tex("ic_" .. t.id), 36, y, 72, 72)
+			ui.ink(t.name .. ": " .. n * 10, 118, y, 340, { font = F.bold })
+			ui.ink("Power " .. t.power .. " per 10, " .. (t.upkeep > 0 and ("upkeep " .. t.upkeep) or "no upkeep") .. ". " .. t.desc, 118, y + 36, 340, { font = F.small, color = C.ink2 })
 			local can = W.can_recruit(t.id, 5)
 			ui.button("+50  (" .. t.cost * 5 .. ")", 470, y, 210, 66, function() act(W.recruit(t.id, 5)) end, { enabled = can, font = F.small })
 			if n > 0 and t.id ~= "levy" then
@@ -178,6 +184,8 @@ SC.council = function(a)
 			y = y + 160
 		end
 		ui.ink("Army upkeep: " .. W.upkeep() .. " crowns a season (restored walls halve it).", 44, 1196, 620, { font = F.small, color = C.ink2 })
+	elseif a.tab == "crown" then
+		app.crown_tab(a, act)
 	else
 		local y = 372
 		stat_bar("Friendship with Aelthir", st.war.aelthir, 44, y, C.info)
@@ -193,6 +201,6 @@ SC.council = function(a)
 			y = y + 130
 		end
 		row("Send an envoy", "40 crowns of gifts. Friendship up.", "Send", function() act(W.envoy()) end)
-		row("Sign a trade treaty", "Doubles bridge trade, and the elves watch your border.", "Sign", function() act(W.treaty()) end, not st.war.treaty)
+		row("Sign a trade treaty", "Doubles bridge trade, and the elves watch your border.", "Sign", function() local ok, t = W.treaty(); act(ok, t, ok and "ev_caravan" or nil) end, not st.war.treaty)
 	end
 end

@@ -8,6 +8,7 @@ local SC = app.screens
 
 local face = require("game.face")
 local livemap = require("game.livemap")
+local EASTMAP = require("game.eastmap")
 local BG = require("game.background")
 local FD = require("game.face_data")
 local function S() return sim.state() end
@@ -125,6 +126,19 @@ local function swatches(label, y, list, key, norm)
 	end
 end
 
+-- accessories: each one on or off (art pack v4)
+local function accessories(look, y)
+	ui.ink("Accessories", 50, y, 300, { font = F.small })
+	for i, a in ipairs(face.ACC) do
+		local on = look.acc and look.acc[a.id]
+		ui.button(a.name, 30 + (i - 1) * 133, y + 34, 127, 64, function()
+			look.acc = look.acc or {}
+			look.acc[a.id] = not look.acc[a.id] or nil
+			app.refresh()
+		end, { selected = on, font = F.small, style = on and "wood" or "parchment" })
+	end
+end
+
 local function chooser(label, y, value, prev, nxt)
 	ui.ink(label, 50, y + 18, 150, { font = F.small })
 	ui.button("<", 200, y, 76, 64, prev, { font = F.head })
@@ -187,7 +201,8 @@ SC.create = function()
 			function() cr.look.style = cr.look.style % #FD.STYLES + 1; app.refresh() end)
 		swatches("Hair colour", 710, face.hairs(race.id), "hair", NORMS.hair)
 		swatches("Skin", 800, face.skins(race.id), "skin", NORMS.skin)
-		ui.ink(race.name .. ": hair colours and skin tones change with your race, and so do the ears.", 50, 900, 620, { font = F.small, align = "center", color = C.ink2 })
+		accessories(cr.look, 888)
+		ui.ink(race.name .. ": hair colours and skin tones change with your race, and so do the ears.", 50, 1000, 620, { font = F.small, align = "center", color = C.ink2 })
 	end
 	ui.button("Randomise", 30, 1090, 210, 96, function()
 		stop_editing()
@@ -267,12 +282,13 @@ SC.restyle = function(a)
 	app.header("Your appearance", function() app.save(); app.go("character", { back = a.back }) end)
 	ui.box(195, 135, 330, 330, C.gold)
 	face.draw(p.look, p.race, p.sex, 200, 140, 320)
-	ui.panel("parchment", 24, 500, 672, 500)
+	ui.panel("parchment", 24, 500, 672, 530)
 	local FDs = FD.STYLES[p.look.style]
 	chooser("Hairstyle", 540, FDs.name, function() p.look.style = (p.look.style - 2) % #FD.STYLES + 1; app.refresh() end,
 		function() p.look.style = p.look.style % #FD.STYLES + 1; app.refresh() end)
 	swatches("Hair colour", 640, face.hairs(p.race), "hair", NORMS.hair)
 	swatches("Skin", 730, face.skins(p.race), "skin", NORMS.skin)
+	accessories(p.look, 830)
 	ui.button("Done", 170, 1060, 380, 96, function() app.save(); app.go("character", { back = a.back }) end, { font = F.head })
 end
 
@@ -318,6 +334,29 @@ local function hud()
 	ui.text(sim.slot_name() .. "  -  " .. sim.date_text(), 168 + st.slots_max * 38, 126, 520, { font = F.small, color = C.dim })
 end
 
+-- the line under the HUD: the story in Act 1, the province and the court in Act 2
+function app.objective()
+	local st = S()
+	local PVm, W, IN = sim.province, sim.war, sim.intrigue
+	if PVm.active() then
+		local t = IN.I()
+		local parts = { "The Eastmarch: " .. math.floor(PVm.progress() * 100) .. "% rebuilt" }
+		if st.war and not st.war.gorran_dead then table.insert(parts, "break the Red Hand (threat " .. st.war.threat .. ")")
+		else table.insert(parts, "the Red Hand is broken") end
+		if t.crowned then table.insert(parts, 1, "King of Aurenthal")
+		elseif t.wed then table.insert(parts, "heir to the throne") end
+		return table.concat(parts, ". ") .. "."
+	end
+	if st.act == 2 then return "Ride home to the Eastmarch: your province needs its governor." end
+	local done = st.story and (st.story.done_ch or 0) >= 6
+	if done then
+		local needs = sim.petition_needs()
+		if #needs == 0 then return "Petition the King at the castle for a province of your own." end
+		return "Earn a province from the King: " .. needs[1] .. "."
+	end
+	return story.title() .. ": " .. story.objective()
+end
+
 SC.map = function()
 	local st = S()
 	if st.slot > st.slots_max then app.end_week() return end
@@ -328,13 +367,13 @@ SC.map = function()
 		local base = ui.bg_tex("east_1")
 		ui.img(base, -120, -213, 960, 1706, vmath.vector4(0.35, 0.33, 0.3, 1))
 		ui.img(base, 0, 0, 720, 1280)
-		-- each restored site is a patch cut from the same painting at a later stage
-		for _, site in ipairs(sim.province.SITES) do
-			local stg = sim.province.stage(site.id)
-			local r = D.EAST_PATCHES and D.EAST_PATCHES[site.id]
-			if stg > 1 and r then ui.img(ui.texture("bg_es_" .. site.id .. stg, "/assets/bg/es_" .. site.id .. "_" .. stg .. ".png"), r[1], r[2], r[3], r[4]) end
+		-- each site shows its stage: a patch cut from the same painting, half-built (2) or restored (3)
+		local PVm = sim.province
+		for _, r in ipairs(EASTMAP.PATCHES) do
+			local stg = PVm.active() and PVm.stage(r[1]) or 1
+			if stg > 1 then ui.img(ui.texture("bg_es_" .. r[1] .. stg, "/assets/bg/es_" .. r[1] .. "_" .. stg .. ".png"), r[2], r[3], r[4], r[5]) end
 		end
-		live = livemap.draw(st.slot, "east")
+		live = livemap.draw(st.slot, "east", function(id) return PVm.active() and PVm.stage(id) or 1 end)
 	else
 		ui.img(ui.bg_tex("map"), -120, -213, 960, 1706, vmath.vector4(0.35, 0.33, 0.3, 1))
 		ui.img(ui.bg_tex("map"), 0, 0, 720, 1280)
@@ -373,11 +412,13 @@ SC.map = function()
 		end
 	end
 	-- objective banner (under the HUD, clear of the castle)
-	local obj = story.title() .. ": " .. story.objective()
+	local obj = app.objective()
 	local ow = math.min(690, ui.str_w(F.small, obj) + 70)
 	local oh = ui.text_height(obj, ow - 40, F.small) + 20
-	ui.panel("dark", 360 - ow / 2, 300, ow, oh)
-	ui.text(obj, 360 - ow / 2 + 20, 310, ow - 40, { font = F.small, color = C.gold, align = "center" })
+	-- the Eastmarch has its river and bridge up top, so its banner sits above the bottom bar
+	local oy = east and (1128 - oh) or 300
+	ui.panel("dark", 360 - ow / 2, oy, ow, oh)
+	ui.text(obj, 360 - ow / 2 + 20, oy + 10, ow - 40, { font = F.small, color = C.gold, align = "center" })
 	if st.act == 2 and not east then
 		ui.button("Ride home to the Eastmarch", 160, 1040, 400, 80, function()
 			st.where = "east"; sim.spend_slot(); app.save(); app.go("map")
@@ -459,7 +500,7 @@ local function do_activity(loc, id)
 		elseif not D.ACT2_READY then
 			app.msg("The chamberlain bows. \"His Majesty will hear your petition when the Eastmarch is ready to receive a governor.\"\n\n(Act 2, the governorship, arrives in the next update. Your progress is kept.)", "info", "Petition the King")
 		else
-			app.popup({ title = "An audience with the King", portrait = nil,
+			app.popup({ title = "An audience with the King", portrait = nil, scene = "ev_audience",
 				text = "King Aldemar studies you for a long moment. \"The Eastmarch. Poor, broken walls, the elves of Aelthir across the river. Every lord I send there fails. Make it rich, keep the border, and you will have earned more than a title.\"",
 				buttons = { { "Accept the Eastmarch", function()
 					local moved = sim.begin_governorship()
@@ -467,7 +508,7 @@ local function do_activity(loc, id)
 					app.save()
 					app.go("map")
 					app.msg("You ride east with your household" .. (#moved > 0 and (": " .. table.concat(moved, ", ")) or "") ..
-						".\n\nGreywatch is poorer than you were told. Each turn is now a season. Hold council at the keep: 3 decrees a season to rebuild, tax, judge and feast.", "level", "Governor of the Eastmarch")
+						".\n\nGreywatch is poorer than you were told. Each turn is now a season. Hold council at the keep: 3 decrees a season to rebuild, tax, judge and feast.", "level", "Governor of the Eastmarch", nil, "st_act2")
 				end }, { "Not yet" } } })
 		end
 	elseif id == "council" then app.go("council")
@@ -514,7 +555,7 @@ SC.location = function(a)
 	local loc = app.loc_def(a.loc)
 	local v = st.visit
 	if not v or v.loc ~= a.loc then app.go("map") return end
-	ui.background(loc.bg, 0.1)
+	ui.background(app.loc_bg(loc), 0.1)
 	ui.panel("dark", -20, -20, 760, 150)
 	ui.text(loc.name, 30, 24, 560, { font = F.head, color = C.gold })
 	ui.text(sim.slot_name() .. "  -  " .. loc.desc, 30, 70, 600, { font = F.small })
@@ -633,6 +674,19 @@ local function after_week()
 		if sim.province.active() and st.war and st.war.raid then app.go("raid") return end
 		st.pending_battle = nil
 	end
+	local sc = sim.next_scene()
+	if sc then
+		app.go("map")
+		app.msg(sc.text, sc.mood, sc.title, after_week, sc.scene)
+		return
+	end
+	local ev = sim.intrigue.next_event()
+	if ev then
+		app.save()
+		app.go("map")
+		app.court_event(ev, after_week)
+		return
+	end
 	local f = sim.festival()
 	if f and st.fest_done ~= st.week then
 		st.fest_done = st.week
@@ -643,7 +697,8 @@ local function after_week()
 	if title then
 		app.save()
 		app.go("map")
-		app.popup({ title = title, text = intro, mood = "info", buttons = { { "Continue" } } })
+		local ch = st.story and st.story.ch
+		app.popup({ title = title, text = intro, mood = "info", scene = ch and ch >= 1 and ch <= 6 and ("st_ch" .. ch) or nil, buttons = { { "Continue" } } })
 		return
 	end
 	if st.year_done and not st.year_shown then st.year_shown = true; app.go("year") return end
@@ -675,11 +730,13 @@ end
 SC.festival = function(a)
 	local st = S()
 	local f = FEST[a.kind]
-	ui.background(a.kind == "midsummer" and "loc_market" or (a.kind == "midwinter" and "title" or "loc_market"), 0.4)
+	ui.background(a.kind == "midsummer" and "loc_market" or (a.kind == "midwinter" and "title" or "loc_market"), 0.6)
 	app.header(f.title, nil)
-	ui.panel("parchment", 30, 170, 660, 300)
-	ui.ink(f.text, 60, 200, 600)
-	ui.burst(360, 300, C.gold, 30)
+	local art = ({ spring = "ev_spring_fair", midsummer = "ev_tourney", harvest = "ev_harvest", midwinter = "ev_midwinter" })[a.kind]
+	ui.panel("parchment", 30, 140, 660, 380)
+	ui.img(ui.scene_tex(art), 50, 156, 620, 230)
+	ui.ink(f.text, 60, 396, 600, { font = F.small })
+	ui.burst(360, 260, C.gold, 30)
 	local function finish(text, mood) app.save(); app.msg(text, mood or "good", f.title, after_week) end
 	if a.kind == "spring" then
 		ui.button(f.a, 90, 560, 540, 96, function() app.go("mini_hunt", { festival = true }) end)
@@ -699,9 +756,9 @@ SC.festival = function(a)
 	elseif a.kind == "midsummer" then
 		local cands = sim.known_people("close")
 		if #cands == 0 then cands = sim.known_people() end
-		local y = 520
-		ui.text("Choose a partner:", 40, 480, 640)
-		for i = 1, math.min(5, #cands) do
+		local y = 580
+		ui.text("Choose a partner:", 40, 536, 640)
+		for i = 1, math.min(4, #cands) do
 			local n = cands[i]
 			ui.button(sim.full_name(n), 90, y, 540, 86, function()
 				sim.add_affection(n, 15); n.attraction = sim.clamp(n.attraction + (sim.compatible(n) and 10 or 0), 0, 100)
@@ -729,13 +786,14 @@ SC.year = function()
 	ui.background("title", 0.45)
 	app.header("Year One ends", nil)
 	ui.burst(360, 300, C.gold, 40)
-	ui.panel("parchment", 40, 170, 640, 720)
-	local y = 210
+	ui.panel("parchment", 40, 150, 640, 940)
+	ui.img(ui.scene_tex("ev_new_year"), 60, 166, 600, 400)
+	local y = 590
 	for _, s in ipairs(sim.scores()) do
 		ui.ink(s[1], 80, y, 360, { font = F.bold })
 		ui.ink(tostring(s[2]), 380, y, 260, { align = "right" })
-		y = y + 70
+		y = y + 58
 	end
-	ui.text("Your story continues - the Vale is yours to keep shaping.", 40, 920, 640, { align = "center" })
+	ui.ink("Your story continues - the Vale is yours to keep shaping.", 60, 1050, 600, { align = "center", font = F.small })
 	ui.button("Continue", 170, 1100, 380, 100, function() app.go("map") end, { font = F.head })
 end

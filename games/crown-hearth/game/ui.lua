@@ -80,6 +80,7 @@ local function ui_tex(name) return M.texture("ui_" .. name, "/assets/ui/" .. nam
 M.ui_tex = ui_tex
 function M.bg_tex(name) return M.texture("bg_" .. name, "/assets/bg/" .. name .. ".jpg") end
 function M.portrait_tex(p) return M.texture("pt_" .. p, "/assets/portraits/" .. p .. ".jpg") end
+function M.scene_tex(name) return M.texture("sc_" .. name, "/assets/scenes/" .. name .. ".jpg") end
 function M.enemy_tex(e) return e and M.texture("en_" .. e, "/assets/enemies/" .. e .. ".jpg") end
 
 ------------------------------------------------------------------------------
@@ -223,7 +224,7 @@ function M.button(label, x, y, w, h, cb, opts)
 		M.text(label, tx, y + (h - th) / 2 + 1, tw, { align = opts.align or (opts.icon and "left" or "center"), font = font,
 			color = tcol, shadow = not dark_text })
 	end
-	table.insert(buttons, { node = b, cb = cb, enabled = enabled, label = label })
+	table.insert(buttons, { node = b, cb = cb, enabled = enabled, label = (label ~= "" and label) or opts.name or "" })
 	return b
 end
 

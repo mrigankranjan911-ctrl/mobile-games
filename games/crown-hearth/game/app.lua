@@ -69,6 +69,13 @@ end
 function M.on_east() local st = sim.state(); return st and st.act == 2 and (st.where or "east") == "east" end
 function M.locations() return M.on_east() and D.LOCATIONS_EAST or D.LOCATIONS end
 function M.loc_def(id) return (M.on_east() and D.EAST_BY_ID[id]) or D.LOC_BY_ID[id] end
+-- the painting behind a location: Eastmarch places are ruined until their site is complete
+function M.loc_bg(loc)
+	if loc.site and M.on_east() and sim.province.active() then
+		return loc.bg .. (sim.province.stage(loc.site) >= 3 and "_done" or "_ruin")
+	end
+	return loc.bg
+end
 
 function M.go(name, args)
 	M.nav = { name = name, args = args or {} }
@@ -87,8 +94,8 @@ function M.popup(p)
 		elseif m == "love" then ui.sfx("love") elseif m == "level" then ui.sfx("fanfare"); ui.vibrate(80) end
 	end
 end
-function M.msg(text, mood, title, on_close)
-	M.popup({ text = text, mood = mood, title = title, buttons = { { "Continue", on_close } } })
+function M.msg(text, mood, title, on_close, scene)
+	M.popup({ text = text, mood = mood, title = title, scene = scene, buttons = { { "Continue", on_close } } })
 end
 
 local function close(fn)
@@ -112,11 +119,24 @@ function M.draw_popup(p)
 	local has_pt = p.portrait ~= nil
 	local th = ui.text_height(p.text or "", tw, F.body)
 	local bh = #p.buttons * 92
-	local h = th + 90 + bh + (p.title and 70 or 0) + (has_pt and 190 or 0)
+	-- a painted scene (3:2) heads the card; it shrinks if the text is long
+	local sh = 0
+	if p.scene then
+		local rest = th + 110 + bh + (p.title and 70 or 0) + (has_pt and 190 or 0)
+		sh = math.max(0, math.min(380, 1220 - rest))
+		if sh < 160 then sh = 0 end
+	end
+	local h = th + 110 + bh + (p.title and 70 or 0) + (has_pt and 190 or 0) + (sh > 0 and sh + 10 or 0)
 	h = math.max(h, 260)
 	local y = math.max(30, (ui.H - h) / 2)
 	local panel = ui.panel("parchment", x, y, w, h)
 	local ty = y + 36
+	if sh > 0 then
+		local sw = math.min(w - 40, sh * 1.5)
+		ty = y + 20
+		ui.img(ui.scene_tex(p.scene), ui.W / 2 - sw / 2, ty, sw, sw / 1.5)
+		ty = ty + sw / 1.5 + 26
+	end
 	if has_pt then
 		ui.portrait(p.portrait, ui.W / 2 - 80, ty, 160)
 		ty = ty + 190
@@ -164,6 +184,9 @@ M.HELP = {
 	{ "The court", "The Court button lists the royal family, the great houses and (later) the elven royals of Aelthir. Royal favour grows when you pay respects at the castle, finish story chapters and give royals gifts they like. With enough favour, renown and land, petition the King for a province." },
 	{ "Governing (Act 2)", "Each turn is a season. Peasants farm (land tax and grain); townsfolk and caravans trade (market tax, tolls, trade). Morale is productivity, from 70% to 125%. Spend on the army, upkeep of what you build, new building and the King's 15% share. Spring sows, summer brings caravans and raids, autumn the harvest, winter hunger. Surplus grain is sold; a shortfall forces a choice. Two seasons of peasant morale under 20 means revolt." },
 	{ "The Red Hand", "Raiders from the hills grow bolder as you grow richer. Scouts warn you a season ahead with the horde's size - better scouting, a narrower guess. Keep standing troops (they cost upkeep) or call up levies when a raid comes. Fight in the field, hold the walls, or pay them off. In battle, read the horde's move and play the card that counters it." },
+	{ "Royal intrigue", "As governor, even royalty is within reach. A royal lover makes the court whisper every season; the Crown tab of the council shows how loud. Cunning, charm, the King's friendship, a loyal lady-in-waiting and paid servants keep it quiet. At 70 the King's spymaster comes asking; at 100 the King knows. A child by the Queen will be raised as the King's own." },
+	{ "The throne", "The King has no son. Win a princess's heart, then ask the King for her hand from her profile: he wants royal favour 65, the Eastmarch half rebuilt, no other spouse, quiet at court and 1200 crowns for the wedding. Before the year is out, the crown." },
+	{ "Endings", "There are six: Long Live the King, The Usurper, The Hidden Dynasty, Lord of Two Realms, Warden of the East and Exile in Aelthir. Most let you keep playing afterwards." },
 	{ "Combat", "Watch what the enemy is about to do. Guard against heavy blows, use Tricks to break a guard, Strike when they attack. Tap Strike when the ring meets the circle for a critical hit." },
 }
 

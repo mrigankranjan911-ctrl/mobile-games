@@ -52,25 +52,26 @@ M.LOCATIONS = {
 M.LOC_BY_ID = {}
 for i, l in ipairs(M.LOCATIONS) do M.LOC_BY_ID[l.id] = l; l.index = i end
 
--- Act 2 is switched on once the Eastmarch map art is in the game (no placeholder art ships)
-M.ACT2_READY = false
+-- Act 2 is switched on: the Eastmarch art (pack v4) is in the game
+M.ACT2_READY = true
 
 -- Act 2: the Eastmarch. Same ids as the Vale so activities and schedules carry over.
--- Map positions are on the Eastmarch painting (720 wide); they are set when the art arrives.
+-- Map positions are on the Eastmarch painting as drawn on the 720x1280 screen (see game/eastmap.lua).
+-- bg: the location painting, "_ruin" until the site is complete, then "_done".
 M.LOCATIONS_EAST = {
-	{ id = "home", name = "Greywatch Keep", x = 200, y = 620, bg = "loc_keep", site = "keep",
+	{ id = "home", name = "Greywatch Keep", x = 169, y = 677, bg = "loc_keep", site = "keep",
 	  verb = "Council", desc = "Your seat. Hold council, rest and see your household." },
-	{ id = "market", name = "Trade hub", x = 380, y = 640, bg = "loc_market", site = "hub",
+	{ id = "market", name = "Trade hub", x = 359, y = 530, bg = "loc_hub", site = "hub",
 	  verb = "Trade", desc = "Where the cross-border road meets the town." },
-	{ id = "tavern", name = "Caravanserai", x = 470, y = 330, bg = "loc_tavern", site = "inn",
+	{ id = "tavern", name = "Caravanserai", x = 485, y = 393, bg = "loc_inn", site = "inn",
 	  verb = "Dice", desc = "Merchants, envoys and travellers from both sides of the river." },
-	{ id = "guild", name = "Barracks", x = 540, y = 900, bg = "loc_guild", site = "barracks",
+	{ id = "guild", name = "Barracks", x = 541, y = 878, bg = "loc_barracks", site = "barracks",
 	  verb = "Drill", desc = "Your soldiers, your captain, and work for a strong arm." },
-	{ id = "chapel", name = "Temple", x = 170, y = 900, bg = "loc_chapel", site = "temple",
+	{ id = "chapel", name = "Temple", x = 144, y = 895, bg = "loc_temple", site = "temple",
 	  verb = "Pray", desc = "Pray, give alms, and marry." },
-	{ id = "forest", name = "Border bridge", x = 360, y = 250, bg = "loc_forest", site = "bridge",
+	{ id = "forest", name = "Border bridge", x = 380, y = 270, bg = "loc_bridge", site = "bridge",
 	  verb = "Patrol", desc = "The river crossing into Aelthir. Hunt and patrol the border." },
-	{ id = "road", name = "Road to Thornmere", x = 360, y = 1110, bg = "loc_castle",
+	{ id = "road", name = "Road to Thornmere", x = 141, y = 376, bg = "loc_castle",
 	  verb = "Ride", desc = "A day's ride to the capital and the royal court." },
 }
 M.EAST_BY_ID = {}
@@ -287,13 +288,13 @@ M.CAST = {
 	{ p = "p75", first = "Ilsevel", house = "of Aelthir", race = "elf", sex = "f", rank = 6, prof = "Princess of Aelthir", role = "elf_princess", royal = true, group = "aelthir", age = 70, east = true },
 	{ p = "p76", first = "Nimriel", house = "of Aelthir", race = "elf", sex = "f", rank = 6, prof = "Princess of Aelthir", role = "elf_princess", royal = true, group = "aelthir", age = 55, east = true },
 	{ p = "p77", first = "Faelora", house = "of Aelthir", race = "elf", sex = "f", rank = 6, prof = "Princess of Aelthir", role = "elf_princess", royal = true, group = "aelthir", age = 45, east = true },
-	{ p = "p78", first = "Hesper", house = "Vane", race = "human", sex = "f", rank = 3, prof = "Seneschal of Greywatch", role = "steward", east = true, age = 34, pending = true },
-	{ p = "p79", first = "Rhea", house = "Thornfield", race = "human", sex = "f", rank = 3, prof = "Captain of the Greywatch guard", role = "guard_captain", east = true, age = 29, pending = true },
-	{ p = "p80", first = "Lirien", house = "Dawnwhisper", race = "elf", sex = "f", rank = 4, prof = "Envoy of Aelthir", role = "envoy", east = true, age = 130, pending = true },
-	{ p = "p86", first = "Agathe", house = "of the Temple", race = "human", sex = "f", rank = 3, prof = "Temple mother of Greywatch", east = true, age = 52, pending = true },
-	{ p = "p87", first = "Wenna", house = "Millbrook", race = "human", sex = "f", rank = 1, prof = "Miller's daughter", east = true, age = 24, pending = true },
-	{ p = "p88", first = "Tamsa", house = "Reedholm", race = "halfling", sex = "f", rank = 2, prof = "Tax-reeve of Greywatch", east = true, age = 31, pending = true },
-	{ p = "p89", first = "Corwin", house = "Ashby", race = "human", sex = "m", rank = 2, prof = "Master builder", east = true, age = 38, pending = true },
+	{ p = "p78", first = "Hesper", house = "Vane", race = "human", sex = "f", rank = 3, prof = "Seneschal of Greywatch", role = "steward", east = true, age = 34 },
+	{ p = "p79", first = "Rhea", house = "Thornfield", race = "human", sex = "f", rank = 3, prof = "Captain of the Greywatch guard", role = "guard_captain", east = true, age = 29 },
+	{ p = "p80", first = "Lirien", house = "Dawnwhisper", race = "elf", sex = "f", rank = 4, prof = "Envoy of Aelthir", role = "envoy", east = true, age = 130 },
+	{ p = "p86", first = "Agathe", house = "of the Temple", race = "human", sex = "f", rank = 3, prof = "Temple mother of Greywatch", east = true, age = 52 },
+	{ p = "p87", first = "Wenna", house = "Millbrook", race = "human", sex = "f", rank = 1, prof = "Miller's daughter", east = true, age = 24 },
+	{ p = "p88", first = "Tamsa", house = "Reedholm", race = "halfling", sex = "f", rank = 2, prof = "Tax-reeve of Greywatch", east = true, age = 31 },
+	{ p = "p89", first = "Corwin", house = "Ashby", race = "human", sex = "m", rank = 2, prof = "Master builder", east = true, age = 38 },
 }
 
 -- Where people spend each slot, by profession keyword: {morning, midday, afternoon, evening, night}

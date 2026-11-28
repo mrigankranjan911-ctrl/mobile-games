@@ -369,20 +369,22 @@ SC.death = function(a)
 	ui.sfx("bad"); ui.vibrate(200)
 	local name = st.player.name
 	local heir = sim.heir()
+	local cause = a.cause or ("The champion's blade finds the gap in your armour. " .. name .. " dies on the field, in the arms of their soldiers.")
 	if heir then
-		app.popup({ title = "The death of " .. name,
-			text = "The champion's blade finds the gap in your armour. " .. name .. " dies on the field, in the arms of their soldiers.\n\n" ..
-				heir.first .. ", eldest of your blood, takes up the house, the province and the sword.",
+		app.popup({ title = "The death of " .. name, scene = "ev_funeral",
+			text = cause .. "\n\n" .. heir.first .. ", eldest of your blood, takes up the house" ..
+				(a.treason and ". The King spares the child, but the Eastmarch is lost to your line." or ", the province and the sword."),
 			mood = "bad", buttons = { { "Play on as " .. heir.first, function()
 				st.battle = nil
 				if st.war and st.war.raid and not st.war.raid.war then st.war.raid = nil end
 				sim.succeed()
+				if a.treason then sim.after_treason() end
 				app.save()
 				app.go("map")
 			end } } })
 	else
-		app.popup({ title = "The death of " .. name,
-			text = name .. " dies on the field. With no grown heir, the house ends here.\n\nThe tale returns to the start of this season.",
+		app.popup({ title = "The death of " .. name, scene = "ev_funeral",
+			text = cause .. "\n\nWith no grown heir, the house ends here. The tale returns to the start of this season.",
 			mood = "bad", buttons = { { "Return to the season's start", function()
 				app.load_checkpoint()
 				if S().pending_battle then app.after_week() else app.go("map") end
