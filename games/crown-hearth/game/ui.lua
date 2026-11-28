@@ -35,6 +35,11 @@ function M.init()
 	gui.set_color(M.root, M.COL.clear)
 end
 
+-- the texture cache's bookkeeping lives up here so clear() resets the real table
+-- (it was declared below clear(), so clear() reset a stray global and nothing was ever unloaded)
+local tex_order = {}
+local frame_used = {}
+
 function M.clear()
 	for i = #nodes, 1, -1 do gui.delete_node(nodes[i]) end
 	nodes = {}
@@ -51,9 +56,23 @@ end
 ------------------------------------------------------------------------------
 -- textures (loaded on demand from bundled resources)
 ------------------------------------------------------------------------------
-local tex_order = {}
-local frame_used = {}
-local KEEP = { ui_ = true }   -- UI chrome stays loaded
+-- The GUI holds at most 128 textures (max_dynamic_textures in main.gui). Keep well under it:
+-- drop the oldest textures the current screen isn't using, paintings first, then UI icons.
+local SOFT_CAP, HARD_CAP = 70, 110
+local CHROME = { ui_parchment = true, ui_dark = true, ui_wood = true, ui_frame = true, ui_round = true, ui_circle = true, ui_vignette = true }
+local function evict(cap, include_ui)
+	local i = 1
+	while #tex_order > cap and i <= #tex_order do
+		local old = tex_order[i]
+		local is_ui = old:sub(1, 3) == "ui_"
+		if not frame_used[old] and not CHROME[old] and (include_ui or not is_ui) then
+			gui.delete_texture(old); textures[old] = nil; table.remove(tex_order, i)
+		else
+			i = i + 1
+		end
+	end
+end
+M.texture_count = function() return #tex_order end
 function M.texture(id, path)
 	frame_used[id] = true
 	if textures[id] then return id end
@@ -61,19 +80,17 @@ function M.texture(id, path)
 	if not ok or not data then return nil end
 	local img = image.load(data, { premultiply_alpha = true })
 	if not img then return nil end
-	gui.new_texture(id, img.width, img.height, img.type, img.buffer, false)
+	evict(SOFT_CAP, false)
+	evict(HARD_CAP - 1, true)
+	local made = gui.new_texture(id, img.width, img.height, img.type, img.buffer, false)
+	if not made then
+		-- full anyway: free everything this screen doesn't need and try once more
+		evict(0, true)
+		made = gui.new_texture(id, img.width, img.height, img.type, img.buffer, false)
+		if not made then return nil end
+	end
 	textures[id] = true
 	table.insert(tex_order, id)
-	-- keep GPU memory bounded: drop the oldest texture not used on the current screen
-	local i = 1
-	while #tex_order > 60 and i <= #tex_order do
-		local old = tex_order[i]
-		if not KEEP[old:sub(1, 3)] and not frame_used[old] then
-			gui.delete_texture(old); textures[old] = nil; table.remove(tex_order, i)
-		else
-			i = i + 1
-		end
-	end
 	return id
 end
 local function ui_tex(name) return M.texture("ui_" .. name, "/assets/ui/" .. name .. ".png") end
