@@ -145,12 +145,13 @@ SC.gift = function(a)
 	for _, g in ipairs(order) do
 		local known = n.known_gift and n.known_gift[g]
 		local hint = known and ("  - they " .. (known == "ok" and "don't mind it" or (known .. " it"))) or ""
-		ui.button(D.GIFT_BY_ID[g].name .. " x" .. counts[g].n .. hint, 60, y, 600, 86, function()
+		ui.button("           " .. D.GIFT_BY_ID[g].name .. " x" .. counts[g].n .. hint, 60, y, 600, 86, function()
 			st.visit.acted[n.id .. "gift"] = true
 			local text, mood = sim.give_gift(n, counts[g].idx)
 			app.save()
 			app.msg(text, mood, n.first, function() app.go("talk", a.back) end)
 		end, { align = "left", font = F.small })
+		ui.item_icon("g_" .. g, 70, y + 8, 70)
 		y = y + 100
 	end
 end
@@ -356,7 +357,8 @@ SC.character = function(a)
 			app.save(); app.refresh()
 		end, { style = "ghost" })
 		ui.ink(D.SLOT_NAMES[slot] .. ":", 56, y + 10, 160, { font = F.small, color = C.ink2 })
-		ui.ink(desc, 200, y + 10, 480, { font = F.small })
+		if it then ui.item_icon(id, 196, y + 3, 46) end
+		ui.ink(desc, 250, y + 10, 430, { font = F.small })
 		y = y + 54
 	end
 	-- perks
@@ -366,25 +368,69 @@ SC.character = function(a)
 	ui.text("Perks: " .. (#perks > 0 and table.concat(perks, ", ") or "none yet - gain a level"), 50, 1110, 620, { font = F.small, color = C.gold })
 end
 
+local function stat_text(it)
+	local b = {}
+	for _, k in ipairs({ "atk", "def", "str", "agi", "endu", "int", "cha", "cun" }) do
+		if it[k] then table.insert(b, (it[k] > 0 and "+" or "") .. it[k] .. " " .. (k == "atk" and "attack" or (k == "def" and "defence" or D.STAT_NAMES[k] or k))) end
+	end
+	return table.concat(b, ", ")
+end
+
 SC.bag = function()
 	local st = S()
+	local p = st.player
 	ui.background("loc_market", 0.6)
 	app.header("Bag", function() app.go("map") end)
 	ui.panel("parchment", 24, 150, 672, 1080)
-	local y = 184
-	ui.ink("Healing draughts: " .. st.inventory.potions, 56, y, 600, { font = F.bold }); y = y + 56
+	local T, G = 112, 14
+	local function tile(id, x, y, count, on_tap, glow)
+		ui.button("", x, y, T, T, on_tap, { style = "ghost" })
+		if glow then ui.box(x - 4, y - 4, T + 8, T + 8, C.gold) end
+		ui.item_icon(id, x, y, T)
+		if count and count > 1 then
+			ui.box(x + T - 40, y + T - 34, 40, 34, vmath.vector4(0.12, 0.08, 0.05, 0.9))
+			ui.text("x" .. count, x + T - 40, y + T - 34, 40, { font = F.small, align = "center" })
+		end
+	end
+	local function grid(list, y0)
+		local y = y0
+		for i, e in ipairs(list) do
+			local col = (i - 1) % 5
+			if i > 1 and col == 0 then y = y + T + G end
+			tile(e.id, 50 + col * (T + G), y, e.count, e.tap, e.glow)
+		end
+		return y + T + G
+	end
+	local y = 176
+	ui.ink("Healing draughts and gifts", 56, y, 600, { font = F.bold }); y = y + 44
+	local list = {}
+	if st.inventory.potions > 0 then
+		table.insert(list, { id = "potion", count = st.inventory.potions, tap = function()
+			app.msg("Drink one in combat to restore 45% of your health. You have " .. st.inventory.potions .. ".", "info", "Healing draught") end })
+	end
 	local counts, order = {}, {}
 	for _, g in ipairs(st.inventory.gifts) do if not counts[g] then counts[g] = 0; table.insert(order, g) end counts[g] = counts[g] + 1 end
-	ui.ink("Gifts", 56, y, 600, { font = F.bold }); y = y + 42
-	if #order == 0 then ui.ink("None. Buy them at the market.", 56, y, 600, { font = F.small, color = C.ink2 }); y = y + 40 end
-	for _, g in ipairs(order) do ui.ink(D.GIFT_BY_ID[g].name .. " x" .. counts[g], 56, y, 600, { font = F.small }); y = y + 34 end
-	y = y + 20
-	ui.ink("Gear", 56, y, 600, { font = F.bold }); y = y + 42
+	for _, g in ipairs(order) do
+		table.insert(list, { id = "g_" .. g, count = counts[g], tap = function()
+			app.msg("A gift. Give it while talking to someone. Everyone has favourites.", "info", D.GIFT_BY_ID[g].name) end })
+	end
+	if #list == 0 then ui.ink("Nothing yet. The market sells draughts and gifts.", 56, y, 600, { font = F.small, color = C.ink2 }); y = y + 50
+	else y = grid(list, y) end
+	y = y + 6
+	ui.ink("Gear (gold = worn)", 56, y, 600, { font = F.bold }); y = y + 44
+	list = {}
 	for _, id in ipairs(st.inventory.items) do
 		local it = D.ITEM_BY_ID[id]
-		local _, h = ui.ink(it.name .. (it.lore and (" - " .. it.lore) or ""), 56, y, 600, { font = F.small, color = it.unique and vmath.vector4(0.5, 0.2, 0.05, 1) or nil })
-		y = y + h + 6
+		local worn = p.equip[it.slot] == id
+		table.insert(list, { id = id, glow = worn, tap = function()
+			local body = D.SLOT_NAMES[it.slot] .. ". " .. stat_text(it) .. "." .. (it.lore and ("\n\n" .. it.lore) or "")
+			if worn then body = body .. "\n\nYou are wearing it." end
+			app.msg(body, it.unique and "love" or "info", it.name)
+		end })
 	end
+	if #list == 0 then ui.ink("Nothing but the clothes on your back.", 56, y, 600, { font = F.small, color = C.ink2 })
+	else grid(list, y) end
+	ui.ink("Change what you wear from the You screen.", 56, 1180, 600, { font = F.small, color = C.ink2, align = "center" })
 end
 
 ------------------------------------------------------------------------------
@@ -400,10 +446,12 @@ SC.shop = function(a)
 		ui.button(t[2], 24 + (i - 1) * 228, 190, 216, 70, function() app.go("shop", { tab = t[1] }) end, { selected = a.tab == t[1], font = F.small })
 	end
 	local y = 280
-	local function item_row(name, desc, price, fn)
+	local function item_row(name, desc, price, fn, icon)
 		ui.panel("parchment", 24, y, 672, 100)
-		ui.ink(name, 50, y + 14, 440, { font = F.bold })
-		ui.ink(desc, 50, y + 52, 440, { font = F.small, color = C.ink2 })
+		local tx = icon and 130 or 50
+		if icon then ui.item_icon(icon, 40, y + 10, 80) end
+		ui.ink(name, tx, y + 14, 500 - tx, { font = F.bold })
+		ui.ink(desc, tx, y + 52, 500 - tx, { font = F.small, color = C.ink2 })
 		ui.button(price .. "c", 520, y + 16, 156, 68, fn, { enabled = st.coin >= price, font = F.small })
 		y = y + 110
 	end
@@ -418,15 +466,15 @@ SC.shop = function(a)
 			end
 			item_row(it.name, D.SLOT_NAMES[it.slot] .. ": " .. table.concat(b, ", "), sim.price(it.cost), function()
 				sim.buy_item(it.id); ui.sfx("good"); ui.float("-" .. sim.price(it.cost), 600, y, C.coin); app.save(); app.refresh()
-			end)
+			end, it.id)
 		end
 	elseif a.tab == "gifts" then
 		for _, g in ipairs(D.GIFTS) do
-			item_row(g.name, "A gift. Everyone has favourites.", sim.price(g.cost), function() sim.buy_gift(g.id); ui.sfx("good"); app.save(); app.refresh() end)
+			item_row(g.name, "A gift. Everyone has favourites.", sim.price(g.cost), function() sim.buy_gift(g.id); ui.sfx("good"); app.save(); app.refresh() end, "g_" .. g.id)
 		end
 	else
 		item_row("Healing draught", "Drink in combat to restore 45% health. You have " .. st.inventory.potions .. ".", sim.price(15), function()
-			sim.buy_potion(); ui.sfx("good"); app.save(); app.refresh() end)
+			sim.buy_potion(); ui.sfx("good"); app.save(); app.refresh() end, "potion")
 	end
 end
 

@@ -109,6 +109,12 @@ function M.panel(kind, x, y, w, h, color)
 	return n
 end
 
+-- painted item / gift tile (top-left x, y)
+function M.item_icon(id, x, y, size)
+	local t = M.texture("ui_it_" .. id, "/assets/ui/it_" .. id .. ".png")
+	return M.img(t, x, y, size, size)
+end
+
 function M.icon(name, cx, cy, size, color)
 	local n = M.box(cx - size / 2, cy - size / 2, size, size, color or M.COL.gold)
 	local t = ui_tex(name)

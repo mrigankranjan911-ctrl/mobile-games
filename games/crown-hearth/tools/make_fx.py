@@ -122,9 +122,6 @@ def streak():
 if __name__ == "__main__":
     radial("fx_glow", 64, (255, 255, 255), 1.6)
     radial("fx_spark", 24, (255, 255, 255), 3.0)
-    puff(); bird(); eye(); carriage(); streak()
+    puff(); bird(); eye(); streak()
     leaf("fx_leaf1", (120, 150, 50)); leaf("fx_leaf2", (200, 120, 40))
-    walker("fx_walk1", (150, 40, 40)); walker("fx_walk2", (50, 80, 140))
-    walker("fx_walk3", (200, 170, 90), dress=True); walker("fx_walk4", (70, 110, 60), hood=(70, 110, 60))
-    walker("fx_walk5", (120, 60, 130), dress=True); walker("fx_walk6", (110, 85, 60), hood=(90, 70, 50))
     print("ok")

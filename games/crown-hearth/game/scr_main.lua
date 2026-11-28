@@ -104,7 +104,7 @@ local function stop_editing()
 end
 
 -- a row of colour swatches; list entries are { name, tint } (tint nil = natural)
-local NORMS = { hair = 0.72, eyes = 0.45, lips = 0.75, skin = 0.85, brow = 0.75 }
+local NORMS = { hair = 0.8, skin = 0.85 }
 local function swatches(label, y, list, key, norm)
 	ui.ink(label, 50, y + 12, 150, { font = F.small })
 	local n = #list
@@ -182,14 +182,11 @@ SC.create = function()
 		ui.ink(cls.desc .. "\n" .. table.concat(lines, "   "), 50, 962, 620, { font = F.small, align = "center", color = C.ink2 })
 	else
 		local st = FD.STYLES[cr.look.style]
-		chooser("Hairstyle", 590, st.name, function() cr.look.style = (cr.look.style - 2) % #FD.STYLES + 1; app.refresh() end,
+		chooser("Hairstyle", 610, st.name, function() cr.look.style = (cr.look.style - 2) % #FD.STYLES + 1; app.refresh() end,
 			function() cr.look.style = cr.look.style % #FD.STYLES + 1; app.refresh() end)
-		swatches("Hair colour", 672, FD.HAIR, "hair", NORMS.hair)
-		chooser("Brows", 742, FD.BROW[cr.look.brow][1], function() cr.look.brow = (cr.look.brow - 2) % #FD.BROW + 1; app.refresh() end,
-			function() cr.look.brow = cr.look.brow % #FD.BROW + 1; app.refresh() end)
-		swatches("Skin", 822, FD.SKIN[race.id], "skin", NORMS.skin)
-		swatches("Eyes", 892, FD.EYES, "eyes", NORMS.eyes)
-		swatches("Lips", 962, FD.LIPS, "lips", NORMS.lips)
+		swatches("Hair colour", 710, face.hairs(race.id), "hair", NORMS.hair)
+		swatches("Skin", 800, face.skins(race.id), "skin", NORMS.skin)
+		ui.ink(race.name .. ": hair colours and skin tones change with your race, and so do the ears.", 50, 900, 620, { font = F.small, align = "center", color = C.ink2 })
 	end
 	ui.button("Randomise", 30, 1090, 210, 96, function()
 		stop_editing()
@@ -221,14 +218,10 @@ SC.restyle = function(a)
 	face.draw(p.look, p.race, p.sex, 200, 140, 320)
 	ui.panel("parchment", 24, 500, 672, 500)
 	local FDs = FD.STYLES[p.look.style]
-	chooser("Hairstyle", 520, FDs.name, function() p.look.style = (p.look.style - 2) % #FD.STYLES + 1; app.refresh() end,
+	chooser("Hairstyle", 540, FDs.name, function() p.look.style = (p.look.style - 2) % #FD.STYLES + 1; app.refresh() end,
 		function() p.look.style = p.look.style % #FD.STYLES + 1; app.refresh() end)
-	swatches("Hair colour", 602, FD.HAIR, "hair", NORMS.hair)
-	chooser("Brows", 672, FD.BROW[p.look.brow][1], function() p.look.brow = (p.look.brow - 2) % #FD.BROW + 1; app.refresh() end,
-		function() p.look.brow = p.look.brow % #FD.BROW + 1; app.refresh() end)
-	swatches("Skin", 752, FD.SKIN[p.race], "skin", NORMS.skin)
-	swatches("Eyes", 822, FD.EYES, "eyes", NORMS.eyes)
-	swatches("Lips", 892, FD.LIPS, "lips", NORMS.lips)
+	swatches("Hair colour", 640, face.hairs(p.race), "hair", NORMS.hair)
+	swatches("Skin", 730, face.skins(p.race), "skin", NORMS.skin)
 	ui.button("Done", 170, 1060, 380, 96, function() app.save(); app.go("character", { back = a.back }) end, { font = F.head })
 end
 

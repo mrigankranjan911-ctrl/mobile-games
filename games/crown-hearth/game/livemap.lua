@@ -16,6 +16,17 @@ local ROUTES = {
 	tavern = { { 300, 742 }, { 250, 722 }, { 215, 712 } },
 	cottage = { { 150, 833 }, { 135, 880 }, { 150, 960 }, { 178, 1012 } },
 }
+-- painted sprites (art pack batch D), all facing right: name, width/height ratio, height on the map
+local PEOPLE = {
+	{ "fx_p1", 38 / 72, 30 }, { "fx_p2", 40 / 72, 30 }, { "fx_p3", 42 / 72, 30 }, { "fx_p4", 36 / 72, 31 },
+	{ "fx_p5", 39 / 72, 30 }, { "fx_p6", 41 / 72, 30 }, { "fx_p7", 50 / 72, 22 }, { "fx_p8", 47 / 72, 30 },
+}
+local VEHICLES = {
+	{ "fx_coach", 64, 116 / 200, "castle", 16 },
+	{ "fx_knight", 40, 229 / 200, "castle", 22 },
+	{ "fx_wagon", 62, 118 / 200, "south", 13 },
+	{ "fx_oxcart", 58, 107 / 200, "cottage", 9 },
+}
 local WALK_ROUTES = { "castle", "chapel", "guild", "south", "south", "bridge", "tavern", "cottage", "chapel", "guild" }
 
 local WINDOWS = {
@@ -113,17 +124,22 @@ function M.draw(slot)
 	local count = deep and 1 or (night and 4 or 10)
 	for i = 1, count do
 		local route = WALK_ROUTES[(i - 1) % #WALK_ROUTES + 1]
+		local P = PEOPLE[math.random(#PEOPLE)]
+		local h = P[3]
 		local w = {
 			route = route, d = rnd(0, LEN[route].total), dir = (math.random() < 0.5) and 1 or -1,
-			speed = rnd(10, 16), bob = rnd(0, 6),
-			n = sprite("fx_walk" .. math.random(6), 0, 0, 16, 29, vmath.vector4(1, 1, 1, 0)),
+			speed = rnd(9, 14), bob = rnd(0, 6), lift = h / 2,
+			n = sprite(P[1], 0, 0, h * P[2], h, vmath.vector4(1, 1, 1, 0)),
 		}
 		table.insert(walkers, w)
 	end
-	local cart
+	local carts = {}
 	if not night then
-		cart = { route = "castle", d = rnd(0, LEN.castle.total), dir = (math.random() < 0.5) and 1 or -1, speed = 18,
-			n = sprite("fx_cart", 0, 0, 60, 28, vmath.vector4(1, 1, 1, 0)) }
+		for _, V in ipairs(VEHICLES) do
+			local w, h = V[2], V[2] * V[3]
+			table.insert(carts, { route = V[4], d = rnd(0, LEN[V[4]].total), dir = (math.random() < 0.5) and 1 or -1, speed = V[5],
+				lift = h / 2 - 2, n = sprite(V[1], 0, 0, w, h, vmath.vector4(1, 1, 1, 0)) })
+		end
 	end
 
 	-- birds over the hills by day
@@ -211,7 +227,7 @@ function M.draw(slot)
 			gui.set_scale(p.n, vmath.vector3(sc, sc, 1))
 			gui.set_color(p.n, vmath.vector4(1, 1, 1, math.sin(f * math.pi) * 0.75))
 		end
-		local function move(a, width)
+		local function move(a)
 			local L = LEN[a.route].total
 			a.d = a.d + a.dir * a.speed * dt
 			if a.d > L or a.d < 0 then
@@ -221,14 +237,13 @@ function M.draw(slot)
 			end
 			local x, y, dx = point_on(a.route, a.d)
 			local bob = a.bob and math.abs(math.sin(t * 9 + a.bob)) * 1.5 or 0
-			gui.set_position(a.n, v3(x, y - bob - (width and 12 or 13)))
+			gui.set_position(a.n, v3(x, y - bob - a.lift))
 			local face = (dx * a.dir) >= 0 and 1 or -1
-			if width then face = -face end   -- the carriage art faces left
 			gui.set_scale(a.n, vmath.vector3(face, 1, 1))
 			gui.set_color(a.n, vmath.vector4(1, 1, 1, fade_alpha(a.d, L, 18)))
 		end
 		for _, w in ipairs(walkers) do move(w) end
-		if cart then move(cart, true) end
+		for _, c in ipairs(carts) do move(c) end
 		if #birds > 0 then
 			if flock.wait > 0 then flock.wait = flock.wait - dt
 			else
