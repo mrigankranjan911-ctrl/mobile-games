@@ -462,6 +462,10 @@ function M.migrate()
 	for _, n in ipairs(S.npcs) do
 		local c = n.p and by_p[n.p]
 		if c and c.east and not n.east and n.status ~= "lover" and n.status ~= "spouse" then n.east = true end
+		-- written out of the game (owner's cut, 0.9.2): gone from every map, unless she's yours or mother to your child
+		if c and c.retired and n.sched and n.status ~= "lover" and n.status ~= "spouse" and #(n.children or {}) == 0 then
+			n.sched = nil; n.gone = true
+		end
 	end
 	local keeper, king, queen
 	for _, n in ipairs(S.npcs) do
