@@ -216,6 +216,7 @@ end
 ------------------------------------------------------------------------------
 function M.battle_new(plan)
 	local r = S.war.raid
+	if not r then return nil end
 	local war = r.war
 	local enemy = r.size * M.RAIDER_POWER * (war == 3 and 1.3 or 1)
 	local b = {

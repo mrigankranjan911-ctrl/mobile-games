@@ -181,10 +181,19 @@ function M.child_portrait(c)
 end
 
 local CHILD_NAMES = { m = { "Edmund", "Tom", "Finn", "Hugo", "Alaric", "Ned", "Kit", "Oren" }, f = { "Ada", "Lily", "Mira", "Elsie", "Bree", "Nora", "Ivy", "Lena" } }
+-- no two of your children share a first name while there are names to spare
+function M.fresh_child_name(sex)
+	local used = {}
+	for _, id in ipairs(S.player_children or {}) do local c = S.npcs[id]; if c then used[c.first] = true end end
+	local free = {}
+	for _, nm in ipairs(CHILD_NAMES[sex]) do if not used[nm] then table.insert(free, nm) end end
+	return pick(#free > 0 and free or CHILD_NAMES[sex])
+end
+
 local function new_child(parent_a, parent_b, house)
 	local sex = chance(0.5) and "m" or "f"
 	local c = {
-		id = #S.npcs + 1, first = pick(CHILD_NAMES[sex]), house = house, race = parent_a.race or S.player.race, sex = sex,
+		id = #S.npcs + 1, first = M.fresh_child_name(sex), house = house, race = parent_a.race or S.player.race, sex = sex,
 		child = true, age = 0, rank = 1, prof = "child", alive = true, met = false, status = "family",
 		likes = {}, children = {}, known = {}, parents = { parent_a.id or "P", parent_b.id or "P" },
 		affection = 50, attraction = 0, trust = 50, respect = 0,
@@ -322,6 +331,53 @@ function M.heir()
 		if c and c.alive and (c.age or 0) >= 18 and (not best or c.age > best.age) then best = c end
 	end
 	return best
+end
+
+-- what each child is doing: a path picked once at birth, told by age
+local CHILD_PATHS = {
+	arms = { "Plays at swords in the yard", "A page in the barracks, learning the sword", "Squire to a knight", "A knight of the realm" },
+	letters = { "Always under a desk with a book", "Learning letters at the chapel school", "Apprentice scribe", "A scholar and clerk" },
+	faith = { "Sings at chapel louder than anyone", "A chapel acolyte", "A novice of the temple", "A priest of the Dawn" },
+	trade = { "Counts coins for fun", "Running errands in the market", "Apprenticed to a merchant", "A merchant with their own stall" },
+	craft = { "Builds things out of everything", "Underfoot at the smithy", "Apprenticed to a craftsman", "A master of their craft" },
+	wilds = { "Never home before dark", "Tracking deer with the foresters", "Apprentice ranger", "A ranger of the border" },
+	court = { "Raised in the royal nursery", "Tutored with the royal children", "Learning statecraft at court", "A royal at court" },
+}
+local PATH_KEYS = { "arms", "letters", "faith", "trade", "craft", "wilds" }
+function M.child_story(c)
+	if not c.path then c.path = c.royal and "court" or PATH_KEYS[(c.id * 7 + (c.age or 0)) % #PATH_KEYS + 1] end
+	local age = c.age or 0
+	if age < 3 then return "A baby in the nursery" end
+	local t = CHILD_PATHS[c.path] or CHILD_PATHS.arms
+	if age < 8 then return t[1] elseif age < 13 then return t[2] elseif age < 18 then return t[3] end
+	return "Grown: " .. t[4]
+end
+function M.child_tag(c, heir)
+	if c.secret then return "Your secret: raised as the King's child", vmath and vmath.vector4(0.6, 0.15, 0.3, 1) end
+	if heir and heir.id == c.id then return "Your heir", vmath and vmath.vector4(0.55, 0.38, 0.05, 1) end
+	if c.adopted then return "Adopted", vmath and vmath.vector4(0.3, 0.35, 0.45, 1) end
+	local mom = M.child_mother(c)
+	if mom and mom.status ~= "spouse" then return "Born out of wedlock", vmath and vmath.vector4(0.4, 0.32, 0.25, 1) end
+end
+-- the other parent (the mother, unless you are)
+function M.child_mother(c)
+	if not c.parents then return nil end
+	for _, id in ipairs(c.parents) do if id ~= "P" and S.npcs[id] then return S.npcs[id] end end
+end
+function M.children_sorted()
+	local out = {}
+	for _, id in ipairs(S.player_children) do local c = S.npcs[id]; if c and c.alive then table.insert(out, c) end end
+	table.sort(out, function(a, b) if (a.age or 0) ~= (b.age or 0) then return (a.age or 0) > (b.age or 0) end return a.id < b.id end)
+	return out
+end
+function M.children_summary()
+	local t = { total = 0, sons = 0, daughters = 0, grown = 0 }
+	for _, c in ipairs(M.children_sorted()) do
+		t.total = t.total + 1
+		if c.sex == "m" then t.sons = t.sons + 1 else t.daughters = t.daughters + 1 end
+		if (c.age or 0) >= 18 then t.grown = t.grown + 1 end
+	end
+	return t
 end
 
 -- the player has died: play on as the heir. Returns the heir, or nil if the line ends.
@@ -968,7 +1024,14 @@ function M.romance_options(n)
 		-- a commoner doesn't risk his head over a princess's belly; a governor might
 		local royal_risk = n.role == "princess" and n.status ~= "spouse" and S.act ~= 2
 		if n.sex ~= S.player.sex and not royal_risk then
-			add("child", "Try for a child", bed and not (n.pregnant or S.player.pregnant), not bed and "Evening or night" or "Already expecting")
+			local mother = n.sex == "f" and n or S.player
+			local why
+			if not bed then why = "Evening or night"
+			elseif n.pregnant or S.player.pregnant then why = "Already expecting"
+			elseif M.recovering(mother) then why = "Recovering from the last birth: " .. M.weeks_text(mother.recover_until - S.week)
+			elseif not M.fertile(mother) then why = (mother == n and n.first or "You") .. " can no longer have children"
+			elseif n.tried_week == S.week then why = "Once a " .. (S.act == 2 and "season" or "week") end
+			add("child", "Try for a child", why == nil, why)
 		elseif n.status == "spouse" then
 			add("adopt", "Adopt a foundling (30c)", S.coin >= 30, "Not enough coin")
 		end
@@ -1056,19 +1119,20 @@ function M.romance(n, kind)
 		return "You spend the night together.\n\n[ the scene fades ]", "love"
 	elseif kind == "child" then
 		M.add_affection(n, 4)
-		local base = M.has_perk("hearth") and 0.65 or 0.35
-		if chance(base + M.eff("endu") * 0.02) then
-			local due = S.week + (S.act == 2 and 36 or 12)
+		n.tried_week = S.week
+		local base = M.has_perk("hearth") and 0.40 or 0.20
+		if chance(base + M.eff("endu") * 0.01) then
+			local due = S.week + 36
 			if n.sex == "f" then n.pregnant = { with = "P", due = due } else S.player.pregnant = { with = n.id, due = due } end
 			log((n.sex == "f" and (n.first .. " is") or "You are") .. " expecting a child.", "love")
 			local affair = (n.group == "royal") and IN.on_conceive(n) or ((n.married and n.status ~= "spouse") and "\n\nThere will be questions about the father." or "")
 			return "[ the scene fades ]\n\nWeeks later the news comes: " .. (n.sex == "f" and (n.first .. " is") or "you are") ..
-				" with child. Due in " .. (S.act == 2 and "three seasons." or "12 weeks.") .. affair, "love"
+				" with child. Due in " .. (S.act == 2 and "three seasons." or "about nine months.") .. affair, "love"
 		end
 		return "[ the scene fades ]\n\nNo child this time.", "info"
 	elseif kind == "adopt" then
 		S.coin = S.coin - 30
-		local c = new_child(n, { id = "P" }, n.house); c.age = rnd(1, 6)
+		local c = new_child(n, { id = "P" }, n.house); c.age = rnd(1, 6); c.adopted = true
 		table.insert(S.player_children, c.id); table.insert(n.children, c.id)
 		log("You and " .. n.first .. " adopted " .. c.first .. ".", "love")
 		return "You and " .. n.first .. " take in " .. c.first .. ", a foundling from the chapel.", "love"
@@ -1156,9 +1220,25 @@ end
 ------------------------------------------------------------------------------
 -- end of week
 ------------------------------------------------------------------------------
+function M.weeks_text(w)
+	if S.act == 2 then local s = math.max(1, math.ceil(w / 13)); return s .. (s == 1 and " more season" or " more seasons") end
+	return w .. (w == 1 and " more week" or " more weeks")
+end
+
+-- a mother can't conceive again for a year after a birth
+M.RECOVERY_WEEKS = 52
+function M.recovering(n) return n.recover_until and S.week < n.recover_until end
+-- fertility fades with age (long-lived races keep it far longer)
+local FERTILE_UNTIL = { human = 44, halfling = 46, orc = 44, dwarf = 120, elf = 600, fae = 400 }
+function M.fertile(n)
+	if n.sex ~= "f" then return true end
+	return (n.age or 30) <= (FERTILE_UNTIL[n.race] or 44)
+end
+
 local function births()
 	local p = S.player
 	local function deliver(other)
+		if other.sex == "f" then other.recover_until = S.week + M.RECOVERY_WEEKS else p.recover_until = S.week + M.RECOVERY_WEEKS end
 		local c = new_child(other, { id = "P" }, other.house)
 		c.parents = { "P", other.id }
 		table.insert(other.children, c.id); table.insert(S.player_children, c.id)
@@ -1183,6 +1263,7 @@ local function births()
 				local o = S.npcs[n.pregnant.with]
 				if o then
 					local c = new_child(n, o, n.house)
+					n.recover_until = S.week + M.RECOVERY_WEEKS
 					table.insert(n.children, c.id); table.insert(o.children, c.id)
 					if n.met then log(n.first .. " and " .. o.first .. " welcome a baby, " .. c.first .. ".", "info") end
 				end
@@ -1270,9 +1351,9 @@ local function npc_life()
 				link_couple(n, o, true)
 				if n.met or o.met then log(n.first .. " and " .. o.first .. " are married.", "info") end
 			end
-			if o and n.married and n.sex ~= o.sex and not n.pregnant and not o.pregnant and chance(0.02) then
-				local carrier = n.sex == "f" and n or o
-				carrier.pregnant = { with = (carrier == n) and o.id or n.id, due = S.week + (S.act == 2 and 36 or 12) }
+			local carrier = n.sex == "f" and n or o
+			if o and n.married and n.sex ~= o.sex and not n.pregnant and not o.pregnant and not M.recovering(carrier) and M.fertile(carrier) and chance(0.02) then
+				carrier.pregnant = { with = (carrier == n) and o.id or n.id, due = S.week + 36 }
 			end
 		end
 	end

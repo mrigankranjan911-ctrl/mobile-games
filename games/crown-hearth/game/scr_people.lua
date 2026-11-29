@@ -344,23 +344,55 @@ SC.household = function(a)
 		local o = sim.npc(st.player.pregnant.with)
 		ui.text("You are expecting a child with " .. (o and o.first or "?") .. ".", 40, y + 10, 640, { color = C.love }); y = y + 60
 	end
-	for _, cid in ipairs(st.player_children) do
-		local c = sim.npc(cid)
-		if c then
-			any = true
-			local o = c.parents and sim.npc(c.parents[2])
-			ui.panel("parchment", 30, y, 660, 104)
-			ui.portrait(sim.child_portrait(c), 46, y + 10, 84)
-			ui.ink(c.first .. " " .. c.house .. ", age " .. c.age, 150, y + 14, 520, { font = F.bold })
-			ui.ink(c.secret and ("Your secret, raised as the King's")
-				or (o and ("Your child with " .. o.first) or "Your child"), 150, y + 54, 520, { font = F.small, color = c.secret and vmath.vector4(0.6, 0.15, 0.3, 1) or C.ink2 })
-			y = y + 116
-		end
+	-- the children have their own page now: one line here
+	local kids = #st.player_children
+	if kids > 0 then
+		any = true
+		ui.button("Your children (" .. kids .. ")", 30, y, 660, 90, function() app.go("family", { back = { name = "household", args = a } }) end, { font = F.bold })
+		y = y + 104
 	end
 	if not any then
 		ui.panel("dark", 30, y, 660, 120)
 		ui.text("Your cottage is quiet. For now.", 30, y + 40, 660, { align = "center", color = C.dim })
 		y = y + 130
+	end
+	ui.scroll_end(y - top)
+end
+
+------------------------------------------------------------------------------
+-- FAMILY: every child you have, how old, who their mother is, what they're doing
+------------------------------------------------------------------------------
+SC.family = function(a)
+	local st = S()
+	ui.background(app.on_east() and "loc_keep_done" or "loc_home", 0.55)
+	app.header("Your children", function()
+		local b = a.back
+		if b then app.go(b.name, b.args) else app.go("map") end
+	end)
+	local kids = sim.children_summary()
+	local heir = sim.heir()
+	ui.panel("dark", 24, 146, 672, 96)
+	ui.text(kids.total .. (kids.total == 1 and " child: " or " children: ") .. kids.sons .. (kids.sons == 1 and " son, " or " sons, ") .. kids.daughters ..
+		(kids.daughters == 1 and " daughter" or " daughters") .. (kids.grown > 0 and (", " .. kids.grown .. " grown") or ""), 44, 158, 632, { font = F.small })
+	ui.text(heir and ("Your heir: " .. heir.first .. ", " .. heir.age) or "No heir yet: the eldest child of 18 or more inherits.", 44, 196, 632,
+		{ font = F.small, color = heir and C.gold or C.dim })
+	if kids.total == 0 then
+		ui.text("No children yet.", 40, 400, 640, { align = "center", color = C.dim })
+		return
+	end
+	local y = ui.scroll_begin("family", 0, 256, 720, 980) + 6
+	local top = y
+	for _, c in ipairs(sim.children_sorted()) do
+		local mom = sim.child_mother(c)
+		local tag, tagc = sim.child_tag(c, heir)
+		ui.panel("parchment", 24, y, 672, 150)
+		ui.portrait(sim.child_portrait(c), 40, y + 14, 96)
+		ui.ink(c.first .. " " .. c.house, 152, y + 12, 400, { font = F.bold })
+		ui.ink(c.age .. (c.sex == "m" and " - son" or " - daughter"), 520, y + 16, 160, { font = F.small, align = "right", color = C.ink2 })
+		ui.ink((mom and mom.sex == "m" and "Father: " or "Mother: ") .. (mom and sim.full_name(mom) or "unknown") .. (mom and not mom.alive and " (died)" or ""), 152, y + 50, 528, { font = F.small, color = C.ink2 })
+		ui.ink(sim.child_story(c), 152, y + 82, 528, { font = F.small })
+		if tag then ui.ink(tag, 152, y + 114, 528, { font = F.small, color = tagc }) end
+		y = y + 162
 	end
 	ui.scroll_end(y - top)
 end
@@ -405,6 +437,9 @@ SC.character = function(a)
 	app.header(p.name, function() if a.back == "location" then app.go("location", { loc = st.here }) else app.go("map") end end)
 	app.player_badge(80, 168, 70)
 	ui.button("Change look", 540, 222, 150, 40, function() app.go("restyle", { back = a.back }) end, { font = F.small })
+	if #st.player_children > 0 then
+		ui.button("Children", 220, 222, 150, 40, function() app.go("family", { back = { name = "character", args = a } }) end, { font = F.small })
+	end
 	if p.bg then
 		ui.button("Your story", 380, 222, 150, 40, function()
 			app.msg(p.bg.bio .. (#p.bg.traits > 0 and ("\n\n" .. table.concat(p.bg.traits, " - ")) or ""), "info", p.name)

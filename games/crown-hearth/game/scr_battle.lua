@@ -60,6 +60,8 @@ SC.raid = function(a)
 		y = y + 150
 	end
 	local function fight(plan)
+		-- a second tap can land after the raid is already settled
+		if not (st.war and st.war.raid) then st.pending_battle = nil; app.go("map") return end
 		W.battle_new(plan)
 		st.pending_battle = nil
 		app.save()
