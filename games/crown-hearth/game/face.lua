@@ -6,6 +6,7 @@ local ui = require("game.ui")
 local FD = require("game.face_data")
 local R = require("game.face2_rects")
 local ACC = require("game.face_acc")
+local WEAR = require("game.face_wear")
 
 local M = {}
 local SIZE = R.SIZE
@@ -25,8 +26,10 @@ end
 function M.random_look(race)
 	local acc = {}
 	for _, a in ipairs(ACC.LIST) do if math.random() < 0.15 then acc[a.id] = true end end
-	return { v = 2, style = math.random(1, #FD.STYLES), hair = math.random(1, #hairs(race)), skin = math.random(1, #skins(race)), acc = acc }
+	return { v = 2, style = math.random(1, #FD.STYLES), hair = math.random(1, #hairs(race)), skin = math.random(1, #skins(race)), acc = acc,
+		beard = math.random() < 0.5 and math.random(1, #WEAR.BEARDS) or 0 }
 end
+M.BEARDS = WEAR.BEARDS
 M.ACC = ACC.LIST
 
 -- clamp a look to valid indices (after a race change, or from an older save)
@@ -41,6 +44,7 @@ function M.fix(look, race)
 	look.hair = math.max(1, math.min(look.hair or 1, #hairs(race)))
 	look.skin = math.max(1, math.min(look.skin or 1, #skins(race)))
 	look.acc = look.acc or {}
+	look.beard = math.max(0, math.min(look.beard or 0, #WEAR.BEARDS))
 	return look
 end
 
@@ -86,6 +90,11 @@ function M.draw(look, race, sex, x, y, size, opts)
 	-- skin marks darken whatever skin is beneath; the rest sit on top of hair and ears
 	for _, a in ipairs(ACC.LIST) do
 		if a.mult and look.acc[a.id] then layer(tex(sex .. "_acc_" .. a.id), ACC.RECT[sex][a.id], nil, true) end
+	end
+	-- a beard (men), tinted to the hair colour like the hair itself
+	if sex == "m" and (look.beard or 0) > 0 then
+		local b = look.beard
+		layer(tex("m_beard_" .. b), WEAR.RECT.m.beard[b], hair)
 	end
 	if n > 0 then layer(tex(sex .. "_" .. n .. "_hair"), st.hair, hair) end
 	local ear = FD.EARS[race]

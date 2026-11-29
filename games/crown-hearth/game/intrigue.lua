@@ -98,14 +98,14 @@ function M.season()
 	local t = I()
 	if t.ending_final then return {} end
 	local lines = {}
-	local scale = S.act == 2 and 1 or 0.25
+	local scale = S.act >= 2 and 1 or 0.25
 	local risk = M.risk()
 	if risk > 0 then
 		local cover = M.cover()
 		local net = (risk - cover) * scale
 		if net > 0 then
 			M.add_suspicion(math.ceil(net))
-			if S.act == 2 then table.insert(lines, { t = "Whispers at court: " .. t.suspicion .. "/100.", k = t.suspicion >= 40 and "bad" or "info" }) end
+			if S.act >= 2 then table.insert(lines, { t = "Whispers at court: " .. t.suspicion .. "/100.", k = t.suspicion >= 40 and "bad" or "info" }) end
 		else
 			M.add_suspicion(-2)
 		end
@@ -113,7 +113,7 @@ function M.season()
 		M.add_suspicion(-math.max(1, math.floor(6 * scale)))
 	end
 	t.hush = 0
-	if S.act ~= 2 then return lines end
+	if S.act < 2 then return lines end
 	-- an unwed princess carrying your child must be married before it shows
 	for _, n in ipairs(M.princesses()) do
 		if n.pregnant and n.pregnant.with == "P" and n.status ~= "spouse" and not t.warned_child then
@@ -179,7 +179,7 @@ end
 M.WEDDING_COST = 1200
 function M.hand_needs(n)
 	local needs = {}
-	if S.act ~= 2 or not PV or not PV.active() then table.insert(needs, "be a governor of the realm") return needs end
+	if S.act < 2 or not PV or not PV.active() then table.insert(needs, "be a governor of the realm") return needs end
 	if (S.favour or 0) < 65 then table.insert(needs, "Royal favour 65 (now " .. (S.favour or 0) .. ")") end
 	if PV.progress() < 0.5 then table.insert(needs, "the Eastmarch half rebuilt (now " .. math.floor(PV.progress() * 100) .. "%)") end
 	if n.affection < 60 then table.insert(needs, "her love (affection 60, now " .. math.floor(n.affection) .. ")") end
@@ -251,7 +251,7 @@ function M.invite()
 	sim.add_favour(5)
 	return true, "The Queen accepts for herself and both princesses. They will stay at Greywatch all next season. (Favour +5)"
 end
-function M.visiting() return S.act == 2 and I().visit_week == S.week end
+function M.visiting() return S.act >= 2 and I().visit_week == S.week end
 
 function M.war_chest()
 	if S.prov.treasury < M.CHEST_COST then return false, "The treasury can't spare " .. M.CHEST_COST .. " crowns." end

@@ -59,16 +59,20 @@ end
 function M.end_week()
 	local summary, ranked, outcome = sim.end_week()
 	local st = sim.state()
-	if st.act == 2 then st.where = "east" end
+	-- a new season (Act 2 on) begins at your seat
+	if st.act >= 2 then st.city = sim.seat() end
 	M.save()
-	if st.act == 2 then sys.save(M.CHECKPOINT, st) end
+	if st.act >= 2 then sys.save(M.CHECKPOINT, st) end
 	M.go("week_end", { summary = summary, ranked = ranked, outcome = outcome })
 end
 
 -- which map the player is on, and the location definitions for it
-function M.on_east() local st = sim.state(); return st and st.act == 2 and (st.where or "east") == "east" end
-function M.locations() return M.on_east() and D.LOCATIONS_EAST or D.LOCATIONS end
-function M.loc_def(id) return (M.on_east() and D.EAST_BY_ID[id]) or D.LOC_BY_ID[id] end
+function M.city() local st = sim.state(); return st and st.city or "vale" end
+function M.on_east() return M.city() == "east" end
+function M.on_capital() return M.city() == "capital" end
+function M.on_light() return sim.cities.LIGHT[M.city()] ~= nil end
+function M.locations() return sim.cities.locations(M.city()) end
+function M.loc_def(id) return sim.cities.loc_def(M.city(), id) end
 -- the painting behind a location: Eastmarch places are ruined until their site is complete
 function M.loc_bg(loc)
 	if loc.site and M.on_east() and sim.province.active() then
@@ -186,7 +190,12 @@ M.HELP = {
 	{ "The Red Hand", "Raiders from the hills grow bolder as you grow richer. Scouts warn you a season ahead with the horde's size - better scouting, a narrower guess. Keep standing troops (they cost upkeep) or call up levies when a raid comes. Fight in the field, hold the walls, or pay them off. In battle, read the horde's move and play the card that counters it." },
 	{ "Royal intrigue", "As governor, even royalty is within reach. A royal lover makes the court whisper every season; the Crown tab of the council shows how loud. Cunning, charm, the King's friendship, a loyal lady-in-waiting and paid servants keep it quiet. At 70 the King's spymaster comes asking; at 100 the King knows. A child by the Queen will be raised as the King's own." },
 	{ "The throne", "The King has no son. Win a princess's heart, then ask the King for her hand from her profile: he wants royal favour 65, the Eastmarch half rebuilt, no other spouse, quiet at court and 1200 crowns for the wedding. Before the year is out, the crown." },
-	{ "Endings", "There are six: Long Live the King, The Usurper, The Hidden Dynasty, Lord of Two Realms, Warden of the East and Exile in Aelthir. Most let you keep playing afterwards." },
+	{ "Endings", "Act 2 has six: Long Live the King, The Usurper, The Hidden Dynasty, Lord of Two Realms, Warden of the East and Exile in Aelthir. Act 3 adds The Power Behind the Throne, The Conqueror, The Lawful King and The Queen's Consort - each the start of a reign - and four falls: executed, fled, the war lost, revoked." },
+	{ "Towns and travel", "Thornmere, the Eastmarch and Highcrown are full towns; the six duchy seats and three foreign capitals each have a castle, an inn and a market. People live in their own town and stay there. Travel takes one time slot. Ask a lover to come and live with you from her menu - she may say no. Maelis keeps house wherever you go." },
+	{ "The realm (Act 3)", "When the Eastmarch is fully rebuilt the King grants its charter: you become a duke, one of seven seals. Six great houses each have a public demand, a private motive and a red line; their stance (with you, with the Crown, neutral) shows on the realm map with its reasons. Three realm actions a season: envoys, spies, meeting demands, secret pledges, invitations, foreign embassies and aid (always with its terms)." },
+	{ "Three roads to the throne", "The Queen's regency: a son the court believes is the King's, a plot against the King (poison, a hunt, a fever), then four of seven seals make the Queen regent and you Chancellor. Open war: every house chooses a side; beat the royal army and hold Highcrown two seasons. Marriage and the seals: up to three wives and five concubines; a wife of royal blood gives you a claim, and five seals of seven make the King step down." },
+	{ "Ruling", "As King (or Chancellor) each season brings the treasury in and out, three royal decrees, two petitions at court and sometimes a crisis. Watch five dials: treasury, stability, legitimacy, the people and your own stress. What you build changes the capital: a bigger harbour fills with ships. A house that hates you will rise." },
+	{ "Finery", "Each town's market sells its own goods. In Highcrown's workshops the rich commission masterworks - choose the piece, the metal and the stone. People stare: respect, renown and, on the throne, legitimacy." },
 	{ "Combat", "Watch what the enemy is about to do. Guard against heavy blows, use Tricks to break a guard, Strike when they attack. Tap Strike when the ring meets the circle for a critical hit." },
 }
 

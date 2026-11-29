@@ -127,6 +127,24 @@ SC.talk = function(a)
 		for _, o in ipairs(sim.romance_options(n)) do
 			local done = st.visit.acted[n.id .. o.id]
 			btn(o.label, function()
+				if o.id == "move" then
+					local btns = {}
+					for _, c in ipairs({ "vale", "east", "capital" }) do
+						if c ~= n.city and sim.has_home(c) then
+							table.insert(btns, { "To " .. sim.city_name(c), function()
+								if st.visit then st.visit.acted[n.id .. o.id] = true end
+								local text, mood = sim.realm.ask_move(n, c)
+								app.save()
+								app.msg(text, mood, n.first, function() app.refresh() end)
+							end })
+						end
+					end
+					table.insert(btns, { "Never mind" })
+					local pct = math.floor(sim.realm.move_chance(n, "vale") * 100)
+					app.popup({ title = "Come and live with me", portrait = n.p, text = "Ask " .. n.first .. " to leave " .. sim.city_name(n.city) ..
+						" and live in one of your houses. She may say no.\n\n(Chance she agrees: about " .. pct .. "%)", buttons = btns })
+					return
+				end
 				st.visit.acted[n.id .. o.id] = true
 				local text, mood, scene = sim.romance(n, o.id)
 				app.save()
@@ -210,8 +228,13 @@ SC.profile = function(a)
 	if n.request and n.request.accepted then table.insert(lines, "Your promise: " .. n.request.text) end
 	local where = {}
 	if n.sched then
-		for i, l in ipairs(n.sched) do table.insert(where, D.SLOTS[i]:sub(1, 3) .. ": " .. (l == "home" and "at home" or (app.loc_def(l) or D.LOC_BY_ID[l]).name)) end
-		table.insert(lines, "Usually: " .. table.concat(where, ", "))
+		local city = n.city or "vale"
+		for i, l in ipairs(n.sched) do
+			local r = sim.cities.remap(city, l, i, n.id)
+			local def = r and sim.cities.loc_def(city, r)
+			table.insert(where, D.SLOTS[i]:sub(1, 3) .. ": " .. ((l == "home" or not def) and "at home" or def.name))
+		end
+		table.insert(lines, "Lives in " .. sim.city_name(city) .. (n.concubine and " (your concubine)" or "") .. ". Usually: " .. table.concat(where, ", "))
 	end
 	ui.panel("parchment", 24, y, 672, 1250 - y)
 	ui.ink(table.concat(lines, "\n\n"), 54, y + 30, 612, { font = F.small })
@@ -562,53 +585,7 @@ SC.bag = function()
 	ui.ink("Change what you wear from the You screen.", 56, 1180, 600, { font = F.small, color = C.ink2, align = "center" })
 end
 
-------------------------------------------------------------------------------
--- SHOP
-------------------------------------------------------------------------------
-SC.shop = function(a)
-	local st = S()
-	ui.background("loc_market", 0.55)
-	app.header("Market stalls", function() app.go("location", { loc = "market" }) end)
-	ui.icon("i_coin", 40, 160, 34, C.coin); ui.text(tostring(st.coin), 64, 144, 200, { font = F.bold })
-	local tabs = { { "gear", "Gear" }, { "gifts", "Gifts" }, { "potions", "Draughts" } }
-	for i, t in ipairs(tabs) do
-		ui.button(t[2], 24 + (i - 1) * 228, 190, 216, 70, function() ui.scroll_reset("shop"); app.go("shop", { tab = t[1] }) end, { selected = a.tab == t[1], font = F.small })
-	end
-	-- every item is reachable: the list scrolls (drag it)
-	local y = ui.scroll_begin("shop", 0, 276, 720, 956) + 4
-	local top = y
-	local function item_row(name, desc, price, fn, icon)
-		ui.panel("parchment", 24, y, 672, 100)
-		local tx = icon and 130 or 50
-		if icon then ui.item_icon(icon, 40, y + 10, 80) end
-		ui.ink(name, tx, y + 14, 500 - tx, { font = F.bold })
-		ui.ink(desc, tx, y + 52, 500 - tx, { font = F.small, color = C.ink2 })
-		ui.button(price .. "c", 520, y + 16, 156, 68, fn, { enabled = st.coin >= price, font = F.small })
-		y = y + 110
-	end
-	if a.tab == "gear" then
-		local items = sim.shop_items()
-		if #items == 0 then ui.text("You own everything for sale at your station. Rise higher for finer goods.", 40, y, 640) end
-		for i = 1, #items do
-			local it = items[i]
-			local b = {}
-			for _, k in ipairs({ "atk", "def", "str", "agi", "endu", "int", "cha", "cun" }) do
-				if it[k] then table.insert(b, (it[k] > 0 and "+" or "") .. it[k] .. " " .. k) end
-			end
-			item_row(it.name, D.SLOT_NAMES[it.slot] .. ": " .. table.concat(b, ", "), sim.price(it.cost), function()
-				sim.buy_item(it.id); ui.sfx("good"); ui.float("-" .. sim.price(it.cost), 600, y, C.coin); app.save(); app.refresh()
-			end, it.id)
-		end
-	elseif a.tab == "gifts" then
-		for _, g in ipairs(D.GIFTS) do
-			item_row(g.name, "A gift. Everyone has favourites.", sim.price(g.cost), function() sim.buy_gift(g.id); ui.sfx("good"); app.save(); app.refresh() end, "g_" .. g.id)
-		end
-	else
-		item_row("Healing draught", "Drink in combat to restore 45% health. You have " .. st.inventory.potions .. ".", sim.price(15), function()
-			sim.buy_potion(); ui.sfx("good"); app.save(); app.refresh() end, "potion")
-	end
-	ui.scroll_end(y - top + 10)
-end
+-- (the market screen lives in game/scr_shop.lua)
 
 ------------------------------------------------------------------------------
 -- PERK CHOICE

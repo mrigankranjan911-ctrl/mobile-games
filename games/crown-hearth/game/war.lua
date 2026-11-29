@@ -355,6 +355,7 @@ end
 
 function M.pay_off()
 	local r = S.war.raid
+	if not r then return false, "The raiders are gone." end
 	local cost = r.size * 6
 	if S.prov.treasury < cost then return false, "They want " .. cost .. " crowns. The treasury can't pay." end
 	S.prov.treasury = S.prov.treasury - cost

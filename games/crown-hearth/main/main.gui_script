@@ -8,6 +8,8 @@ require("game.scr_play")
 require("game.scr_council")
 require("game.scr_battle")
 require("game.scr_court")
+require("game.scr_realm")
+require("game.scr_shop")
 
 function init(self)
 	msg.post(".", "acquire_input_focus")
@@ -30,6 +32,7 @@ function init(self)
 end
 
 function update(self, dt)
+	ui.update(dt)
 	-- games and timers freeze while a pop-up is open; only ambient animation (the living map) keeps going
 	if app.updater and (app.updater_ambient or not app.has_popup()) then app.updater(dt) end
 end

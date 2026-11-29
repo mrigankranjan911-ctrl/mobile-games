@@ -40,7 +40,8 @@ SC.title = function()
 		y = y + 116
 	end
 	ui.button("New life", 170, y, 380, 96, function() cr.quick = nil; app.go("create") end, { font = F.head })
-	ui.button("Start as Governor (Act 2)", 120, y + 112, 480, 80, function() cr.quick = true; app.go("create") end, { font = F.small })
+	ui.button("Start as Governor (Act 2)", 40, y + 112, 310, 80, function() cr.quick = true; app.go("create") end, { font = F.small })
+	ui.button("Start as Duke (Act 3)", 370, y + 112, 310, 80, function() cr.quick = 3; app.go("create") end, { font = F.small })
 	ui.button("How to play", 170, y + 208, 380, 80, function() app.go("help", { back = { name = "title", args = {} } }) end)
 	ui.button("", 620, 30, 70, 70, function() app.go("settings", { from = "title" }) end, { style = "ghost" })
 	ui.icon("i_gear", 655, 65, 56, C.gold)
@@ -50,15 +51,16 @@ end
 SC.help = function(a)
 	ui.background("loc_guild", 0.55)
 	app.header("How to play", function() app.go(a.back.name, a.back.args) end)
-	local y = 150
-	ui.panel("parchment", 24, y, 672, 1090)
-	y = y + 34
+	ui.panel("parchment", 24, 150, 672, 1100)
+	local top = 170
+	local y = ui.scroll_begin("help", 30, top, 660, 1060) + 14
 	for _, h in ipairs(app.HELP) do
 		ui.ink(h[1], 56, y, 608, { font = F.bold, color = vmath.vector4(0.45, 0.2, 0.05, 1) })
 		y = y + 38
 		local _, th = ui.ink(h[2], 56, y, 608, { font = F.small })
 		y = y + th + 16
 	end
+	ui.scroll_end(y - top + 10)
 end
 
 SC.settings = function(a)
@@ -204,7 +206,13 @@ SC.create = function()
 		swatches("Hair colour", 710, face.hairs(race.id), "hair", NORMS.hair)
 		swatches("Skin", 800, face.skins(race.id), "skin", NORMS.skin)
 		accessories(cr.look, 888)
-		ui.ink(race.name .. ": hair colours and skin tones change with your race, and so do the ears.", 50, 1000, 620, { font = F.small, align = "center", color = C.ink2 })
+		if cr.sex == "m" then
+			local b = cr.look.beard or 0
+			chooser("Beard", 996, b == 0 and "Clean-shaven" or face.BEARDS[b], function() cr.look.beard = ((cr.look.beard or 0) - 1) % (#face.BEARDS + 1); app.refresh() end,
+				function() cr.look.beard = ((cr.look.beard or 0) + 1) % (#face.BEARDS + 1); app.refresh() end)
+		else
+			ui.ink(race.name .. ": hair colours and skin tones change with your race, and so do the ears.", 50, 1000, 620, { font = F.small, align = "center", color = C.ink2 })
+		end
 	end
 	ui.button("Randomise", 30, 1090, 210, 96, function()
 		stop_editing()
@@ -228,6 +236,7 @@ local function begin_life()
 	cr.name = nil; cr.look = nil; cr.tab = "who"; cr.answers = nil
 	if cr.quick then
 		-- quick start: a seasoned Landholder who has already earned the Eastmarch
+		local act3 = cr.quick == 3
 		cr.quick = nil
 		local st = S()
 		while st.player.level < 12 do sim.gain_xp(sim.xp_need(st.player.level)) end
@@ -235,6 +244,20 @@ local function begin_life()
 		st.story.ch = 6; st.story.done_ch = 6
 		local moved = sim.begin_governorship()
 		st.toasts = {}
+		if act3 then
+			-- and has rebuilt it: the King grants the charter at once
+			sim.province.complete_all()
+			st.coin = 800
+			sim.realm.init()
+			st.toasts = {}
+			app.save()
+			app.go("map")
+			app.realm_event({ kind = "charter" }, function()
+				app.msg("Act 3: The Realm.\n\nYou are Duke of the Eastmarch, one of seven seals. Open the Realm from the map: six great houses, three realm actions a season, and three roads to the throne.\n\n" ..
+					"Highcrown, the capital, is one ride away - you have a townhouse there.", "level", "Duke of the Eastmarch", nil, "ev3_council")
+			end)
+			return
+		end
 		app.save()
 		app.go("map")
 		app.msg("Years of service to the Crown, a conspiracy unmasked, and now the King's reward: the Eastmarch.\n\n" ..
@@ -307,6 +330,11 @@ SC.restyle = function(a)
 	swatches("Hair colour", 640, face.hairs(p.race), "hair", NORMS.hair)
 	swatches("Skin", 730, face.skins(p.race), "skin", NORMS.skin)
 	accessories(p.look, 830)
+	if p.sex == "m" then
+		local b = p.look.beard or 0
+		chooser("Beard", 950, b == 0 and "Clean-shaven" or face.BEARDS[b], function() p.look.beard = ((p.look.beard or 0) - 1) % (#face.BEARDS + 1); app.refresh() end,
+			function() p.look.beard = ((p.look.beard or 0) + 1) % (#face.BEARDS + 1); app.refresh() end)
+	end
 	ui.button("Done", 170, 1060, 380, 96, function() app.save(); app.go("character", { back = a.back }) end, { font = F.head })
 end
 
@@ -356,6 +384,18 @@ end
 function app.objective()
 	local st = S()
 	local PVm, W, IN = sim.province, sim.war, sim.intrigue
+	local R = st.realm
+	if R and R.reign then
+		local G = R.reign
+		return sim.reign.title() .. " of Aurenthal. " .. (G.crisis and ("Crisis: " .. sim.reign.CRISES[G.crisis.id].title .. ". ") or "") ..
+			(#G.docket > 0 and (#G.docket .. " petitions wait at court.") or "The court is quiet.")
+	elseif R then
+		local allies = 0
+		for _, id in ipairs(sim.realm.ORDER) do if sim.realm.stance(id) == "ally" then allies = allies + 1 end end
+		local left = sim.realm.actions_left()
+		return "Duke of the Eastmarch. " .. allies .. " of six houses with you" .. (left > 0 and (", " .. left .. " realm actions left this season.") or ".") ..
+			(R.war and " The realm is at war." or "")
+	end
 	if PVm.active() then
 		local t = IN.I()
 		local parts = { "The Eastmarch: " .. math.floor(PVm.progress() * 100) .. "% rebuilt" }
@@ -365,7 +405,7 @@ function app.objective()
 		elseif t.wed then table.insert(parts, "heir to the throne") end
 		return table.concat(parts, ". ") .. "."
 	end
-	if st.act == 2 then return "Ride home to the Eastmarch: your province needs its governor." end
+	if st.act >= 2 then return "Ride home to the Eastmarch: your province needs its governor." end
 	local done = st.story and (st.story.done_ch or 0) >= 6
 	if done then
 		local needs = sim.petition_needs()
@@ -380,8 +420,24 @@ SC.map = function()
 	if st.slot > st.slots_max then app.end_week() return end
 	-- blurred-look fill for tall screens, then the map at exact 720x1280 so targets match the art
 	local east = app.on_east()
+	local city = app.city()
 	local live
-	if east then
+	if city == "capital" then
+		local base = ui.bg_tex("capital_1")
+		ui.img(base, -120, -213, 960, 1706, vmath.vector4(0.35, 0.33, 0.3, 1))
+		ui.img(base, 0, 0, 720, 1280)
+		-- what the Crown has built shows: more ships for a bigger harbour, crowds when the realm prospers
+		local G = st.realm and st.realm.reign
+		local crowd = G and (G.prosperity / 60) or 0.8
+		if G and G.crisis and G.crisis.id == "plague" then crowd = 0.2 end
+		live = livemap.draw(st.slot, "capital", nil, { crowd = crowd, ships = G and (G.projects.harbour or 0) or 0 })
+	elseif app.on_light() then
+		local L = sim.cities.LIGHT[city]
+		local base = ui.bg_tex(L.bg)
+		ui.img(base, -120, -213, 960, 1706, vmath.vector4(0.35, 0.33, 0.3, 1))
+		ui.img(base, 0, 0, 720, 1280)
+		live = livemap.draw(st.slot, "light", nil, city)
+	elseif east then
 		local base = ui.bg_tex("east_1")
 		ui.img(base, -120, -213, 960, 1706, vmath.vector4(0.35, 0.33, 0.3, 1))
 		ui.img(base, 0, 0, 720, 1280)
@@ -405,11 +461,7 @@ SC.map = function()
 		local is_obj = s and ((s.loc == l.id) or (s.kind == "talk" and (function()
 			for _, n in ipairs(sim.people_at(l.id)) do if n.role == s.role then return true end end end)()))
 		local b = ui.button("", l.x - 60, l.y - 60, 120, 120, function()
-			if l.id == "road" then
-				app.popup({ title = l.name, text = "Ride to Thornmere for the rest of this season's time? The ride itself takes this time slot.",
-					buttons = { { "Ride", function() st.where = "vale"; sim.spend_slot(); app.save(); app.go("map") end }, { "Stay" } } })
-				return
-			end
+			if l.id == "road" then app.go("travel") return end
 			local can, why = sim.can_enter(l.id)
 			if not can then app.msg(why, "bad", l.name) return end
 			sim.arrive(l.id)
@@ -434,13 +486,30 @@ SC.map = function()
 	local ow = math.min(690, ui.str_w(F.small, obj) + 70)
 	local oh = ui.text_height(obj, ow - 40, F.small) + 20
 	-- the Eastmarch has its river and bridge up top, so its banner sits above the bottom bar
-	local oy = east and (1128 - oh) or 300
+	local oy = (city == "vale") and 300 or (city == "capital" and 990 or (1128 - oh))
 	ui.panel("dark", 360 - ow / 2, oy, ow, oh)
 	ui.text(obj, 360 - ow / 2 + 20, oy + 10, ow - 40, { font = F.small, color = C.gold, align = "center" })
-	if st.act == 2 and not east then
-		ui.button("Ride home to the Eastmarch", 160, 1040, 400, 80, function()
-			st.where = "east"; sim.spend_slot(); app.save(); app.go("map")
-		end, { font = F.small })
+	-- travel: Act 2 between Thornmere and the Eastmarch; Act 3 anywhere in the realm and beyond
+	if st.act >= 2 then
+		local tx, ty = 600, (city == "vale") and 1030 or 168
+		if city ~= "vale" and city ~= "east" then ty = 168 end
+		if city == "east" then ty = 168 end
+		ui.button("", tx, ty, 108, 96, function() app.go("travel") end, { style = "ghost" })
+		ui.icon("circle", tx + 54, ty + 38, 70, vmath.vector4(0.12, 0.09, 0.06, 0.85))
+		ui.icon("i_book", tx + 54, ty + 38, 40, C.gold)
+		ui.panel("dark", tx - 4, ty + 70, 116, 34)
+		ui.text("Travel", tx - 4, ty + 73, 116, { font = F.small, align = "center", color = C.gold })
+	end
+	if st.realm then
+		ui.button("", 12, 168, 108, 96, function() app.go("realm") end, { style = "ghost" })
+		ui.icon("circle", 66, 206, 70, vmath.vector4(0.12, 0.09, 0.06, 0.85))
+		ui.icon("i_crown", 66, 206, 42, C.gold)
+		ui.panel("dark", 8, 238, 116, 34)
+		ui.text(st.realm.reign and "Throne" or "Realm", 8, 241, 116, { font = F.small, align = "center", color = C.gold })
+		if sim.realm.actions_left() > 0 and not st.realm.reign then
+			local d = ui.icon("circle", 106, 180, 26, C.bad)
+			gui.animate(d, "scale", vmath.vector3(1.3, 1.3, 1), gui.EASING_INOUTSINE, 0.6, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+		end
 	end
 	-- bottom bar
 	local bw = 116
@@ -473,6 +542,21 @@ end
 local ACTIVITIES_EAST = {
 	home = { { "Hold council", "council", free = true }, { "Rest", "rest" }, { "Household", "household", free = true }, { "Change gear", "character", free = true } },
 	guild = { { "Spar", "spar" }, { "Quest board", "quests" } },
+}
+-- Highcrown, and the lighter cities of the realm (castle, inn, market)
+local ACTIVITIES_CAPITAL = {
+	home = { { "Rest", "rest" }, { "Household", "household", free = true }, { "Change gear", "character", free = true }, { "The realm", "realm", free = true } },
+	castle = { { "Pay respects", "respects" }, { "The realm", "realm", free = true } },
+	market = { { "Trade (haggle)", "trade" }, { "Shop", "shop", free = true }, { "The workshops", "commission", free = true } },
+	tavern = { { "Play dice", "dice" }, { "Hear the gossip", "gossip" } },
+	chapel = { { "Pray", "pray" }, { "Give alms (5c)", "alms" } },
+	guild = { { "Joust", "joust" }, { "Spar", "spar" } },
+	forest = { { "Watch the ships", "ships" }, { "Sail abroad", "travel", free = true } },
+}
+local ACTIVITIES_LIGHT = {
+	castle = { { "Pay your respects", "court_respects" }, { "The house's standing", "realm_house", free = true } },
+	tavern = { { "Play dice", "dice" }, { "Hear the gossip", "gossip" }, { "Take a room (rest)", "rest" } },
+	market = { { "Shop", "shop", free = true }, { "Trade (haggle)", "trade" } },
 }
 local ACTIVITIES = {
 	home = { { "Rest", "rest" }, { "Household", "household", free = true }, { "Change gear", "character", free = true } },
@@ -559,6 +643,47 @@ local function do_activity(loc, id)
 			app.msg("You gather rare herbs from a hidden glade.", "good", "Foraging")
 		end
 	elseif id == "shop" then app.go("shop", { tab = "gear" })
+	elseif id == "commission" then app.go("commission", {})
+	elseif id == "realm" then if st.realm then app.go("realm") else app.msg("The realm's business is for its dukes. (Act 3)", "info") end
+	elseif id == "throne" then app.go("throne")
+	elseif id == "travel" then app.go("travel")
+	elseif id == "realm_house" then
+		if st.realm and sim.realm.HOUSES[st.city] then app.go("realm", { sel = st.city }) else app.msg("A foreign court: your envoys deal with it from the realm map.", "info") end
+	elseif id == "court_respects" then
+		done()
+		local id2 = st.city
+		if st.realm and sim.realm.HOUSES[id2] then
+			local gain = 3 + math.floor(sim.eff("cha") / 3)
+			sim.realm.opinion(id2, gain, "You paid your respects at their court")
+			app.msg("You are received at " .. sim.cities.LIGHT[id2].seat .. " with courtesy. (" .. sim.realm.HOUSES[id2].name .. " opinion +" .. gain .. ")", "good", "At court")
+		elseif st.realm and sim.realm.FOREIGN[id2] then
+			local f = st.realm.foreign[id2]
+			f.rel = math.min(100, f.rel + 4)
+			app.msg("The court of " .. sim.realm.FOREIGN[id2].name .. " receives a duke of Aurenthal with ceremony. (Relations +4)", "good", "At court")
+		else
+			for _, n in ipairs(sim.people_at("castle")) do sim.add_respect(n, 3) end
+			app.msg("You are received politely.", "good", "At court")
+		end
+	elseif id == "gossip" then
+		done()
+		local id2 = st.city
+		local H = st.realm and sim.realm.HOUSES[id2]
+		if H and not st.realm.houses[id2].motive_known and math.random() < 0.5 then
+			st.realm.houses[id2].motive_known = true
+			app.msg("Over the third cup, a steward's man lets it slip: " .. H.motive, "info", "Gossip")
+		else
+			local known = sim.known_people()
+			local n = known[math.random(math.max(1, #known))]
+			sim.gain_xp(4)
+			app.msg(n and ("They say " .. n.first .. " " .. (n.partner and "is unhappy at home." or "is lonely these days.")) or "Nothing worth repeating tonight.", "info", "Gossip")
+		end
+	elseif id == "ships" then
+		done(); st.player.condition = math.min(100, st.player.condition + 20)
+		app.msg("You watch the tall ships come in on the evening tide: Goldhaven spice, Saltcoast salt, Varrow iron. A kingdom's wealth, floating. (Condition +20)", "good", "The harbour")
+	elseif id == "joust" then
+		done()
+		sim.start_combat("mercenary", { kind = "spar", name = "A knight of the lists", tier = math.max(2, math.floor(st.player.level / 3)) })
+		app.go("combat", {})
 	elseif id == "household" then app.go("household", { back = "location" })
 	elseif id == "character" then app.go("character", { back = "location" })
 	end
@@ -632,7 +757,12 @@ SC.location = function(a)
 		end
 	end
 	-- activities
-	local acts = (app.on_east() and ACTIVITIES_EAST[a.loc]) or ACTIVITIES[a.loc] or {}
+	local acts
+	if app.on_capital() then acts = ACTIVITIES_CAPITAL[a.loc] or {}
+	elseif app.on_light() then acts = ACTIVITIES_LIGHT[a.loc] or {}
+	elseif app.on_east() then acts = ACTIVITIES_EAST[a.loc] or ACTIVITIES[a.loc] or {}
+	else acts = ACTIVITIES[a.loc] or {} end
+	if a.loc == "castle" and app.on_capital() and st.realm and st.realm.reign then acts = { { "The Throne", "throne", free = true }, { "The realm", "realm", free = true } } end
 	local by = 820
 	for i, ac in ipairs(acts) do
 		local en = ac.free or not v.activity_done
@@ -708,6 +838,27 @@ local function after_week()
 		app.court_event(ev, after_week)
 		return
 	end
+	-- Act 3: the charter, then whatever the realm's season brought
+	if st.charter_ready and not st.realm then
+		st.charter_ready = nil
+		sim.realm.init()
+		app.save()
+		app.go("map")
+		app.realm_event({ kind = "charter" }, function()
+			app.msg("Act 3: The Realm.\n\nYou are one of seven seals. Six great houses watch you, each with its own demand, motive and red line. " ..
+				"Open the Realm from the map: three realm actions a season, on top of your Eastmarch council.\n\n" ..
+				"Three roads lead to the throne: the Queen's regency, open war, or marriage and the seals. Highcrown, the capital, is a day's ride - you have a townhouse there now.",
+				"level", "Duke of the Eastmarch", after_week, "ev3_council")
+		end)
+		return
+	end
+	local rev = sim.realm.next_event()
+	if rev then
+		app.save()
+		app.go("map")
+		app.realm_event(rev, after_week)
+		return
+	end
 	local f = sim.festival()
 	if f and st.fest_done ~= st.week then
 		st.fest_done = st.week
@@ -730,7 +881,7 @@ app.after_week = after_week
 SC.week_end = function(a)
 	local summary, ranked = a.summary, a.ranked
 	ui.background("loc_tavern", 0.55)
-	app.header(S().act == 2 and "The season passes" or "The week passes", nil)
+	app.header(S().act >= 2 and "The season passes" or "The week passes", nil)
 	ui.text(sim.date_text(), 30, 140, 660, { color = C.gold })
 	ui.panel("parchment", 24, 190, 672, 860)
 	local y = 220

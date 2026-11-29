@@ -59,12 +59,20 @@ local function track(n, parent)
 end
 
 ------------------------------------------------------------------------------
--- scroll regions: drag a list up and down; the offset survives refreshes (keyed by id)
+-- scroll regions: drag a list up and down; the offset survives refreshes (keyed by id).
+-- Feel: the list follows the finger, keeps gliding after a flick and slows smoothly, stretches a
+-- little past either end and springs back; a slim bar shows where you are while it moves.
 ------------------------------------------------------------------------------
 M.scrolls = {}
 M.regions = {}
+local FRICTION = 3.4        -- glide decay per second (higher = stops sooner)
+local SPRING = 14           -- pull back from an over-stretch
+local STRETCH = 0.42        -- how far past the ends the finger can pull (resistance)
+local function now() return socket and socket.gettime and socket.gettime() or os.clock() end
+
 function M.scroll_begin(id, x, y, w, h)
-	local st = M.scrolls[id] or { off = 0, max = 0 }
+	local st = M.scrolls[id] or { off = 0, max = 0, vel = 0, bar_a = 0 }
+	st.vel = st.vel or 0; st.bar_a = st.bar_a or 0
 	M.scrolls[id] = st
 	local clip = gui.new_box_node(vmath.vector3(x + w / 2, Y(y + h / 2), 0), vmath.vector3(w, h, 0))
 	gui.set_color(clip, vmath.vector4(1, 1, 1, 1))
@@ -82,32 +90,74 @@ function M.scroll_begin(id, x, y, w, h)
 	gui.set_position(content, vmath.vector3(base.x, base.y + st.off, base.z))
 	return y      -- lay rows out from here, as if unscrolled
 end
+
+local function bar_place(r)
+	if not r.bar then return end
+	local st = r.st
+	local f = st.max > 0 and math.max(0, math.min(1, st.off / st.max)) or 0
+	-- the bar shrinks a little while the list is stretched past an end
+	local over = st.off < 0 and -st.off or (st.off > st.max and st.off - st.max or 0)
+	local bh = math.max(40, r.bar_h - over * 0.6)
+	local by = r.y + 4 + (r.h - 8 - bh) * f
+	gui.set_position(r.bar, vmath.vector3(r.x + r.w - 7, Y(by + bh / 2), 0))
+	gui.set_size(r.bar, vmath.vector3(5, bh, 0))
+	gui.set_color(r.bar, vmath.vector4(1, 0.85, 0.5, 0.18 + 0.6 * st.bar_a))
+end
+
 -- content_h: how tall the laid-out rows are; shows a thin bar when there is more to see
 function M.scroll_end(content_h)
 	local r = cur_clip
 	cur_parent, cur_clip = nil, nil
 	if not r then return end
 	r.st.max = math.max(0, content_h - r.h)
-	if r.st.off > r.st.max then
+	if r.st.off > r.st.max and r.st.vel == 0 then
 		r.st.off = r.st.max
 		gui.set_position(r.content, vmath.vector3(r.base.x, r.base.y + r.st.off, r.base.z))
 	end
 	if r.st.max > 0 then
-		local bh = math.max(60, r.h * r.h / content_h)
-		local by = r.y + (r.h - bh) * (r.st.off / r.st.max)
-		r.bar = M.box(r.x + r.w - 8, by, 6, bh, vmath.vector4(1, 0.85, 0.5, 0.55))
-		r.bar_h = bh
-		M.text("drag to scroll", r.x, r.y + r.h + 4, r.w, { font = M.FONT.small, align = "center", color = vmath.vector4(1, 1, 1, 0.45) })
+		r.bar_h = math.max(60, (r.h - 8) * r.h / content_h)
+		r.bar = M.box(r.x + r.w - 10, r.y, 5, r.bar_h, vmath.vector4(1, 0.85, 0.5, 0.2))
+		bar_place(r)
 	end
 end
 function M.scroll_reset(id) M.scrolls[id] = nil end
-local function set_off(r, off)
-	r.st.off = math.max(0, math.min(r.st.max, off))
-	gui.set_position(r.content, vmath.vector3(r.base.x, r.base.y + r.st.off, r.base.z))
-	if r.bar and r.st.max > 0 then
-		local by = r.y + (r.h - r.bar_h) * (r.st.off / r.st.max)
-		local p = gui.get_position(r.bar)
-		gui.set_position(r.bar, vmath.vector3(p.x, Y(by + r.bar_h / 2), p.z))
+
+local function set_off(r, off, free)
+	local st = r.st
+	if not free then off = math.max(0, math.min(st.max, off)) end
+	st.off = off
+	gui.set_position(r.content, vmath.vector3(r.base.x, r.base.y + off, r.base.z))
+	bar_place(r)
+end
+
+-- called every frame from main.gui_script: glide, spring back, fade the bar
+local dragging_region
+function M.update(dt)
+	for _, r in ipairs(M.regions) do
+		local st = r.st
+		if r ~= dragging_region then
+			local moved = false
+			if st.vel ~= 0 then
+				st.off = st.off + st.vel * dt
+				st.vel = st.vel * math.exp(-FRICTION * dt)
+				if math.abs(st.vel) < 12 then st.vel = 0 end
+				moved = true
+			end
+			if st.off < 0 or st.off > st.max then
+				local target = st.off < 0 and 0 or st.max
+				st.vel = st.vel * math.exp(-10 * dt)
+				st.off = st.off + (target - st.off) * math.min(1, SPRING * dt)
+				if math.abs(st.off - target) < 0.6 then st.off = target; st.vel = 0 end
+				moved = true
+			end
+			if moved then
+				st.bar_a = 1
+				set_off(r, st.off, true)
+			elseif st.bar_a > 0 then
+				st.bar_a = math.max(0, st.bar_a - dt * 1.6)
+				bar_place(r)
+			end
+		end
 	end
 end
 
@@ -186,7 +236,19 @@ function M.panel(kind, x, y, w, h, color)
 end
 
 -- painted item / gift tile (top-left x, y)
+-- commissioned pieces (game.items) draw as their base, tinted to the metal, with the gem set in the corner
+M.custom_lookup = nil
 function M.item_icon(id, x, y, size)
+	local spec = M.custom_lookup and M.custom_lookup(id)
+	if spec then
+		local tb = M.texture("ui_it_" .. spec.base, "/assets/ui/it_" .. spec.base .. ".png")
+		local n = M.img(tb, x, y, size, size, spec.tint and vmath.vector4(spec.tint[1], spec.tint[2], spec.tint[3], 1) or nil)
+		if spec.gem_icon then
+			local tg = M.texture("ui_it_" .. spec.gem_icon, "/assets/ui/it_" .. spec.gem_icon .. ".png")
+			M.img(tg, x + size * 0.58, y + size * 0.58, size * 0.42, size * 0.42)
+		end
+		return n
+	end
 	local t = M.texture("ui_it_" .. id, "/assets/ui/it_" .. id .. ".png")
 	return M.img(t, x, y, size, size)
 end
@@ -328,13 +390,21 @@ end
 -- input
 ------------------------------------------------------------------------------
 local pressed, drag
-local DRAG_START = 14
+local DRAG_START = 10
 function M.on_input(action)
 	if action.pressed then
 		pressed, drag = nil, nil
+		local caught = false
 		for _, r in ipairs(M.regions) do
-			if r.st.max > 0 and gui.pick_node(r.clip, action.x, action.y) then drag = { r = r, y0 = action.y, off0 = r.st.off, moving = false } end
+			if r.st.max > 0 and gui.pick_node(r.clip, action.x, action.y) then
+				-- a touch on a gliding list stops it, and is not a tap
+				if math.abs(r.st.vel) > 60 then caught = true end
+				r.st.vel = 0
+				drag = { r = r, y0 = action.y, off0 = r.st.off, moving = false, samples = { { now(), action.y } } }
+				dragging_region = r
+			end
 		end
+		if caught then drag.moving = true; return true end
 		for i = #buttons, 1, -1 do
 			local b = buttons[i]
 			-- a button scrolled out of its region can't be pressed through whatever covers it
@@ -348,7 +418,19 @@ function M.on_input(action)
 	elseif action.released then
 		local d = drag
 		drag = nil
+		dragging_region = nil
 		if d and d.moving then
+			-- fling: the finger's speed over its last ~90 ms carries on
+			local smp = d.samples
+			local t1, y1 = now(), action.y
+			local t0, y0 = t1, y1
+			for i = #smp, 1, -1 do
+				t0, y0 = smp[i][1], smp[i][2]
+				if t1 - t0 > 0.09 then break end
+			end
+			local v = (t1 - t0) > 0.005 and (y1 - y0) / (t1 - t0) or 0
+			if t1 - smp[#smp][1] > 0.12 then v = 0 end      -- held still before letting go
+			d.r.st.vel = math.max(-5000, math.min(5000, v))
 			if pressed then pcall(function() gui.animate(pressed.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end) end
 			pressed = nil
 			return true
@@ -366,9 +448,21 @@ function M.on_input(action)
 		local dy = action.y - drag.y0
 		if not drag.moving and math.abs(dy) > DRAG_START then
 			drag.moving = true
+			drag.y0 = action.y - (dy > 0 and DRAG_START or -DRAG_START)   -- no jump when the drag kicks in
+			dy = action.y - drag.y0
 			if pressed then pcall(function() gui.animate(pressed.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end) end
 		end
-		if drag.moving then set_off(drag.r, drag.off0 + dy) end
+		if drag.moving then
+			local smp = drag.samples
+			table.insert(smp, { now(), action.y })
+			if #smp > 12 then table.remove(smp, 1) end
+			local r = drag.r
+			local off = drag.off0 + dy
+			-- past either end the list stretches with resistance
+			if off < 0 then off = off * STRETCH elseif off > r.st.max then off = r.st.max + (off - r.st.max) * STRETCH end
+			r.st.bar_a = 1
+			set_off(r, off, true)
+		end
 		return true
 	end
 	return false

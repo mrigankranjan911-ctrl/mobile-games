@@ -3,10 +3,16 @@ local D = require("game.data")
 local PV = require("game.province")
 local WAR = require("game.war")
 local IN = require("game.intrigue")
+local CT = require("game.cities")
+local RM = require("game.realm")
+local RG = require("game.reign")
+local IT = require("game.items")
 PV.war = WAR
 
 local M = {}
 local S
+M.cities = CT
+M.realm, M.reign, M.items = RM, RG, IT
 
 local function rnd(a, b) return math.random(a, b) end
 local function chance(p) return math.random() < p end
@@ -16,7 +22,7 @@ local function shuffle(t) for i = #t, 2, -1 do local j = math.random(i); t[i], t
 M.clamp, M.chance, M.pick, M.rnd, M.shuffle = clamp, chance, pick, rnd, shuffle
 
 function M.state() return S end
-function M.set_state(st) S = st; PV.bind(st); WAR.bind(st, PV); IN.bind(st, M) end
+function M.set_state(st) S = st; PV.bind(st); WAR.bind(st, PV); IN.bind(st, M); RM.bind(st, M, IN, PV, WAR); RG.bind(st, M, RM, IN); IT.bind(st, M) end
 M.province = PV
 M.war = WAR
 M.intrigue = IN
@@ -159,6 +165,10 @@ local function new_npc(c)
 	if c.rank == 4 and chance(0.4) then n.heir = true end
 	if c.role == "housekeeper" then n.monogamous = false; n.keeper = true end
 	n.royal, n.group, n.east, n.fae = c.royal, c.group, c.east, c.fae
+	n.city = CT.home_of(c, S.act)
+	n.duchy, n.foreign, n.court, n.royal_blood = c.duchy, c.foreign, c.court, c.royal_blood
+	if c.role == "duke" then n.heir = true end
+	if c.role == "foreign_princess" then n.likes = { m = true } end
 	if c.role == "queen" then n.monogamous = false; n.likes = { m = true } end
 	if c.role == "princess" or c.role == "elf_princess" then n.likes = { m = true } end
 	table.insert(S.npcs, n)
@@ -207,7 +217,7 @@ end
 ------------------------------------------------------------------------------
 function M.new_game(opts)
 	S = {
-		version = 2, week = 1, slot = 1, slots_max = 5,
+		version = 2, act = 1, week = 1, slot = 1, slots_max = 5,
 		coin = 30, renown = 0, rank = 1,
 		npcs = {}, history = {}, toasts = {},
 		inventory = { gifts = { "flowers" }, items = { "club", "tunic" }, potions = 1 },
@@ -264,7 +274,8 @@ function M.new_game(opts)
 		end
 	end
 	S.favour = 0
-	PV.bind(S); WAR.bind(S, PV)
+	S.city = "vale"
+	PV.bind(S); WAR.bind(S, PV); IN.bind(S, M); RM.bind(S, M, IN, PV, WAR); RG.bind(S, M, RM, IN); IT.bind(S, M)
 	local king, queen
 	for _, n in ipairs(S.npcs) do
 		if n.role == "king" then king = n elseif n.role == "queen" then queen = n end
@@ -305,7 +316,7 @@ function M.base_attraction(n)
 end
 function M.barrier(n)
 	-- as governor, only royalty still looks down on you
-	if S.act == 2 and not n.royal then return (n.heir and n.status ~= "spouse") and 5 or 0 end
+	if S.act >= 2 and not n.royal then return (n.heir and n.status ~= "spouse") and 5 or 0 end
 	local b = math.max(0, n.rank - S.rank) * 12
 	if n.heir and n.status ~= "spouse" then b = b + 10 end
 	return b
@@ -328,7 +339,7 @@ function M.heir()
 	local best
 	for _, id in ipairs(S.player_children) do
 		local c = S.npcs[id]
-		if c and c.alive and (c.age or 0) >= 18 and (not best or c.age > best.age) then best = c end
+		if c and c.alive and not c.private and (c.age or 0) >= 18 and (not best or c.age > best.age) then best = c end
 	end
 	return best
 end
@@ -409,12 +420,13 @@ end
 function M.begin_governorship()
 	PV.start()
 	WAR.init(); WAR.sync()
-	S.where = "east"
+	S.where = nil
+	S.city = "east"
 	local moved = {}
 	for _, n in ipairs(S.npcs) do
 		if n.alive and not n.royal and (n.role == "housekeeper" or n.status == "spouse" or n.status == "family"
 			or (n.status == "lover" and not n.partner) or (n.rank <= 2 and not n.partner and n.affection >= 35)) then
-			n.east = true
+			n.east = true; n.city = "east"
 			if n.status ~= "family" then table.insert(moved, n.first) end
 		end
 	end
@@ -446,10 +458,11 @@ end
 
 -- bring older saves up to date, and make sure the cottage has its keeper
 function M.migrate()
+	S.act = S.act or 1
 	S.favour = S.favour or 0
-	PV.bind(S); WAR.bind(S, PV); IN.bind(S, M); IN.I()
-	if S.act == 2 and not S.war then WAR.init(); WAR.sync() end
-	if S.act == 2 then PV.migrate() end
+	PV.bind(S); WAR.bind(S, PV); IN.bind(S, M); IN.I(); RM.bind(S, M, IN, PV, WAR); RG.bind(S, M, RM, IN); IT.bind(S, M)
+	if S.act >= 2 and not S.war then WAR.init(); WAR.sync() end
+	if S.act >= 2 then PV.migrate() end
 	-- anyone added to the cast since this save was made moves into the Vale
 	local have = {}
 	for _, n in ipairs(S.npcs) do if n.p then have[n.p] = true end end
@@ -467,10 +480,34 @@ function M.migrate()
 			n.sched = nil; n.gone = true
 		end
 	end
+	-- 1.0: every person has a home city and stays there; the player is in one city at a time
+	if not S.city then
+		S.city = ((S.act or 1) >= 2 and S.where ~= "vale") and "east" or "vale"
+	end
+	S.where = nil
+	for _, n in ipairs(S.npcs) do
+		local c = n.p and by_p[n.p]
+		local yours = n.status == "lover" or n.status == "spouse" or (n.children and #n.children > 0 and n.met)
+		if not n.city then
+			if c and yours then n.city = n.east and "east" or "vale"      -- your lovers stay where they are
+			elseif c then n.city = CT.home_of(c, S.act)
+			else n.city = n.east and "east" or "vale" end
+		end
+		if c then n.duchy, n.foreign, n.court, n.royal_blood = c.duchy, c.foreign, c.court, c.royal_blood end
+		-- the court sits in Thornmere until the capital is open (Act 3), then returns to Highcrown
+		if n.court and not n.moved_by_player then n.city = (S.act or 1) >= 3 and "capital" or "vale" end
+		if n.child and n.parents then
+			-- children live with their mother
+			local mom
+			for _, pid in ipairs(n.parents) do if pid ~= "P" and S.npcs[pid] and S.npcs[pid].sex == "f" then mom = S.npcs[pid] end end
+			if mom then n.city = mom.city end
+		end
+	end
 	local keeper, king, queen
 	for _, n in ipairs(S.npcs) do
 		if n.role == "housekeeper" then keeper = n elseif n.role == "king" then king = n elseif n.role == "queen" then queen = n end
 	end
+	if keeper then keeper.age = math.min(keeper.age or 75, 75) end
 	if king and queen and not king.partner then link_couple(king, queen, true) end
 	if keeper and not keeper.met then
 		M.meet(keeper); keeper.affection = 15; keeper.trust = 35; keeper.status = "acquaintance"
@@ -487,7 +524,7 @@ function M.meet(n)
 end
 
 function M.add_affection(n, a)
-	if S.act == 2 and a > 0 then a = a * 2 end
+	if S.act >= 2 and a > 0 then a = a * 2 end
 	n.affection = clamp(n.affection + a, -100, 100)
 	if n.status == "acquaintance" and n.affection >= 30 then n.status = "friend" end
 	if n.status == "friend" and n.affection < 15 then n.status = "acquaintance" end
@@ -534,7 +571,7 @@ function M.date_text()
 	local w = S.week
 	local year = math.floor((w - 1) / 52) + 1
 	local wy = (w - 1) % 52
-	if S.act == 2 then return D.SEASONS[math.floor(wy / 13) + 1] .. "  -  Year " .. year end
+	if S.act >= 2 then return D.SEASONS[math.floor(wy / 13) + 1] .. "  -  Year " .. year end
 	return D.SEASONS[math.floor(wy / 13) + 1] .. ", week " .. (wy % 13 + 1) .. "  -  Year " .. year
 end
 
@@ -548,8 +585,34 @@ end
 function M.household_present(n, sl)
 	if n.role == "steward" then return sl <= 2 end
 	if n.role == "housekeeper" then return true end
-	if n.status == "spouse" then return sl == 1 or sl >= 4 end
+	if n.status == "spouse" or n.concubine then return sl == 1 or sl >= 4 end
 	if n.status == "lover" and not n.partner then return sl >= 4 end   -- unattached lovers visit at night
+	return false
+end
+
+-- the player's seat: where seasons begin
+function M.seat()
+	local R = S.realm
+	if R and (R.reign or R.chancellor) then return "capital" end
+	if (S.act or 1) >= 2 and S.prov then return "east" end
+	return "vale"
+end
+function M.city() return S.city or "vale" end
+function M.city_name(c) return CT.name(c or S.city or "vale") end
+-- travel to another city: one time slot on the road
+function M.travel(city)
+	S.city = city
+	S.here, S.visit = nil, nil
+	S.slot = S.slot + 1
+	S.player.condition = clamp(S.player.condition - 6, 0, 100)
+	return S.slot > S.slots_max
+end
+-- does the player have a home in this city (a house to rest in and receive people)?
+function M.has_home(city)
+	city = city or S.city
+	if city == "vale" then return true end
+	if city == "east" then return S.prov ~= nil end
+	if city == "capital" then return S.realm ~= nil end
 	return false
 end
 
@@ -563,33 +626,43 @@ function M.call_home(n)
 		IN.add_suspicion(6)
 		extra = "\n\nA royal carriage at your door will be noticed. (Whispers at court +6)"
 	end
-	return "You send word. " .. pro .. " will be waiting at your home for the rest of the " .. (S.act == 2 and "season" or "week") .. "." .. extra, "love"
+	return "You send word. " .. pro .. " will be waiting at your home for the rest of the " .. (S.act >= 2 and "season" or "week") .. "." .. extra, "love"
 end
 
 function M.people_at(loc)
 	local out = {}
 	local sl = math.min(S.slot, 5)
-	local east = S.act == 2 and (S.where or "east") == "east"
+	local city = S.city or "vale"
+	local home_here = M.has_home(city)
 	for _, n in ipairs(S.npcs) do
-		local visiting = east and n.group == "royal" and n.role ~= "king" and IN.visiting()
-		local called = M.is_called(n) and (n.status == "lover" or n.status == "spouse")
-		if n.alive and M.is_adult(n) and n.sched and (called or visiting or ((n.east and true or false) == east)) then
-			local at_home = M.household_present(n, sl)
+		if n.alive and M.is_adult(n) and n.sched then
+			local visiting = city == "east" and n.group == "royal" and n.role ~= "king" and IN.visiting()
+			local touring = n.visit_city and n.visit_until and S.week <= n.visit_until
+			local called = home_here and M.is_called(n) and (n.status == "lover" or n.status == "spouse")
 			local where
-			if called then where = "home"
+			if n.keeper then
+				-- Maelis keeps house wherever you are
+				where = home_here and "home" or "tavern"
+			elseif called then where = "home"
 			elseif visiting then where = (n.role == "queen" or sl >= 4) and "home" or ({ "chapel", "market", "forest" })[sl]
-			elseif at_home then where = "home"
-			else
-				where = n.sched[sl]
-				if east and where == "castle" then where = (sl % 2 == 1) and "market" or "tavern" end
-				if n.id % 7 == S.week % 7 and sl == 2 then where = "market" end
-				if where == "home" then where = nil end      -- at their own house, off the map
+			elseif touring then
+				if n.visit_city == city then where = CT.remap(city, n.sched[sl] == "home" and "castle" or n.sched[sl], sl, n.id) end
+			elseif (n.city or "vale") == city then
+				if home_here and M.household_present(n, sl) and (n.status == "spouse" or n.status == "lover" or n.concubine or n.role == "steward") then
+					where = "home"
+				elseif n.role == "steward" and M.household_present(n, sl) then where = "home"
+				else
+					where = n.sched[sl]
+					if n.id % 7 == S.week % 7 and sl == 2 then where = "market" end
+					if where == "home" then where = nil end      -- at their own house, off the map
+					where = CT.remap(city, where, sl, n.id)
+				end
 			end
 			if where == loc then table.insert(out, n) end
 		end
 	end
 	-- people the story needs are always findable, then those you know, then the highest born
-	local KEY = { ruler = true, suspect = true, captain = true, guildmaster = true, priestess = true, innkeeper = true }
+	local KEY = { ruler = true, suspect = true, captain = true, guildmaster = true, priestess = true, innkeeper = true, duke = true }
 	table.sort(out, function(a, b)
 		local ca, cb = M.is_called(a), M.is_called(b)
 		if ca ~= cb then return ca end
@@ -607,7 +680,9 @@ end
 function M.arrive(loc)
 	S.here = loc
 	S.visit = { loc = loc, activity_done = false, talked = {}, acted = {} }
-	for _, n in ipairs(M.people_at(loc)) do M.meet(n) end
+	local people = M.people_at(loc)
+	for _, n in ipairs(people) do M.meet(n) end
+	IT.on_arrive(people)
 	M.story_on_visit(loc)
 end
 
@@ -696,13 +771,7 @@ function M.owns(id)
 	return false
 end
 
-function M.shop_items()
-	local out = {}
-	for _, it in ipairs(D.ITEMS) do
-		if not it.unique and it.cost > 0 and (it.rank or 1) <= S.rank and not M.owns(it.id) then table.insert(out, it) end
-	end
-	return out
-end
+function M.shop_items() return IT.stock(S.city or "vale") end
 
 function M.buy_item(id)
 	local it = D.ITEM_BY_ID[id]
@@ -1017,8 +1086,18 @@ function M.romance_options(n)
 			dt and "Needs affection 30+, attraction 25+" or "Dates are for the afternoon, evening or night")
 	end
 	if n.status == "lover" then
-		if n.role == "princess" then add("royal_hand", "Ask the King for her hand", true)
-		else add("propose", "Propose marriage", n.affection >= 65 and n.trust >= 55, "Needs affection 65+, trust 55+") end
+		if n.role == "princess" and not (S.realm and S.realm.reign) then add("royal_hand", "Ask the King for her hand", true)
+		elseif S.realm and (n.duchy or n.foreign) then
+			local needs = RM.match_needs(n)
+			add("match", "Ask her house for her hand", #needs == 0 and RM.actions_left() > 0, #needs > 0 and needs[1] or "No realm actions left this season")
+		else
+			local full = S.realm and #M.spouses() >= RM.MAX_WIVES
+			add("propose", "Propose marriage", n.affection >= 65 and n.trust >= 55 and not full, full and "You have three wives already" or "Needs affection 65+, trust 55+")
+		end
+		if S.realm and not n.concubine then
+			local ok, why = RM.can_concubine(n)
+			if why ~= nil or ok then add("concubine", "Take her into your household as concubine", ok, why) end
+		end
 	end
 	if partner then
 		if n.status == "spouse" or n.status == "lover" then
@@ -1026,7 +1105,7 @@ function M.romance_options(n)
 		end
 		add("night", "Spend the night", bed, "Evening or night")
 		-- a commoner doesn't risk his head over a princess's belly; a governor might
-		local royal_risk = n.role == "princess" and n.status ~= "spouse" and S.act ~= 2
+		local royal_risk = n.role == "princess" and n.status ~= "spouse" and S.act < 2
 		if n.sex ~= S.player.sex and not royal_risk then
 			local mother = n.sex == "f" and n or S.player
 			local why
@@ -1034,10 +1113,16 @@ function M.romance_options(n)
 			elseif n.pregnant or S.player.pregnant then why = "Already expecting"
 			elseif M.recovering(mother) then why = "Recovering from the last birth: " .. M.weeks_text(mother.recover_until - S.week)
 			elseif not M.fertile(mother) then why = (mother == n and n.first or "You") .. " can no longer have children"
-			elseif n.tried_week == S.week then why = "Once a " .. (S.act == 2 and "season" or "week") end
+			elseif n.tried_week == S.week then why = "Once a " .. (S.act >= 2 and "season" or "week") end
 			add("child", "Try for a child", why == nil, why)
 		elseif n.status == "spouse" then
 			add("adopt", "Adopt a foundling (30c)", S.coin >= 30, "Not enough coin")
+		end
+		-- ask a lover to come and live in another of your towns (she may say no)
+		if (S.act or 1) >= 2 and not n.keeper then
+			local can = false
+			for _, c in ipairs({ "vale", "east", "capital" }) do if c ~= n.city and M.has_home(c) then can = true end end
+			if can then add("move", "Ask " .. (n.sex == "m" and "him" or "her") .. " to come and live with you", n.asked_move ~= S.week, "Asked already this season") end
 		end
 		add("end", "End the relationship", true)
 	end
@@ -1046,7 +1131,7 @@ end
 
 function M.romance(n, kind)
 	n.seen_week = S.week
-	local hb = (M.has_perk("heartbreaker") and 0.2 or 0) + (S.act == 2 and 0.25 or 0)
+	local hb = (M.has_perk("heartbreaker") and 0.2 or 0) + (S.act >= 2 and 0.25 or 0)
 	if kind == "flirt" then
 		local p = M.potential(n)
 		if chance(0.25 + p / 120 + hb) then
@@ -1089,8 +1174,10 @@ function M.romance(n, kind)
 		local blocked = n.monogamous and #others > 0
 		for _, s in ipairs(others) do if s.monogamous then blocked = true end end
 		if blocked then M.add_affection(n, -8); return n.first .. " will not share a marriage.", "bad" end
+		if S.realm and #others >= RM.MAX_WIVES then return "You already have three wives.", "bad" end
 		if chance(M.potential(n) / 100 + 0.1) then
 			n.status = "spouse"
+			if (S.act or 1) >= 2 and M.has_home(M.seat()) then n.city = M.seat(); n.moved_by_player = true end
 			if n.partner then
 				local old = S.npcs[n.partner]
 				if old then old.partner = nil; old.married = false; M.add_affection(old, -40); old.grudge = true end
@@ -1108,13 +1195,18 @@ function M.romance(n, kind)
 				IN.push("ending", { id = "aelthir" })
 				return "Sylvaine says yes.\n\nYou are wed under the silver trees of Aelthir, by moonlight, in a rite no human has spoken in a thousand years.", "love", "ev_wedding"
 			end
-			local where = (S.act == 2 and (S.where or "east") == "east") and "in the temple at Greywatch" or "at the Chapel of the Dawn"
+			local where = ({ east = "in the temple at Greywatch", capital = "in the cathedral of Highcrown" })[S.city or "vale"] or
+				(CT.LIGHT[S.city or ""] and ("at " .. CT.LIGHT[S.city].seat) or "at the Chapel of the Dawn")
 			return n.first .. " says yes!\n\nThe wedding is held " .. where .. " within the week. Half the land comes, and the other half gossips about it.", "love", "ev_wedding"
 		end
 		M.add_affection(n, -5)
 		return n.first .. " turns you down, gently." .. (M.barrier(n) > 0 and " Their family expects a better match." or " They aren't ready."), "bad"
 	elseif kind == "royal_hand" then
 		return IN.ask_hand(n)
+	elseif kind == "match" then
+		return RM.match(n)
+	elseif kind == "concubine" then
+		return RM.take_concubine(n)
 	elseif kind == "night" then
 		if n.group == "royal" and n.status == "lover" and (n.role == "queen" or n.role == "king") then IN.add_suspicion(1) end
 		M.add_affection(n, 5)
@@ -1131,7 +1223,7 @@ function M.romance(n, kind)
 			log((n.sex == "f" and (n.first .. " is") or "You are") .. " expecting a child.", "love")
 			local affair = (n.group == "royal") and IN.on_conceive(n) or ((n.married and n.status ~= "spouse") and "\n\nThere will be questions about the father." or "")
 			return "[ the scene fades ]\n\nWeeks later the news comes: " .. (n.sex == "f" and (n.first .. " is") or "you are") ..
-				" with child. Due in " .. (S.act == 2 and "three seasons." or "about nine months.") .. affair, "love"
+				" with child. Due in " .. (S.act >= 2 and "three seasons." or "about nine months.") .. affair, "love"
 		end
 		return "[ the scene fades ]\n\nNo child this time.", "info"
 	elseif kind == "adopt" then
@@ -1225,7 +1317,7 @@ end
 -- end of week
 ------------------------------------------------------------------------------
 function M.weeks_text(w)
-	if S.act == 2 then local s = math.max(1, math.ceil(w / 13)); return s .. (s == 1 and " more season" or " more seasons") end
+	if S.act >= 2 then local s = math.max(1, math.ceil(w / 13)); return s .. (s == 1 and " more season" or " more seasons") end
 	return w .. (w == 1 and " more week" or " more weeks")
 end
 
@@ -1247,6 +1339,10 @@ local function births()
 		c.parents = { "P", other.id }
 		table.insert(other.children, c.id); table.insert(S.player_children, c.id)
 		log("A child is born: " .. c.first .. ", to you and " .. other.first .. ".", "love")
+		if S.realm and other.status ~= "spouse" and not other.royal then
+			table.insert(S.realm.events, { kind = "acknowledge", child = c.id, mother = other.id })
+		end
+		c.city = other.city
 		local title, text = IN.on_birth(c, other)
 		M.queue_scene("ev_birth", title or "A child is born", text or (other.first .. " is delivered of a healthy " .. (c.sex == "m" and "son" or "daughter") ..
 			". You name " .. (c.sex == "m" and "him " or "her ") .. c.first .. "."), "love")
@@ -1442,6 +1538,20 @@ function M.end_week()
 				or "A royal messenger arrives: the King has recalled you. The Eastmarch is no longer yours.", k = "bad" })
 		end
 	end
+	-- Act 3: the realm turns; and when you rule, the Crown's own business
+	if (S.act or 1) >= 2 then for _, l in ipairs(IT.season_lines()) do table.insert(summary, l) end end
+	if S.realm then
+		for _, l in ipairs(RM.season()) do table.insert(summary, l) end
+		if S.realm.reign then for _, l in ipairs(RG.season()) do table.insert(summary, l) end end
+	end
+	-- the charter: at 100% the Eastmarch is yours by right (Act 3 begins on the next screen)
+	if RM.charter_due() then S.charter_ready = true end
+	-- crowned in Act 2 (the princess or the sword): the realm opens with you on the throne
+	if not S.realm and IN.I().crowned and S.prov then
+		RM.init()
+		RG.start(IN.I().last_ending == "usurper" and "usurper" or "king")
+		table.insert(summary, { t = "The realm is yours to rule. (The Throne opens.)", k = "level" })
+	end
 	local fresh = {}
 	for _, h in ipairs(S.history) do
 		if h == mark then break end
@@ -1464,11 +1574,11 @@ function M.end_week()
 			if n.affection >= 20 and n.trust < 60 then n.trust = n.trust + 1 end
 		end
 	end
-	local step = (S.act == 2) and 13 or 1
+	local step = (S.act >= 2) and 13 or 1
 	local years = math.floor((S.week - 1 + step) / 52) - math.floor((S.week - 1) / 52)
 	if years > 0 then
 		for _, n in ipairs(S.npcs) do if n.child then n.age = n.age + years end end
-		if S.act == 2 then
+		if S.act >= 2 then
 			M.queue_scene("ev_new_year", "Year " .. (math.floor((S.week - 1 + step) / 52) + 1) .. " begins",
 				"Fireworks over Greywatch. " .. (PV.active() and ("The Eastmarch is " .. math.floor(PV.progress() * 100) .. "% rebuilt and " ..
 				S.prov.treasury .. " crowns sit in the treasury. ") or "") .. "Another year turns.", "level")

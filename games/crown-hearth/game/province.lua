@@ -60,7 +60,7 @@ M.FOOD_PRICE = { sell = 10, buy = 22 }
 
 function M.bind(state) S = state end
 M.war = nil   -- set by sim (game.war)
-function M.active() return S and S.act == 2 and S.prov ~= nil end
+function M.active() return S and (S.act or 1) >= 2 and S.prov ~= nil end
 function M.stage(id) return S.prov.sites[id].stage end
 local function st(id) return S.prov.sites[id].stage end
 -- benefit of a site: 0 depleted, 0.5 restoring, 1 complete
@@ -89,6 +89,13 @@ function M.start()
 		last = nil, history = {},
 	}
 	S.favour = math.max(S.favour or 0, 60)
+end
+
+-- quick start into Act 3: a march already rebuilt and rich
+function M.complete_all()
+	for _, s in ipairs(M.SITES) do S.prov.sites[s.id].stage = 3; S.prov.sites[s.id].work = 0 end
+	S.prov.treasury = 2400; S.prov.food = 60; S.prov.peasants = 2600; S.prov.town = 900
+	S.prov.m_peasant = 70; S.prov.m_town = 70; S.prov.safety = 70
 end
 
 ------------------------------------------------------------------------------
@@ -120,7 +127,8 @@ function M.harvest(season, weather)
 	local sn = M.SEASON[season]
 	if sn.yield == 0 then return 0 end
 	local y = 3.6 + 2.6 * f("farms")
-	return P.peasants / 100 * y * sn.yield * M.WEATHER[weather or P.weather][2] * M.mult(P.m_peasant)
+	-- levies called up for a war leave the fields short of hands (Act 3)
+	return P.peasants / 100 * y * sn.yield * M.WEATHER[weather or P.weather][2] * M.mult(P.m_peasant) * (1 - (P.levy_drain or 0))
 end
 
 function M.building_upkeep()
@@ -142,12 +150,13 @@ function M.ledger(season)
 	L.land = math.floor(P.peasants / 100 * M.LAND_TAX[P.land_tax][2] * sn.land * M.mult(P.m_peasant))
 	L.market = math.floor(P.town / 100 * 9 * (1 + f("hub")) * M.mult(P.m_town))
 	L.caravans = M.caravans(season)
-	L.tolls = L.caravans * M.TOLLS[P.toll][2]
+	L.tolls = P.toll_lost and 0 or L.caravans * M.TOLLS[P.toll][2]
 	L.trade = math.floor(L.caravans * 9 * (1 + f("hub") + 0.5 * f("inn")) * M.mult(P.m_town))
 	L.income = L.land + L.market + L.tolls + L.trade
 	L.army = M.war and M.war.upkeep() or 0
 	L.buildings = M.building_upkeep()
-	L.levy = math.floor(L.income * 0.15)          -- the Crown's share
+	-- the Crown's share (a chartered duchy pays less; a King pays himself nothing)
+	L.levy = math.floor(L.income * ((S.realm and S.realm.reign) and 0 or (S.realm and 0.1 or 0.15)))
 	L.loan = P.loan and P.loan.payment or 0
 	L.spend = L.army + L.buildings + L.levy + L.loan
 	L.net = L.income - L.spend
@@ -442,7 +451,7 @@ function M.depose()
 	S.act = 1
 	S.prov_lost = (S.prov_lost or 0) + 1
 	S.prov = nil
-	S.where = nil
+	S.where = nil; S.city = "vale"
 end
 
 -- older saves (0.6.x Act 2 never shipped, but keep the dev saves loading)
