@@ -185,7 +185,8 @@ function app.realm_sheet(a)
 	local y0 = 700
 	ui.panel("parchment", 10, y0, 700, 1280 - y0 + 20)
 	ui.button("x", 640, y0 + 10, 60, 60, function() a.sel = nil; app.refresh() end, { style = "parchment", font = F.head })
-	local acts = RM.actions_left() > 0 and not R.reign
+	-- three realm actions a season, as Duke or as King
+	local acts = RM.actions_left() > 0
 	if RM.HOUSES[id] then
 		local H, h = RM.HOUSES[id], R.houses[id]
 		local r = RM.ruler(id)
@@ -206,9 +207,16 @@ function app.realm_sheet(a)
 		ui.ink(txt, 34, y0 + 152, 650, { font = F.small })
 		local by = y0 + 162 + th
 		if R.reign then
-			ui.button("Travel to " .. H.name, 40, by, 640, 80, function()
-				local over = sim.travel(id); app.save(); if over then app.end_week() else app.go("map") end
-			end, { font = F.small })
+			-- as King: court them, summon their family, or ride there yourself
+			local B = {
+				{ "Envoy and gift (" .. RM.ENVOY_COST .. ")", function() act(RM.envoy(id)) end, acts and RM.can_pay(RM.ENVOY_COST) },
+				{ "Invite to Highcrown (60)", function() act(RM.invite(id)) end, acts and not RM.visiting(id) },
+				{ "Travel there", function() local over = sim.travel(id); app.save(); if over then app.end_week() else app.go("map") end end, true },
+			}
+			for i, b in ipairs(B) do
+				local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+				ui.button(b[1], 30 + col * 335, by + row * 86, 325, 76, b[2], { enabled = b[3] ~= false, font = F.small, name = "rs_" .. i })
+			end
 			return
 		end
 		local B = {
@@ -489,67 +497,165 @@ end
 ------------------------------------------------------------------------------
 local function dials(y)
 	local G = RG.G()
-	ui.panel("dark", 10, y, 700, 200)
-	ui.text("Treasury " .. money(G.treasury), 30, y + 12, 400, { font = F.bold, color = G.treasury >= 0 and C.coin or C.bad })
-	ui.text("Season " .. G.seasons .. " of your " .. (G.how == "chancellor" and "chancellorship" or "reign"), 420, y + 14, 270, { font = F.small, color = C.dim, align = "right" })
+	local st = S()
+	local p = st.player
+	ui.panel("dark", 10, y, 700, 208)
+	ui.text("Exchequer " .. money(G.treasury), 28, y + 10, 360, { font = F.bold, color = G.treasury >= 0 and C.coin or C.bad })
+	ui.text("Grain " .. G.grain .. "   Levies " .. G.army, 380, y + 14, 310, { font = F.small, color = C.text, align = "right" })
+	ui.text("Your purse " .. st.coin .. "c  -  Health " .. p.hp .. "/" .. sim.maxhp() .. "  -  Age " .. sim.player_age() ..
+		"  -  Season " .. G.seasons, 28, y + 48, 660, { font = F.small, color = C.dim })
 	local bars = { { "Stability", G.stability, C.info }, { "Legitimacy", G.legitimacy, C.gold }, { "The people", G.people, C.good }, { "Your stress", G.stress, C.bad } }
 	for i, b in ipairs(bars) do
 		local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
-		ui.bar(30 + col * 340, y + 56 + row * 64, 320, 50, b[2], 100, b[3], b[1] .. " " .. b[2])
+		ui.bar(28 + col * 340, y + 88 + row * 58, 322, 46, b[2], 100, b[3], b[1] .. " " .. b[2])
 	end
+end
+
+-- a row button inside a scroll region: title, text, and why not
+local function row_button(y, title, text, ok, why, fn, name, icon, good)
+	local tx = icon and 120 or 37
+	local tw = icon and 570 or 650
+	local body = ok and text or why
+	local th = ui.text_height(body, tw - 10, F.small)
+	local h = math.max(icon and 104 or 0, th + 66)
+	ui.button("", 15, y, 690, h, fn, { style = "parchment", enabled = ok, name = name })
+	if icon then ui.img(ui.ui_tex(icon), 26, y + (h - 84) / 2, 84, 84) end
+	ui.ink(title, tx, y + 12, tw, { font = F.bold, color = (ok or good) and C.ink or C.ink2 })
+	ui.ink(body, tx, y + 48, tw - 10, { font = F.small, color = good and INK_GOOD or (ok and C.ink2 or INK_BAD) })
+	return y + h + 12
+end
+
+local function section(y, t)
+	ui.text(t, 25, y + 6, 680, { font = F.head, color = C.gold })
+	return y + 56
+end
+
+local function after_msg()
+	local G = RG.G()
+	if G and G.pending_captive then app.captive_popup() else app.refresh() end
 end
 
 SC.throne = function(a)
 	local st = S()
 	local G = RG.G()
 	if not G then app.go("map") return end
-	a.tab = a.tab or (G.crisis and not G.crisis.choice and "crisis" or "council")
+	RG.fill(G)
+	a.tab = a.tab or (G.crisis and not G.crisis.choice and "crisis") or (#G.troubles > 0 and "troubles") or "council"
 	ui.background("throne_room", 0.5)
 	app.header(RG.title() .. "'s desk", function() app.go("map") end)
 	dials(144)
-	local tabs = { { "council", "Decrees" }, { "court", "Petitions" }, { "crisis", "Crisis" }, { "ledger", "Treasury" } }
+	local tabs = { { "council", "Decrees" }, { "troubles", "Troubles" }, { "works", "Works" }, { "court", "Court" }, { "crisis", "Crisis" }, { "ledger", "Ledger" } }
 	for i, t in ipairs(tabs) do
-		local badge = (t[1] == "court" and #G.docket > 0) or (t[1] == "crisis" and G.crisis and not G.crisis.choice)
-		ui.button(t[2], 10 + (i - 1) * 176, 354, 168, 68, function() a.tab = t[1]; app.refresh() end, { selected = a.tab == t[1], font = F.small, name = "tab_" .. t[1] })
-		if badge then ui.icon("circle", 10 + (i - 1) * 176 + 156, 362, 24, C.bad) end
+		local badge = (t[1] == "court" and #G.docket > 0) or (t[1] == "crisis" and G.crisis and not G.crisis.choice) or (t[1] == "troubles" and #G.troubles > 0)
+		local x = 6 + (i - 1) * 118
+		ui.button(t[2], x, 360, 112, 64, function() a.tab = t[1]; app.refresh() end, { selected = a.tab == t[1], font = F.small, name = "tab_" .. t[1] })
+		if badge then ui.icon("circle", x + 100, 366, 22, C.bad) end
 	end
 	local top = 434
+	local function pick_house(title, text, fn, filter)
+		local btns = {}
+		for _, id in ipairs(RM.ORDER) do
+			if not filter or filter(id) then
+				table.insert(btns, { RM.HOUSES[id].name .. " (" .. st.realm.houses[id].opinion .. ")", function() fn(id) end })
+			end
+		end
+		table.insert(btns, { "Never mind" })
+		app.popup({ title = title, text = text, buttons = btns })
+	end
 	if a.tab == "council" then
 		ui.text("Decrees left this season: " .. G.decrees_left .. " / 3", 24, top, 680, { font = F.small, color = G.decrees_left > 0 and C.good or C.dim })
 		local y = ui.scroll_begin("throne_council", 0, top + 40, 720, 800)
-		local function row(d, kind)
+		y = section(y, "Highcrown")
+		for _, c in ipairs(RG.CITY) do
+			local lvl = G.city[c.id] or 0
+			local ok, why = RG.can_improve(c.id)
+			local title = c.name .. "  [" .. lvl .. "/" .. RG.CITY_MAX .. "]" .. (lvl < RG.CITY_MAX and ("  (" .. RG.city_cost(c.id) .. ")") or "")
+			y = row_button(y, title, c.text, ok, why == "Finished" and (c.text .. " Fully built.") or why, function()
+				local t, m = RG.improve(c.id); app.save(); app.msg(t, m, c.name, after_msg)
+			end, "city_" .. c.id)
+		end
+		y = section(y, "Royal decrees")
+		local function decree_row(d)
 			local ok, why = RG.can_decree(d)
 			local done = d.max and (G.projects[d.id] or 0) >= d.max
-			local label = d.name .. ((d.cost or 0) > 0 and ("  (" .. d.cost .. ")") or "") .. (d.max and ("  [" .. (G.projects[d.id] or 0) .. "/" .. d.max .. "]") or "")
-			local th = ui.text_height(d.text, 640, F.small)
-			ui.button("", 15, y, 690, th + 66, function()
+			local label = d.name .. ((d.cost or 0) > 0 and not d.id:find("grain") and ("  (" .. d.cost .. ")") or "")
+			y = row_button(y, label, d.text, ok, done and "Built." or why, function()
 				if d.pick_house then
-					local btns = {}
-					for _, id in ipairs(RM.ORDER) do
-						table.insert(btns, { RM.HOUSES[id].name .. " (" .. st.realm.houses[id].opinion .. ")", function()
-							local t, m = RG.decree(d.id, id); app.save(); app.msg(t, m, d.name, function() app.refresh() end)
-						end })
-					end
-					table.insert(btns, { "Never mind" })
-					app.popup({ title = d.name, text = d.text, buttons = btns })
+					pick_house(d.name, d.text, function(id)
+						local t, m = RG.decree(d.id, id); app.save(); app.msg(t, m, d.name, after_msg)
+					end, d.needs_seceded and function(id) return st.realm.houses[id].seceded end or nil)
 					return
 				end
-				local t, m = RG.decree(d.id); app.save()
-				app.msg(t, m, d.name, function()
-					if d.id == "tourney" then
+				local t, m = RG.decree(d.id); app.save(); app.msg(t, m, d.name, after_msg)
+			end, "dec_" .. d.id)
+		end
+		for _, d in ipairs(RG.DECREES) do decree_row(d) end
+		for _, d in ipairs(RG.PROJECTS) do decree_row(d) end
+		y = section(y, "From your own purse (" .. st.coin .. " coin)")
+		for _, e in ipairs(RG.PERSONAL) do
+			local ok, why = RG.can_personal(e)
+			y = row_button(y, e.name .. "  (" .. e.cost .. " coin)", e.text, ok, why, function()
+				local t, m = RG.personal(e.id); app.save()
+				app.msg(t, m, e.name, function()
+					if e.id == "tourney" then
 						app.popup({ title = "Ride in the joust?", scene = "ev_tourney", text = "The lists are ready. A king who jousts is loved - or carried off on a shield.", buttons = {
-							{ "Ride!", function() sim.start_combat("mercenary", { kind = "spar", name = "A champion of the lists", tier = 3 }); app.go("combat", {}) end },
+							{ "Ride!", function() sim.start_combat("mercenary", { kind = "tourney", name = "A champion of the lists", tier = 3 }); app.go("combat", {}) end },
 							{ "Watch from the stand" } } })
 					else app.refresh() end
-				end, d.id == "tourney" and "ev_tourney" or (d.id == "feast" and "ev_royal_ball" or (d.id == "hunt" and "ev3_hunt" or nil)))
-			end, { style = "parchment", enabled = ok, name = "dec_" .. d.id })
-			ui.ink(label, 37, y + 12, 650, { font = F.bold, color = ok and C.ink or C.ink2 })
-			ui.ink(ok and d.text or (done and "Built." or why), 37, y + 48, 650, { font = F.small, color = ok and C.ink2 or INK_BAD })
-			y = y + th + 78
+				end, e.scene)
+			end, "per_" .. e.id)
 		end
-		for _, d in ipairs(RG.DECREES) do row(d) end
-		ui.text("Great works", 25, y + 6, 680, { font = F.head, color = C.gold }); y = y + 56
-		for _, d in ipairs(RG.PROJECTS) do row(d) end
+		ui.scroll_end(y - (top + 40))
+	elseif a.tab == "troubles" then
+		local y = ui.scroll_begin("throne_troubles", 0, top, 720, 840)
+		if #G.troubles == 0 then
+			ui.text("No troubles in the duchies. The roads are safe, the dukes content. Enjoy it.", 30, y + 10, 660, { color = C.dim })
+			y = y + 80
+		end
+		for i, t in ipairs(G.troubles) do
+			local def = RG.TROUBLES[t.id]
+			local L = def[t.sex]
+			local th = ui.text_height(def.text, 640, F.small)
+			local h = 300 + th + 4 * 84
+			ui.panel("parchment", 10, y, 700, h)
+			ui.img(ui.scene_tex(def.scene), 30, y + 20, 440, 260)
+			ui.portrait(L.p, 486, y + 20, 200)
+			ui.img(ui.ui_tex(def.icon), 600, y + 172, 96, 96)
+			ui.ink(def.name .. " in " .. RM.HOUSES[t.house].name, 30, y + 290, 660, { font = F.bold })
+			ui.ink(L.first .. " " .. L.house .. ", " .. L.prof:lower() .. ".  Strength " .. string.rep("*", t.sev) .. "  -  " .. t.age .. " season" .. (t.age == 1 and "" or "s") .. " old.", 30, y + 324, 660, { font = F.small, color = C.ink2 })
+			ui.ink(def.text, 30, y + 360, 640, { font = F.small })
+			local by = y + 370 + th
+			ui.button(t.rode == G.seasons and "You rode out this season" or "Ride out yourself (a fight, one time slot)", 30, by, 660, 74, function()
+				if RG.ride_out(i) then app.save(); app.go("combat", {}) end
+			end, { font = F.small, enabled = t.rode ~= G.seasons and st.slot <= st.slots_max, name = "tr_ride_" .. i })
+			for k, men in ipairs(RG.FORCES) do
+				local odds = math.floor(RG.trouble_odds(t, men) * 100)
+				ui.button("Send " .. men .. " men (" .. odds .. "% to win, a decree)", 30, by + k * 84, 660, 74, function()
+					local tt, m = RG.send_force(i, men); app.save(); app.msg(tt, m, def.name, after_msg)
+				end, { font = F.small, enabled = G.decrees_left > 0 and G.army >= men, name = "tr_send_" .. i .. "_" .. k })
+			end
+			ui.button("Leave it to the duke (they will remember)", 30, by + 3 * 84, 660, 74, function()
+				app.popup({ title = def.name, text = "Leave " .. RM.HOUSES[t.house].name .. " to deal with it alone? The duke pays half his dues for two seasons, and every house sees the Crown look away.",
+					buttons = { { "Leave it", function() local tt, m = RG.ignore_trouble(i); app.save(); app.msg(tt, m, def.name, after_msg) end }, { "No" } } })
+			end, { font = F.small, name = "tr_ignore_" .. i })
+			y = y + h + 16
+		end
+		ui.text("Ride out yourself for the greatest honour: the leader is always taken alive. A force wins half the time with a captive. Every trouble left alone costs the duchy's love - and its dues.", 30, y + 4, 660, { font = F.small, color = C.dim })
+		y = y + 140
+		ui.scroll_end(y - top)
+	elseif a.tab == "works" then
+		ui.text("Great works take a year (four seasons) and a decree to begin. Two at a time.", 24, top, 680, { font = F.small, color = C.dim })
+		local y = ui.scroll_begin("throne_works", 0, top + 40, 720, 800)
+		for _, w in ipairs(RG.WORKS) do
+			local x = G.np[w.id]
+			local ok, why = RG.can_work(w)
+			local status = x and (x.done and "Built." or ("Building: " .. x.left .. " season" .. (x.left == 1 and "" or "s") .. " left.")) or why
+			local icon = x and not x.done and "np_crane" or w.icon
+			y = row_button(y, w.name .. (x and "" or ("  (" .. w.cost .. ")")), w.gives, ok, (status or "") .. "\n" .. w.gives, function()
+				local t, m = RG.start_work(w.id); app.save(); app.msg(t, m, w.name, after_msg)
+			end, "np_" .. w.id, icon, x ~= nil)
+			if x and x.done then ui.img(ui.ui_tex("np_laurel"), 640, y - 76, 56, 56) end
+		end
 		ui.scroll_end(y - (top + 40))
 	elseif a.tab == "court" then
 		local y = top + 10
@@ -562,7 +668,7 @@ SC.throne = function(a)
 			ui.ink(p.text, 30, y + 54, 660, { font = F.small })
 			local by = y + 70 + th
 			for k, o in ipairs(p.opts) do
-				ui.button(o[1], 30, by, 660, 74, function() local t, m = RG.judge(pid, k); app.save(); app.msg(t, m, p.title, function() app.refresh() end) end, { font = F.small, name = "pet_" .. k })
+				ui.button(o[1], 30, by, 660, 74, function() local t, m = RG.judge(pid, k); app.save(); app.msg(t, m, p.title, after_msg) end, { font = F.small, name = "pet_" .. k })
 				by = by + 84
 			end
 			y = y + th + 96 + #p.opts * 84
@@ -573,42 +679,85 @@ SC.throne = function(a)
 		else
 			local def = RG.CRISES[c.id]
 			local text = def.text
-			if c.house then text = RM.HOUSES[c.house].name .. " has broken its oath and raised its banners against you." end
+			if c.house then text = RG.rebel_text(c) end
 			ui.panel("parchment", 10, top, 700, 840)
 			ui.img(ui.scene_tex(def.scene), 30, top + 20, 660, 300)
 			ui.ink(def.title, 30, top + 330, 660, { font = F.head })
-			ui.ink(text .. (c.choice and ("\n\nYour orders: " .. def.opts[c.choice][1] .. ". You will know next season.") or ""), 30, top + 380, 660, { font = F.small })
+			local body = text .. (c.choice and ("\n\nYour orders: " .. def.opts[c.choice][1] .. ". You will know next season.") or "")
+			ui.ink(body, 30, top + 380, 660, { font = F.small })
 			if not c.choice then
-				local by = top + 500
+				local by = top + 400 + ui.text_height(body, 660, F.small)
 				for k, o in ipairs(def.opts) do
-					local en = not o.needs or (G.projects[o.needs] or 0) > 0
-					ui.button(o[1], 30, by, 660, 76, function() local t, m = RG.crisis_choose(k); app.save(); app.msg(t, m, def.title, function() app.refresh() end) end,
+					local en = not o.needs or RG.built(o.needs)
+					ui.button(o[1], 30, by, 660, 76, function() local t, m = RG.crisis_choose(k); app.save(); app.msg(t, m, def.title, after_msg) end,
 						{ enabled = en, font = F.small, name = "cr_" .. k })
 					by = by + 86
 				end
 			end
 		end
 	else
-		local inc, out, net = RG.ledger()
-		local y = top + 10
-		ui.panel("parchment", 10, y, 700, 520)
+		local inc, out, net, food = RG.ledger()
+		local y = ui.scroll_begin("throne_ledger", 0, top, 720, 840)
+		local rows = #inc + #out + 1
+		ui.panel("parchment", 10, y, 700, rows * 40 + 150)
 		local yy = y + 20
-		for _, x in ipairs(inc) do ui.ink(x[1], 40, yy, 420, { font = F.small }); ui.ink("+" .. x[2], 460, yy, 200, { font = F.small, align = "right", color = INK_GOOD }); yy = yy + 40 end
-		for _, x in ipairs(out) do ui.ink(x[1], 40, yy, 420, { font = F.small }); ui.ink("-" .. x[2], 460, yy, 200, { font = F.small, align = "right", color = INK_BAD }); yy = yy + 40 end
-		ui.ink("Each season", 40, yy + 10, 420, { font = F.bold }); ui.ink((net >= 0 and "+" or "") .. net, 460, yy + 10, 200, { font = F.bold, align = "right" })
-		ui.ink("The royal army: " .. G.army .. " men. Built: " .. (function()
-			local b = {}
-			for _, d in ipairs(RG.PROJECTS) do if (G.projects[d.id] or 0) > 0 then table.insert(b, d.name:lower()) end end
-			return #b > 0 and table.concat(b, ", ") or "nothing yet" end)() .. ".", 40, yy + 70, 640, { font = F.small, color = C.ink2 })
-		y = y + 540
+		ui.ink("The exchequer, each season", 40, yy, 620, { font = F.bold }); yy = yy + 44
+		for _, x in ipairs(inc) do ui.ink(x[1], 40, yy, 440, { font = F.small }); ui.ink("+" .. x[2], 460, yy, 200, { font = F.small, align = "right", color = INK_GOOD }); yy = yy + 40 end
+		for _, x in ipairs(out) do ui.ink(x[1], 40, yy, 440, { font = F.small }); ui.ink("-" .. x[2], 460, yy, 200, { font = F.small, align = "right", color = INK_BAD }); yy = yy + 40 end
+		ui.ink("Net", 40, yy + 6, 420, { font = F.bold }); ui.ink((net >= 0 and "+" or "") .. net, 460, yy + 6, 200, { font = F.bold, align = "right" })
+		y = y + rows * 40 + 166
+		local glines = "Grain: " .. G.grain .. " in the royal stores (room for " .. RG.grain_cap() .. "). +" .. food.grain_in .. " a season from the farms and the duchies, -" .. food.grain_out .. " eaten by the city and the army." ..
+			"\n\nLevies: " .. G.army .. " men under arms. The duchies send " .. food.men_in .. " a season; a tenth go home each season."
+		local gh = ui.text_height(glines, 640, F.small)
+		ui.panel("parchment", 10, y, 700, gh + 50)
+		ui.ink(glines, 34, y + 24, 640, { font = F.small })
+		y = y + gh + 66
+		-- what each duchy owes, and pays
+		ui.panel("parchment", 10, y, 700, 70 + #RM.ORDER * 40)
+		ui.ink("The duchies' dues (gold / grain / men)", 34, y + 20, 640, { font = F.bold })
+		local dy = y + 62
+		for _, id in ipairs(RM.ORDER) do
+			local d = RG.dues(id)
+			ui.ink(RM.HOUSES[id].name, 34, dy, 220, { font = F.small })
+			ui.ink(d.gold .. " / " .. d.grain .. " / " .. d.men, 250, dy, 180, { font = F.small })
+			ui.ink(d.mood, 430, dy, 250, { font = F.small, color = (d.mood:find("grudging") or d.mood:find("rebel") or d.mood:find("seceded")) and INK_BAD or (d.mood:find("lavish") or d.mood:find("generous")) and INK_GOOD or C.ink2 })
+			dy = dy + 40
+		end
+		y = y + 86 + #RM.ORDER * 40
 		ui.text("The royal tax:", 30, y, 660, { font = F.bold, color = C.gold })
 		for i, t in ipairs(RG.TAX) do
-			ui.button(t.name, 20 + (i - 1) * 230, y + 44, 220, 74, function() RG.set_tax(i); app.save(); app.refresh() end, { selected = G.tax == i, font = F.small })
+			ui.button(t.name, 20 + (i - 1) * 230, y + 44, 220, 74, function() RG.set_tax(i); app.save(); app.refresh() end, { selected = G.tax == i, font = F.small, name = "tax_" .. i })
 		end
-		ui.text("Light taxes win the people and the houses; heavy ones fill the treasury and empty their patience.", 30, y + 130, 660, { font = F.small, color = C.dim })
-		ui.button("The realm map", 170, y + 200, 380, 86, function() app.go("realm", { back = "throne" }) end, { font = F.small })
+		ui.text("Light taxes win the people and the houses; heavy ones fill the exchequer and empty their patience.", 30, y + 128, 660, { font = F.small, color = C.dim })
+		y = y + 200
+		ui.text("Your salary (paid into your own purse):", 30, y, 660, { font = F.bold, color = C.gold })
+		for i, t in ipairs(RG.SALARY) do
+			ui.button(t.name .. " " .. t.v, 20 + (i - 1) * 230, y + 44, 220, 74, function() RG.set_salary(i); app.save(); app.refresh() end, { selected = G.salary == i, font = F.small, name = "sal_" .. i })
+		end
+		ui.text(RG.SALARY[G.salary].text .. " Your purse pays for feasts, tourneys, hunts, weddings and everything you buy.", 30, y + 128, 660, { font = F.small, color = C.dim })
+		y = y + 210
+		ui.button("The realm map", 170, y, 380, 86, function() app.go("realm", { back = "throne" }) end, { font = F.small })
+		y = y + 110
+		ui.scroll_end(y - top)
 	end
 	app.show_toasts()
+end
+
+-- a leader taken alive: what to do with them
+function app.captive_popup()
+	local G = RG.G()
+	local c = G and G.pending_captive
+	if not c or app.has_popup() then return end
+	local L = RG.TROUBLES[c.id][c.sex]
+	local function done(t, m) app.save(); app.msg(t, m, L.first, function() app.refresh() end) end
+	app.popup({ title = L.first .. " " .. L.house, portrait = L.p, mood = "info",
+		text = L.first .. ", " .. L.prof:lower() .. ", kneels before your throne in chains. " ..
+			(c.sex == "f" and "She lifts her chin and stares you down." or "He spits on your carpet.") .. "\n\nWhat is to be done?",
+		buttons = {
+			{ "Spare " .. (c.sex == "f" and "her" or "him") .. ": keep " .. (c.sex == "f" and "her" or "him") .. " at court", function() done(RG.keep_captive()) end },
+			{ "Ransom (+200 to the exchequer)", function() done(RG.ransom_captive()) end },
+			{ "Execute in the market square", function() done(RG.execute_captive()) end },
+		} })
 end
 
 ------------------------------------------------------------------------------

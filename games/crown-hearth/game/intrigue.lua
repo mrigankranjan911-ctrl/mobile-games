@@ -30,7 +30,12 @@ function M.princesses()
 end
 local function is_partner(n) return n.status == "lover" or n.status == "spouse" end
 -- an Aurenthal royal you are sleeping with but are not married to
-function M.is_secret(n) return n and n.group == "royal" and n.status == "lover" and n.alive end
+function M.king_gone()
+	if S.realm and S.realm.reign then return true end
+	local k = M.by_role("king")
+	return not k or not k.alive
+end
+function M.is_secret(n) return n and n.group == "royal" and n.status == "lover" and n.alive and not M.king_gone() end
 function M.secret_lovers()
 	local out = {}
 	for _, n in ipairs(S.npcs) do if M.is_secret(n) then table.insert(out, n) end end
@@ -116,7 +121,7 @@ function M.season()
 	if S.act < 2 then return lines end
 	-- an unwed princess carrying your child must be married before it shows
 	for _, n in ipairs(M.princesses()) do
-		if n.pregnant and n.pregnant.with == "P" and n.status ~= "spouse" and not t.warned_child then
+		if n.pregnant and n.pregnant.with == "P" and n.status ~= "spouse" and not t.warned_child and not M.king_gone() then
 			t.warned_child = true
 			table.insert(lines, { t = n.first .. " is carrying your child. Ask the King for her hand before it shows.", k = "love" })
 		end
@@ -141,7 +146,7 @@ end
 
 -- conception and birth --------------------------------------------------------
 function M.on_conceive(n)
-	if n.group ~= "royal" or n.status == "spouse" then return "" end
+	if n.group ~= "royal" or n.status == "spouse" or M.king_gone() then return "" end
 	M.add_suspicion(6)
 	if n.role == "queen" then
 		return "\n\nShe will tell the King the child is his. You must never say otherwise."
@@ -154,7 +159,7 @@ end
 -- returns a title and text for the birth scene
 function M.on_birth(c, mother)
 	local t = I()
-	if mother.group ~= "royal" or mother.status == "spouse" then return nil end
+	if mother.group ~= "royal" or mother.status == "spouse" or M.king_gone() then return nil end
 	if mother.role == "queen" then
 		c.house = "Aurenthal"; c.royal = true; c.secret = true
 		c.prof = c.sex == "m" and "Prince of Aurenthal" or "Princess of Aurenthal"

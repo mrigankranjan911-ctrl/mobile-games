@@ -92,7 +92,20 @@ function M.remap(city, where, sl, id)
 		if where == "castle" then return (sl % 2 == 1) and "market" or "tavern" end
 		return where
 	end
-	if city == "capital" or city == "vale" then return where end
+	if city == "capital" then
+		-- the new places of Highcrown take some of the crowd: ladies walk in the gardens, the bold bathe,
+		-- everyone goes to the playhouse of an evening, fighters drift to the arena
+		local k = (id or 0) % 6
+		if where == "chapel" and k % 2 == 0 then return "gardens" end
+		if where == "castle" and sl == 3 and k == 1 then return "gardens" end
+		if where == "tavern" and k == 1 then return "baths" end
+		if where == "tavern" and sl >= 3 and (k == 2 or k == 4) then return "theatre" end
+		if where == "market" and sl == 3 and k == 5 then return "theatre" end
+		if where == "guild" and k % 2 == 1 then return "arena" end
+		if where == "forest" and k == 3 and sl <= 2 then return "baths" end
+		return where
+	end
+	if city == "vale" then return where end
 	-- light cities: castle, tavern, market only
 	if where == "chapel" then return "castle" end
 	if where == "guild" then return "tavern" end

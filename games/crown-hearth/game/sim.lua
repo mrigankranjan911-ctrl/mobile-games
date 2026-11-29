@@ -171,10 +171,13 @@ local function new_npc(c)
 	if c.role == "foreign_princess" then n.likes = { m = true } end
 	if c.role == "queen" then n.monogamous = false; n.likes = { m = true } end
 	if c.role == "princess" or c.role == "elf_princess" then n.likes = { m = true } end
+	-- the women of the great houses are raised for marriage: all of them like men
+	if c.duchy and c.sex == "f" then n.likes.m = true end
 	table.insert(S.npcs, n)
 	return n
 end
 
+M.new_npc = new_npc
 local function compatible_pair(a, b) return a.likes[b.sex] and b.likes[a.sex] end
 local function link_couple(a, b, married)
 	a.partner = b.id; b.partner = a.id; a.married = married; b.married = married
@@ -239,8 +242,10 @@ function M.new_game(opts)
 	if opts.bg then
 		local fx = opts.bg.fx
 		for st_id, v in pairs(fx.stats) do stats[st_id] = clamp(stats[st_id] + v, 1, 15) end
-		S.coin = S.coin + fx.coin
-		S.renown = S.renown + fx.renown
+		S.coin = math.max(5, S.coin + fx.coin)
+		S.renown = math.max(0, S.renown + fx.renown)
+		S.favour = clamp((S.favour or 0) + (fx.favour or 0), 0, 100)
+		S.player.tags = fx.tags or {}
 		S.inventory.potions = S.inventory.potions + fx.potions
 		for _, g in ipairs(fx.gifts) do table.insert(S.inventory.gifts, g) end
 		for _, it in ipairs(fx.items) do
@@ -273,7 +278,7 @@ function M.new_game(opts)
 			end
 		end
 	end
-	S.favour = 0
+	S.favour = (opts.bg and opts.bg.fx.favour and math.max(0, opts.bg.fx.favour)) or 0
 	S.city = "vale"
 	PV.bind(S); WAR.bind(S, PV); IN.bind(S, M); RM.bind(S, M, IN, PV, WAR); RG.bind(S, M, RM, IN); IT.bind(S, M)
 	local king, queen
@@ -312,7 +317,9 @@ function M.base_attraction(n)
 	if not M.compatible(n) then return 0 end
 	-- looks and charm, plus the shine of a rising name
 	local fame = math.min(15, S.renown / 8 + S.player.level)
-	return clamp(math.floor(desire_score(n) * 2.5 + M.eff("cha") * 2 + fame), 0, 60)
+	-- a weakness for a pretty face shows, and it is returned
+	local charm = (S.player.tags and S.player.tags.charmer) and 6 or 0
+	return clamp(math.floor(desire_score(n) * 2.5 + M.eff("cha") * 2 + fame + charm), 0, 66)
 end
 function M.barrier(n)
 	-- as governor, only royalty still looks down on you
@@ -508,6 +515,10 @@ function M.migrate()
 		if n.role == "housekeeper" then keeper = n elseif n.role == "king" then king = n elseif n.role == "queen" then queen = n end
 	end
 	if keeper then keeper.age = math.min(keeper.age or 75, 75) end
+	-- 1.1: your age, the women of the great houses, and the reign's new books
+	S.player.age0 = S.player.age0 or 20
+	for _, n in ipairs(S.npcs) do if n.duchy and n.sex == "f" and n.likes then n.likes.m = true end end
+	if S.realm and S.realm.reign then RG.fill(S.realm.reign) end
 	if king and queen and not king.partner then link_couple(king, queen, true) end
 	if keeper and not keeper.met then
 		M.meet(keeper); keeper.affection = 15; keeper.trust = 35; keeper.status = "acquaintance"
@@ -907,6 +918,9 @@ function M.combat_move(move, crit)
 		local ctx = c.ctx
 		S.combat = nil
 		if ctx.kind ~= "spar" then M.gain_renown(-1) end
+		if ctx.kind == "trouble" then
+			return { dealt = 0, taken = 0, over = true, won = false, fled = true, ctx = ctx, text = "You withdraw to fight another day.\n\n" .. M.reign.trouble_fought(ctx, false) }
+		end
 		return { dealt = 0, taken = 0, over = true, won = false, fled = true, text = "You withdraw to fight another day.", ctx = ctx }
 	end
 	c.ehp = c.ehp - ev.dealt
@@ -926,8 +940,11 @@ function M.combat_move(move, crit)
 		p.hp = 1; p.condition = math.max(0, p.condition - 40)
 		local ctx = c.ctx
 		S.combat = nil
-		if ctx.kind == "spar" then
-			return { dealt = ev.dealt, taken = taken, over = true, won = false, text = text .. "\n\nYou yield. A good lesson all the same.", ctx = ctx }
+		if ctx.kind == "spar" or ctx.kind == "pit" or ctx.kind == "tourney" then
+			return { dealt = ev.dealt, taken = taken, over = true, won = false, text = text .. "\n\n" .. (ctx.kind == "spar" and "You yield. A good lesson all the same." or "You go down in the sand. The crowd boos, then forgets you."), ctx = ctx }
+		end
+		if ctx.kind == "trouble" then
+			return { dealt = ev.dealt, taken = taken, over = true, won = false, ctx = ctx, text = text .. "\n\n" .. M.reign.trouble_fought(ctx, false) }
 		end
 		local lost = math.floor(S.coin * 0.2)
 		S.coin = S.coin - lost
@@ -960,6 +977,19 @@ function M.combat_reward(ctx)
 	elseif ctx.kind == "spar" then
 		M.gain_xp(10)
 		table.insert(lines, "+10 XP")
+	elseif ctx.kind == "pit" then
+		local purse = 25 + (ctx.tier or 2) * 12
+		S.coin = S.coin + purse
+		M.gain_renown(2); M.gain_xp(20)
+		table.insert(lines, "The crowd roars your name.  +" .. purse .. " coin   +2 renown   +20 XP")
+	elseif ctx.kind == "tourney" then
+		local purse = 60 + (ctx.tier or 2) * 20
+		S.coin = S.coin + purse
+		M.gain_renown(5); M.gain_xp(25)
+		if ctx.house and S.realm then M.realm.opinion(ctx.house, 6, "You won their tourney") end
+		table.insert(lines, "You take the champion's purse.  +" .. purse .. " coin   +5 renown")
+	elseif ctx.kind == "trouble" then
+		table.insert(lines, M.reign.trouble_fought(ctx, true))
 	elseif ctx.kind == "rival" then
 		local r = S.npcs[S.rival]
 		M.gain_renown(5); M.gain_xp(30)
@@ -1075,7 +1105,18 @@ end
 ------------------------------------------------------------------------------
 -- romance
 ------------------------------------------------------------------------------
+-- a widow is free: her dead husband no longer binds her
+function M.free_widow(n)
+	if n.partner then
+		local o = S.npcs[n.partner]
+		if o and not o.alive then n.partner = nil; n.married = false; n.widowed = true end
+	end
+end
+-- a marriage of state: royals, the great houses, foreign crowns. Politics outweighs a jealous heart.
+function M.political(n) return n.royal or n.duchy or n.foreign or n.group == "aelthir" or n.group == "royal" or (n.rank or 1) >= 5 end
+
 function M.romance_options(n)
+	M.free_widow(n)
 	local o = {}
 	local function add(id, label, ok, why) table.insert(o, { id = id, label = label, enabled = ok, why = why }) end
 	local partner = n.status == "lover" or n.status == "spouse"
@@ -1171,9 +1212,11 @@ function M.romance(n, kind)
 	elseif kind == "propose" then
 		local others = M.spouses()
 		if n.partner and n.married then return n.first .. " is still married. They won't leave their spouse - not yet.", "bad" end
-		local blocked = n.monogamous and #others > 0
-		for _, s in ipairs(others) do if s.monogamous then blocked = true end end
+		local political = M.political(n) and S.realm ~= nil
+		local blocked = n.monogamous and #others > 0 and not political
+		if not political then for _, s in ipairs(others) do if s.monogamous then blocked = true end end end
 		if blocked then M.add_affection(n, -8); return n.first .. " will not share a marriage.", "bad" end
+		if political then for _, s in ipairs(others) do if s.monogamous then M.add_affection(s, -8) end end end
 		if S.realm and #others >= RM.MAX_WIVES then return "You already have three wives.", "bad" end
 		if chance(M.potential(n) / 100 + 0.1) then
 			n.status = "spouse"
@@ -1184,6 +1227,7 @@ function M.romance(n, kind)
 				n.partner = nil
 			end
 			n.married = true
+			if S.realm and S.realm.reign then n.wed_reign = true end
 			M.gain_renown(4)
 			if n.rank > S.rank then
 				local nr = math.min(4, n.rank)
@@ -1511,6 +1555,9 @@ local GOSSIP = {
 	function(n) return "Word is " .. n.first .. " " .. (n.partner and "is unhappy at home." or "is lonely these days.") end,
 }
 
+-- your age: twenty when the story starts, a year older every fifty-two weeks
+function M.player_age() return (S.player.age0 or 20) + math.floor(((S.week or 1) - 1) / 52) end
+
 function M.end_week()
 	local p = S.player
 	local summary = {}
@@ -1526,7 +1573,10 @@ function M.end_week()
 	births(); jealousy(); affairs(); npc_life(); rival_turn(); weekly_events()
 	for _, l in ipairs(IN.season()) do table.insert(summary, l) end
 	local outcome
-	if PV.active() then
+	if PV.active() and S.realm then
+		-- Act 3: the steward keeps the Eastmarch; the raids are his to answer
+		for _, l in ipairs(PV.steward_season()) do table.insert(summary, l) end
+	elseif PV.active() then
 		local lines, fight = WAR.end_season()
 		for _, l in ipairs(lines) do table.insert(summary, l) end
 		if fight then S.pending_battle = true end
@@ -1542,6 +1592,7 @@ function M.end_week()
 	if (S.act or 1) >= 2 then for _, l in ipairs(IT.season_lines()) do table.insert(summary, l) end end
 	if S.realm then
 		for _, l in ipairs(RM.season()) do table.insert(summary, l) end
+		RG.fetes_tick(summary)
 		if S.realm.reign then for _, l in ipairs(RG.season()) do table.insert(summary, l) end end
 	end
 	-- the charter: at 100% the Eastmarch is yours by right (Act 3 begins on the next screen)
@@ -1580,7 +1631,7 @@ function M.end_week()
 		for _, n in ipairs(S.npcs) do if n.child then n.age = n.age + years end end
 		if S.act >= 2 then
 			M.queue_scene("ev_new_year", "Year " .. (math.floor((S.week - 1 + step) / 52) + 1) .. " begins",
-				"Fireworks over Greywatch. " .. (PV.active() and ("The Eastmarch is " .. math.floor(PV.progress() * 100) .. "% rebuilt and " ..
+				"You are " .. ((S.player.age0 or 20) + math.floor((S.week - 1 + step) / 52)) .. " now. Fireworks over Greywatch. " .. (PV.active() and ("The Eastmarch is " .. math.floor(PV.progress() * 100) .. "% rebuilt and " ..
 				S.prov.treasury .. " crowns sit in the treasury. ") or "") .. "Another year turns.", "level")
 		end
 	end

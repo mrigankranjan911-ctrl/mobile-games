@@ -6,6 +6,7 @@ local C, F = ui.COL, ui.FONT
 local SC = app.screens
 
 local function S() return sim.state() end
+local function st_reign() local st = S(); return st and st.realm and st.realm.reign end
 local function back_to_place()
 	local st = S()
 	if st.here then app.go("location", { loc = st.here }) else app.go("map") end
@@ -44,6 +45,7 @@ SC.combat = function(a)
 	local art = (D.ENEMIES[c.foe] and D.ENEMIES[c.foe].art) or "e06"
 	local tex = ui.enemy_tex(art)
 	if c.ctx.kind == "rival" and st.rival and st.npcs[st.rival] then tex = ui.portrait_tex(st.npcs[st.rival].p) end
+	if c.ctx.portrait then tex = ui.portrait_tex(c.ctx.portrait) end
 	local foe
 	if tex then
 		foe = ui.portrait(nil, 170, 130, 380)
@@ -131,7 +133,12 @@ SC.combat_over = function(a)
 	if a.shown then return end
 	a.shown = true
 	if a.won then ui.burst(360, 400, C.gold, 40); ui.vibrate(100) end
-	app.popup({ title = a.title, text = a.text, mood = a.won and "good" or "bad", buttons = { { "Continue", back_to_place } } })
+	app.popup({ title = a.title, text = a.text, mood = a.won and "good" or "bad", buttons = { { "Continue", function()
+		-- a trouble's leader taken alive goes before the throne
+		local G = st_reign()
+		if G and G.pending_captive then app.go("throne", { tab = "troubles" }); app.captive_popup() return end
+		back_to_place()
+	end } } })
 end
 
 ------------------------------------------------------------------------------

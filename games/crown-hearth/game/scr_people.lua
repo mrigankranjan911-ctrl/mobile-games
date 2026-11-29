@@ -1,6 +1,7 @@
 local ui = require("game.ui")
 local sim = require("game.sim")
 local story = require("game.story")
+local BIOS = require("game.bios")
 local talk = require("game.talk")
 local app = require("game.app")
 local D = require("game.data")
@@ -209,7 +210,10 @@ SC.profile = function(a)
 	ui.bar(30, y + 44, 320, 34, n.trust, 100, C.info, "Trust " .. n.trust)
 	ui.bar(370, y + 44, 320, 34, n.respect, 100, C.coin, "Respect " .. n.respect)
 	y = y + 100
-	local lines = { talk.known_text(n) }
+	local lines = {}
+	local bio = BIOS.bio(n)
+	if bio then table.insert(lines, bio) end
+	table.insert(lines, talk.known_text(n))
 	if n.known_gift then
 		local g = {}
 		for k, v in pairs(n.known_gift) do table.insert(g, D.GIFT_BY_ID[k].name:lower() .. " (" .. (v == "ok" and "fine" or v) .. ")") end
@@ -236,8 +240,12 @@ SC.profile = function(a)
 		end
 		table.insert(lines, "Lives in " .. sim.city_name(city) .. (n.concubine and " (your concubine)" or "") .. ". Usually: " .. table.concat(where, ", "))
 	end
+	-- their story first, then what you know: scrolls if it runs long
 	ui.panel("parchment", 24, y, 672, 1250 - y)
-	ui.ink(table.concat(lines, "\n\n"), 54, y + 30, 612, { font = F.small })
+	local body = table.concat(lines, "\n\n")
+	local sy = ui.scroll_begin("profile_" .. n.id, 30, y + 20, 660, 1250 - y - 40)
+	ui.ink(body, 54, sy + 10, 612, { font = F.small })
+	ui.scroll_end(ui.text_height(body, 612, F.small) + 30)
 end
 
 ------------------------------------------------------------------------------
@@ -468,7 +476,7 @@ SC.character = function(a)
 			app.msg(p.bg.bio .. (#p.bg.traits > 0 and ("\n\n" .. table.concat(p.bg.traits, " - ")) or ""), "info", p.name)
 		end, { font = F.small })
 	end
-	ui.text("Level " .. p.level .. " " .. D.RACE_BY_ID[p.race].name .. " " .. D.CLASS_BY_ID[p.class].name .. "  -  " .. D.RANKS[st.rank], 140, 136, 560, { font = F.bold, color = C.gold })
+	ui.text("Level " .. p.level .. " " .. D.RACE_BY_ID[p.race].name .. " " .. D.CLASS_BY_ID[p.class].name .. "  -  " .. D.RANKS[st.rank] .. "  -  age " .. sim.player_age(), 140, 136, 560, { font = F.bold, color = C.gold })
 	ui.bar(140, 180, 550, 28, p.xp, sim.xp_need(p.level), C.level, "XP " .. p.xp .. " / " .. sim.xp_need(p.level))
 	-- push the attribute panel down a little to make room for the look button
 	ui.panel("parchment", 24, 270, 672, 400)

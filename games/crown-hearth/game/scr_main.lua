@@ -231,7 +231,7 @@ end
 
 local function begin_life()
 	local race, cls = D.RACES[cr.race], D.CLASSES[cr.class]
-	local bg = BG.build(cr.answers)
+	local bg = BG.build(cr.answers, cls.id)
 	sim.new_game({ name = cr.name, sex = cr.sex, race = race.id, class = cls.id, look = cr.look, bg = bg })
 	cr.name = nil; cr.look = nil; cr.tab = "who"; cr.answers = nil
 	if cr.quick then
@@ -274,6 +274,7 @@ end
 -- "Your story": six questions, one at a time
 SC.story_q = function(a)
 	local i = a.i or 1
+	cr.answers = cr.answers or {}
 	local q = BG.QUESTIONS[i]
 	ui.background("title", 0.55)
 	app.header("Your story", function()
@@ -281,18 +282,23 @@ SC.story_q = function(a)
 	end)
 	ui.text("Question " .. i .. " of " .. #BG.QUESTIONS, 40, 150, 640, { font = F.small, align = "center", color = C.dim })
 	ui.text(q.q, 40, 196, 640, { font = F.title, align = "center", color = C.gold })
-	local y = 330
-	for k, o in ipairs(q.opts) do
+	local cls = D.CLASSES[cr.class].id
+	local opts = BG.opts(i, cls)
+	local y = 320
+	-- each answer shows what it gives and what it costs
+	for k, o in ipairs(opts) do
 		local chosen = cr.answers[i] == k
-		ui.button(o[1], 40, y, 640, 120, function()
+		ui.button("", 40, y, 640, 112, function()
 			cr.answers[i] = k
 			ui.sfx("tap")
 			if i < #BG.QUESTIONS then app.go("story_q", { i = i + 1 }) else app.go("story_done") end
-		end, { style = "parchment", selected = chosen, font = F.bold })
-		y = y + 140
+		end, { style = "parchment", selected = chosen, name = "bgq_" .. k })
+		ui.ink(o[1], 60, y + 16, 600, { font = F.bold, align = "center" })
+		ui.ink(BG.fx_text(o[3], D), 60, y + 62, 600, { font = F.small, align = "center", color = vmath.vector4(0.3, 0.22, 0.12, 1) })
+		y = y + 124
 	end
 	ui.button("Choose for me", 160, 1000, 400, 80, function()
-		cr.answers = BG.random_answers()
+		cr.answers = BG.random_answers(cls)
 		app.go("story_done")
 	end, { style = "ghost", font = F.small })
 end
@@ -300,7 +306,7 @@ end
 SC.story_done = function()
 	local race, cls = D.RACES[cr.race], D.CLASSES[cr.class]
 	for i = 1, #BG.QUESTIONS do cr.answers[i] = cr.answers[i] or 1 end
-	local bg = BG.build(cr.answers)
+	local bg = BG.build(cr.answers, cls.id)
 	ui.background("title", 0.55)
 	app.header("Your story", function() app.go("story_q", { i = #BG.QUESTIONS }) end)
 	ui.panel("parchment", 24, 140, 672, 900)
@@ -365,7 +371,7 @@ local function hud()
 	ui.button("", 12, 12, 130, 130, function() app.go("character", { back = "map" }) end, { style = "ghost" })
 	app.player_badge(72, 70, 104)
 	ui.text(p.name, 150, 16, 300, { font = F.head, color = C.gold })
-	ui.text("Level " .. p.level .. " " .. D.CLASS_BY_ID[p.class].name .. "  -  " .. D.RANKS[st.rank], 150, 56, 330, { font = F.small })
+	ui.text("Lv " .. p.level .. " " .. D.CLASS_BY_ID[p.class].name .. "  -  " .. D.RANKS[st.rank] .. "  -  age " .. sim.player_age(), 150, 56, 330, { font = F.small })
 	ui.bar(150, 90, 300, 24, p.xp, sim.xp_need(p.level), C.level, "XP " .. p.xp .. " / " .. sim.xp_need(p.level))
 	ui.icon("i_coin", 488, 30, 30, C.coin); ui.text(tostring(st.coin), 508, 14, 100, { font = F.bold })
 	ui.icon("i_star", 488, 70, 30, C.gold); ui.text(tostring(st.renown), 508, 54, 100, { font = F.bold })
@@ -387,7 +393,9 @@ function app.objective()
 	local R = st.realm
 	if R and R.reign then
 		local G = R.reign
+		local tr = G.troubles and #G.troubles or 0
 		return sim.reign.title() .. " of Aurenthal. " .. (G.crisis and ("Crisis: " .. sim.reign.CRISES[G.crisis.id].title .. ". ") or "") ..
+			(tr > 0 and (tr .. " trouble" .. (tr == 1 and "" or "s") .. " in the duchies. ") or "") ..
 			(#G.docket > 0 and (#G.docket .. " petitions wait at court.") or "The court is quiet.")
 	elseif R then
 		local allies = 0
@@ -430,7 +438,7 @@ SC.map = function()
 		local G = st.realm and st.realm.reign
 		local crowd = G and (G.prosperity / 60) or 0.8
 		if G and G.crisis and G.crisis.id == "plague" then crowd = 0.2 end
-		live = livemap.draw(st.slot, "capital", nil, { crowd = crowd, ships = G and (G.projects.harbour or 0) or 0 })
+		live = livemap.draw(st.slot, "capital", nil, { crowd = crowd, ships = G and sim.reign.ships() or 0 })
 	elseif app.on_light() then
 		local L = sim.cities.LIGHT[city]
 		local base = ui.bg_tex(L.bg)
@@ -500,6 +508,15 @@ SC.map = function()
 		ui.panel("dark", tx - 4, ty + 70, 116, 34)
 		ui.text("Travel", tx - 4, ty + 73, 116, { font = F.small, align = "center", color = C.gold })
 	end
+	-- the King's books at a glance: the exchequer, the levies and the grain (your own purse is on the HUD)
+	if st.realm and st.realm.reign then
+		local G = st.realm.reign
+		local line = "Exchequer " .. G.treasury .. "   Levies " .. G.army .. "   Grain " .. (G.grain or 0)
+		local lw = ui.str_w(F.small, line) + 36
+		ui.button("", 360 - lw / 2, 168, lw, 38, function() app.go("throne", { tab = "ledger" }) end, { style = "ghost" })
+		ui.panel("dark", 360 - lw / 2, 168, lw, 38)
+		ui.text(line, 360 - lw / 2, 173, lw, { font = F.small, align = "center", color = G.treasury >= 0 and C.coin or C.bad })
+	end
 	if st.realm then
 		ui.button("", 12, 168, 108, 96, function() app.go("realm") end, { style = "ghost" })
 		ui.icon("circle", 66, 206, 70, vmath.vector4(0.12, 0.09, 0.06, 0.85))
@@ -552,6 +569,10 @@ local ACTIVITIES_CAPITAL = {
 	chapel = { { "Pray", "pray" }, { "Give alms (5c)", "alms" } },
 	guild = { { "Joust", "joust" }, { "Spar", "spar" } },
 	forest = { { "Watch the ships", "ships" }, { "Sail abroad", "travel", free = true } },
+	gardens = { { "Walk the rose paths", "stroll" }, { "Cut roses (a gift)", "roses" } },
+	arena = { { "Fight in the pit", "pit" }, { "Bet on a bout (10c)", "bet" } },
+	baths = { { "Soak in the hot pools", "bathe" }, { "Hear the gossip", "gossip" } },
+	theatre = { { "See the play", "play" }, { "Take a private box (20c)", "box" } },
 }
 local ACTIVITIES_LIGHT = {
 	castle = { { "Pay your respects", "court_respects" }, { "The house's standing", "realm_house", free = true } },
@@ -684,6 +705,55 @@ local function do_activity(loc, id)
 		done()
 		sim.start_combat("mercenary", { kind = "spar", name = "A knight of the lists", tier = math.max(2, math.floor(st.player.level / 3)) })
 		app.go("combat", {})
+	elseif id == "stroll" or id == "play" or id == "box" then
+		-- the gardens and the playhouse: everyone here who might fancy you warms to you a little
+		if id == "box" then
+			if st.coin < 20 then app.msg("The box-keeper looks at your purse and finds you a seat in the pit instead.", "bad") return end
+			st.coin = st.coin - 20
+		end
+		done()
+		local warmed = {}
+		local amt = id == "box" and 3 or 2
+		for _, n in ipairs(sim.people_at(loc)) do
+			if n.met and sim.compatible(n) then
+				n.attraction = math.min(100, n.attraction + amt + (id == "box" and 2 or 0)); sim.add_affection(n, amt)
+				table.insert(warmed, n.first)
+			end
+		end
+		st.player.condition = math.min(100, st.player.condition + 12)
+		if st.realm and st.realm.reign then st.realm.reign.stress = math.max(0, st.realm.reign.stress - 4) end
+		sim.gain_xp(4)
+		local t = ({ stroll = "You walk the rose paths between the fountains. Fans flutter; heads turn.",
+			play = "A bawdy comedy about a king and three milkmaids. You laugh in the right places, which the court notices.",
+			box = "A velvet box above the stage, a bottle of wine, and the lamps turned low. Nobody in the box watches the play." })[id]
+		app.msg(t .. (#warmed > 0 and ("\n\n" .. table.concat(warmed, ", ") .. " noticed you.") or "") .. "\n\n(Condition +12" .. (st.realm and st.realm.reign and ", stress -4" or "") .. ")", "love", (app.loc_def(loc) or {}).name)
+	elseif id == "fete_feast" then
+		done(); local t, m = sim.reign.attend_feast(st.city); app.msg(t, m, "The feast")
+	elseif id == "fete_tourney" then
+		done()
+		local f = sim.reign.fete(st.city)
+		if f then f.done = true end
+		sim.start_combat("mercenary", { kind = "tourney", house = st.city, name = "The champion of " .. sim.city_name(st.city), tier = math.max(3, math.floor(st.player.level / 3)) })
+		app.go("combat", {})
+	elseif id == "roses" then
+		done(); table.insert(st.inventory.gifts, "flowers"); table.insert(st.inventory.gifts, "flowers")
+		app.msg("The head gardener cuts you two armfuls of the King's own roses. (Two bunches of flowers to give.)", "good", "Roses")
+	elseif id == "pit" then
+		done()
+		local tier = math.max(2, math.floor(st.player.level / 3) + 1)
+		sim.start_combat(sim.pick({ "bruiser", "mercenary", "deserter" }), { kind = "pit", name = sim.pick({ "The Butcher of Saltgate", "Red Ulla", "Gorm the Ox", "A masked champion", "Two-Axe Hal" }), tier = tier })
+		app.go("combat", {})
+	elseif id == "bet" then
+		if st.coin < 10 then app.msg("You haven't ten coin to wager.", "bad") return end
+		done()
+		if math.random() < 0.45 then st.coin = st.coin + 15; app.msg("Your man gets up when nobody thinks he will. (+15 coin)", "coin", "The arena")
+		else st.coin = st.coin - 10; app.msg("Your man goes down in the second bout. (-10 coin)", "bad", "The arena") end
+	elseif id == "bathe" then
+		done()
+		st.player.condition = math.min(100, st.player.condition + 30)
+		st.player.hp = sim.maxhp()
+		if st.realm and st.realm.reign then st.realm.reign.stress = math.max(0, st.realm.reign.stress - 8) end
+		app.msg("Steam, hot stone and a rub-down with oil. Your wounds stop aching.\n\n(Healed, condition +30" .. (st.realm and st.realm.reign and ", stress -8" or "") .. ")", "good", "The bathhouse")
 	elseif id == "household" then app.go("household", { back = "location" })
 	elseif id == "character" then app.go("character", { back = "location" })
 	end
@@ -759,7 +829,14 @@ SC.location = function(a)
 	-- activities
 	local acts
 	if app.on_capital() then acts = ACTIVITIES_CAPITAL[a.loc] or {}
-	elseif app.on_light() then acts = ACTIVITIES_LIGHT[a.loc] or {}
+	elseif app.on_light() then
+		acts = ACTIVITIES_LIGHT[a.loc] or {}
+		-- the house's own feast or tourney, if you came for it
+		local fete = sim.reign.fete(st.city)
+		if a.loc == "castle" and fete and not fete.done then
+			acts = { unpack(acts) }
+			table.insert(acts, 1, fete.kind == "tourney" and { "Ride in their tourney", "fete_tourney" } or { "Attend the feast", "fete_feast" })
+		end
 	elseif app.on_east() then acts = ACTIVITIES_EAST[a.loc] or ACTIVITIES[a.loc] or {}
 	else acts = ACTIVITIES[a.loc] or {} end
 	if a.loc == "castle" and app.on_capital() and st.realm and st.realm.reign then acts = { { "The Throne", "throne", free = true }, { "The realm", "realm", free = true } } end

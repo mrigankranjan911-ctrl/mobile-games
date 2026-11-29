@@ -195,6 +195,8 @@ function M.init()
 		events = {}, endings = {}, king_health = 100, seals = {}, concubines = 0,
 	}
 	local R = S.realm
+	-- a steward takes the Eastmarch off your hands from the day of the charter
+	if S.prov and not S.prov.steward then S.prov.steward = { since = S.week } end
 	local LOYAL = { greenvale = 55, stonewatch = 35, goldhaven = 45, silverwood = 45, greymere = 80, southreach = 50 }
 	for _, id in ipairs(M.ORDER) do
 		local H = M.HOUSES[id]
@@ -415,15 +417,48 @@ function M.concubines()
 	for _, n in ipairs(S.npcs) do if n.alive and n.concubine then table.insert(out, n) end end
 	return out
 end
+-- the old King is dead (or you sit on his throne): his widow and daughters answer to no one but themselves
+function M.old_king_gone()
+	if S.realm and S.realm.reign then return true end
+	local k = IN.by_role("king")
+	return not k or not k.alive
+end
+-- whose consent a woman of high birth needs to live under your roof, and whether she has it
+function M.family_consent(n)
+	if n.duchy then
+		local h = S.realm.houses[n.duchy]
+		if h.redline then return false, M.HOUSES[n.duchy].name .. " will never consent" end
+		if h.opinion < 20 then return false, M.HOUSES[n.duchy].name .. " must consent (opinion 20, now " .. h.opinion .. ")" end
+		return true
+	end
+	if n.foreign or n.group == "aelthir" then
+		local fid = n.foreign or "aelthir"
+		local f = S.realm.foreign[fid]
+		if f.rel < 35 then return false, M.FOREIGN[fid].name .. " must consent (relations 35, now " .. f.rel .. ")" end
+		return true
+	end
+	if n.group == "royal" then
+		if not M.old_king_gone() then return false, "Not while the King lives" end
+		return true
+	end
+	return true
+end
 function M.can_concubine(n)
 	if not S.realm or n.status ~= "lover" or n.concubine then return false, nil end
-	if n.royal or n.role == "duke" or n.role == "foreign_ruler" or n.role == "foreign_princess" or n.role == "elf_queen" or n.role == "elf_princess" then
-		return false, "Not a woman of her blood"
-	end
+	-- a reigning duke or a foreign queen keeps her own court
+	if n.role == "duke" or n.role == "foreign_ruler" or n.role == "elf_queen" or n.role == "king" then return false, "She rules in her own right" end
 	if #M.concubines() >= M.MAX_CONCUBINES then return false, "You keep five already" end
-	local need = (n.rank or 1) <= 2 and 60 or 90
-	if n.affection < need then return false, "Needs affection " .. need .. "+" .. ((n.rank or 1) > 2 and " (she is nobly born)" or "") end
-	if n.partner and n.married then return false, "She is married" end
+	if n.partner and n.married then
+		local o = S.npcs[n.partner]
+		if o and o.alive then return false, "She is married" end
+	end
+	local high = n.duchy or n.foreign or n.group == "aelthir" or n.group == "royal"
+	local need = high and 75 or ((n.rank or 1) <= 2 and 60 or 70)
+	if n.affection < need then return false, "Needs affection " .. need .. "+" .. (high and " (she is high-born)" or "") end
+	if high then
+		local ok, why = M.family_consent(n)
+		if not ok then return false, why end
+	end
 	return true
 end
 function M.take_concubine(n)
@@ -433,13 +468,14 @@ function M.take_concubine(n)
 	n.concubine = true
 	n.city = SIM.seat(); n.moved_by_player = true
 	if n.partner then local o = S.npcs[n.partner]; if o then o.partner = nil; o.grudge = true end; n.partner = nil end
+	n.married = false
 	local noble = (n.rank or 1) > 2
-	if noble then
-		n.discontent = 0
-		if n.duchy then M.opinion(n.duchy, -18, "Took " .. n.first .. " as a concubine, not a wife") end
-	end
+	if noble then n.discontent = 0 end
+	-- her family consented; they still expect her to be honoured
+	if n.duchy then M.opinion(n.duchy, 4, n.first .. " lives in the royal household") end
+	if n.foreign or n.group == "aelthir" then local f = S.realm.foreign[n.foreign or "aelthir"]; f.rel = clamp(f.rel + 5, -100, 100) end
 	SIM.log(n.first .. " joins your household as your concubine.", "love")
-	return n.first .. " comes to live under your roof." .. (noble and "\n\nShe agreed because she loves you. Her family is less happy - and she will not be content forever." or ""), "love"
+	return n.first .. " comes to live under your roof." .. (noble and "\n\nShe came because she loves you, and her family gave its blessing. She will still want to be a wife one day." or ""), "love"
 end
 
 -- marrying into a great house: the house must agree, and it brings terms
@@ -465,6 +501,7 @@ function M.match(n)
 	if #needs > 0 then return "The match cannot be made yet: " .. table.concat(needs, "; ") .. ".", "bad" end
 	spend_action()
 	n.status = "spouse"; n.married = true
+	if S.realm.reign then n.wed_reign = true end
 	if n.partner then local o = S.npcs[n.partner]; if o then o.partner = nil; o.married = false; o.grudge = true end; n.partner = nil end
 	n.city = SIM.seat(); n.moved_by_player = true
 	local terms
@@ -1064,7 +1101,8 @@ function M.season()
 		if h.opinion > 10 and not h.demand_met and chance(0.3) then M.opinion(id, -2, nil) end
 		if h.redline == false and h.opinion <= -70 then h.redline = true; table.insert(lines, { t = M.HOUSES[id].name .. " will never forgive you.", k = "bad" }) end
 		-- families travel to the capital now and then (about one season in eight)
-		if not R.war and not M.visiting(id) and chance(0.13) then
+		-- once you rule, the great families flock to court (about two seasons in five)
+		if not R.war and not M.visiting(id) and not R.houses[id].rebel and chance(R.reign and 0.4 or 0.13) then
 			M.send_visit(id)
 			if S.city == "capital" or R.reign then table.insert(lines, { t = "The household of " .. M.HOUSES[id].name .. " arrives in Highcrown for the season.", k = "info" }) end
 		end

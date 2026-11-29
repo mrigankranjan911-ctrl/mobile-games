@@ -1,7 +1,7 @@
 -- The reign: being King (or the Chancellor who rules for the Queen) is a phase you play.
--- Each season: the treasury comes in and goes out, three royal decrees, two petitions at court,
--- and sometimes a crisis that lasts more than a season. Everything moves five dials - treasury,
--- stability, legitimacy, the people's love and your own stress - and the six great houses.
+-- Each season: the exchequer, the grain stores and the levies come in and go out, three royal
+-- decrees, two petitions at court, troubles in the duchies, and sometimes a crisis that lasts
+-- more than a season. You draw a salary into your own purse and spend it on feasts and tourneys.
 -- What you build changes the capital you walk through.
 local M = {}
 local S, SIM, RM, IN
@@ -34,8 +34,9 @@ function M.start(how)
 		how = how, treasury = 1500 + math.floor((S.prov and S.prov.treasury or 0) * 0.5), tax = 2,
 		stability = how == "conqueror" and 40 or 60, legitimacy = LEGIT[how] or 50, people = 55, stress = 20,
 		seasons = 0, decrees_left = 3, docket = {}, crisis = nil, projects = {}, army = how == "conqueror" and 2200 or 3000,
-		chronicle = {}, prosperity = 50, offices = {}, tourneys = 0, hunts = 0,
+		chronicle = {}, prosperity = 50, offices = {}, tourneys = 0, hunts = 0, crowned_age = SIM.player_age(),
 	}
+	M.fill(R.reign)
 	R.chancellor = how == "chancellor"
 	R.war = nil
 	S.rank = 6
@@ -49,6 +50,7 @@ function M.start(how)
 		if n.alive and (n.status == "spouse" or n.concubine or n.keeper) then n.city = "capital"; n.moved_by_player = true end
 	end
 	S.city = "capital"
+	M.chronicle("Took the throne at the age of " .. R.reign.crowned_age .. ".")
 	M.chronicle(({ lawful = "Crowned by law and the seals.", conqueror = "Took the crown at sword-point.", chancellor = "Named Chancellor of the realm.",
 		consort = "Crowned beside your wife.", king = "Crowned King of Aurenthal.", usurper = "Seized the throne." })[how] or "Began to rule.")
 	M.new_docket()
@@ -92,65 +94,232 @@ end
 M.apply = apply
 
 ------------------------------------------------------------------------------
--- money: what the Crown takes in and spends each season
+-- 1.1: the realm's business. Two purses: the state exchequer (taxes, dues, trade, the
+-- grain stores and the levies) and your own purse (your coin), into which the exchequer
+-- pays you a salary. Highcrown lives on trade. Each duchy owes dues. Troubles break out
+-- in the duchies; great works take a year to build and last for ever.
 ------------------------------------------------------------------------------
-local TAX = { { name = "Light", mult = 0.7, people = 3, houses = 1 }, { name = "Fair", mult = 1, people = 0, houses = 0 }, { name = "Heavy", mult = 1.4, people = -5, houses = -3 } }
+local TAX = { { name = "Light", mult = 0.8, people = 3, houses = 1 }, { name = "Fair", mult = 1, people = 0, houses = 0 }, { name = "Heavy", mult = 1.3, people = -5, houses = -3 } }
 M.TAX = TAX
+M.SALARY = { { name = "Modest", v = 100, text = "The people like a frugal king." }, { name = "Fitting", v = 200, text = "What a king is expected to take." },
+	{ name = "Lavish", v = 350, text = "Your purse fills; the people and the houses grumble." } }
+
+-- new fields for a reign (and for a reign from a 1.0 save)
+function M.fill(G)
+	G = G or M.G()
+	if not G then return end
+	G.projects = G.projects or {}
+	G.grain = G.grain or 500
+	G.city = G.city or { market = 1, harbour = 1 + math.min(2, G.projects.harbour or 0), warehouses = 0, guildhall = 0, farms = 1 }
+	G.np = G.np or {}
+	local OLD = { roads = "roads", granaries = "granary", university = "university", forts = "watchtowers" }
+	for old, new in pairs(OLD) do if (G.projects[old] or 0) > 0 and not G.np[new] then G.np[new] = { done = true } end end
+	G.troubles = G.troubles or {}
+	G.captives = G.captives or {}
+	G.salary = G.salary or 2
+	G.personal = G.personal or {}
+	G.solved = G.solved or 0
+	if G.decrees_left > 3 then G.decrees_left = 3 end
+	return G
+end
+
+------------------------------------------------------------------------------
+-- great works of the realm: a year (four seasons) to build, permanent effects
+------------------------------------------------------------------------------
+M.WORKS = {
+	{ id = "roads", name = "The King's Roads", icon = "np_road", cost = 600, gives = "Trade +12%. Bandits strike half as often. Levies cost 5% less to keep.", houses = { southreach = 6, goldhaven = 4 } },
+	{ id = "resthouses", name = "Royal rest houses", icon = "np_resthouse", cost = 350, gives = "Safe beds on every road. Trade +5%, the people +4.", houses = { greenvale = 3 } },
+	{ id = "watchtowers", name = "Watchtowers on the roads", icon = "np_watchtower", cost = 450, gives = "Troubles a third less likely. Forces you send +10% to win.", houses = { stonewatch = 4 } },
+	{ id = "bridges", name = "Stone bridges", icon = "np_bridge", cost = 500, gives = "Trade +8%. The army marches faster: levies cost 10% less.", houses = { greymere = 3 } },
+	{ id = "lighthouses", name = "Lighthouses on the coast", icon = "np_lighthouse", cost = 450, gives = "Pirates and sea raiders half as often. Sea trade +10%.", houses = { goldhaven = 6, greymere = 4 } },
+	{ id = "granary", name = "Royal granaries", icon = "np_granary", cost = 400, gives = "The grain store doubles. Famine cannot break the realm. The people +4.", houses = { greenvale = 6 } },
+	{ id = "post", name = "Royal post riders", icon = "np_post", cost = 300, gives = "Word of trouble travels fast: forces you send +10% to win. Stability +3." },
+	{ id = "mint", name = "The royal mint", icon = "np_mint", cost = 600, gives = "Good coin, honestly struck: all exchequer income +8%.", houses = { goldhaven = 4 } },
+	{ id = "hospitals", name = "Houses of healing", icon = "np_hospital", cost = 450, gives = "Plague is far less deadly. The people +5. You heal faster.", houses = { greenvale = 4 } },
+	{ id = "university", name = "A royal university", icon = "np_university", cost = 550, gives = "Scholars from four kingdoms. Prosperity +6, legitimacy +4.", houses = { silverwood = 6 } },
+	{ id = "barracks", name = "Royal barracks", icon = "np_barracks", cost = 500, gives = "Levies cost 20% less to keep. Forces you send +5% to win.", houses = { stonewatch = 6 } },
+	{ id = "walls", name = "New walls for Highcrown", icon = "np_walls", cost = 600, gives = "Stability +5. Rebels need far more men to beat you." },
+}
+M.WORK_SEASONS, M.MAX_BUILDING = 4, 2
+function M.work(id) for _, w in ipairs(M.WORKS) do if w.id == id then return w end end end
+function M.built(id)
+	local G = M.G()
+	if not G then return false end
+	if G.np and G.np[id] and G.np[id].done then return true end
+	return false
+end
+function M.building()
+	local out = {}
+	for _, w in ipairs(M.WORKS) do local x = M.G().np[w.id]; if x and not x.done then table.insert(out, w) end end
+	return out
+end
+function M.can_work(w)
+	local G = M.G()
+	if G.np[w.id] then return false, G.np[w.id].done and "Built" or ("Building: " .. G.np[w.id].left .. " seasons left") end
+	if G.decrees_left <= 0 then return false, "No decrees left this season" end
+	if #M.building() >= M.MAX_BUILDING then return false, "Two works are already being built" end
+	if G.treasury < w.cost then return false, "Needs " .. w.cost .. " crowns in the exchequer" end
+	return true
+end
+function M.start_work(id)
+	if not M.G() then return "", "info" end
+	local G, w = M.G(), M.work(id)
+	local ok, why = M.can_work(w)
+	if not ok then return why, "bad" end
+	G.decrees_left = G.decrees_left - 1
+	G.treasury = G.treasury - w.cost
+	G.np[id] = { left = M.WORK_SEASONS }
+	return "The masons break ground. " .. w.name .. " will be finished in a year.\n\n(" .. w.gives .. ")", "good"
+end
+local function works_tick(lines)
+	local G = M.G()
+	for _, w in ipairs(M.WORKS) do
+		local x = G.np[w.id]
+		if x and not x.done then
+			x.left = x.left - 1
+			if x.left <= 0 then
+				G.np[w.id] = { done = true }
+				local fx = { houses = w.houses }
+				if w.id == "resthouses" or w.id == "granary" then fx.people = 4 end
+				if w.id == "hospitals" then fx.people = 5 end
+				if w.id == "post" then fx.stability = 3 end
+				if w.id == "walls" then fx.stability = 5 end
+				if w.id == "university" then fx.prosperity = 6; fx.legitimacy = 4 end
+				M.apply(fx, w.name)
+				M.chronicle("Built " .. w.name .. ".")
+				table.insert(lines, { t = w.name .. " is finished. " .. w.gives, k = "level" })
+			end
+		end
+	end
+end
+
+------------------------------------------------------------------------------
+-- Highcrown: a trading city with a council of its own
+------------------------------------------------------------------------------
+M.CITY = {
+	{ id = "market", name = "The market halls", base = 40, text = "Covered halls for the grand market. Trade." },
+	{ id = "harbour", name = "The harbour quays", base = 50, text = "Quays for the tall ships. Sea trade - and more ships on the water." },
+	{ id = "warehouses", name = "Bonded warehouses", base = 25, text = "Goods stored under the Crown's seal. Trade." },
+	{ id = "guildhall", name = "The guildhall", base = 25, text = "The guilds meet, fix prices and pay the Crown for the privilege. Trade." },
+	{ id = "farms", name = "The Crown farms", text = "Fields and orchards around the city. Grain and rents." },
+}
+M.CITY_MAX = 3
+function M.city_cost(id) return 250 * ((M.G().city[id] or 0) + 1) end
+function M.can_improve(id)
+	local G = M.G()
+	if (G.city[id] or 0) >= M.CITY_MAX then return false, "Finished" end
+	if G.decrees_left <= 0 then return false, "No decrees left this season" end
+	if G.treasury < M.city_cost(id) then return false, "Needs " .. M.city_cost(id) .. " crowns" end
+	return true
+end
+function M.improve(id)
+	if not M.G() then return "", "info" end
+	local G = M.G()
+	local ok, why = M.can_improve(id)
+	if not ok then return why, "bad" end
+	G.treasury = G.treasury - M.city_cost(id)
+	G.decrees_left = G.decrees_left - 1
+	G.city[id] = (G.city[id] or 0) + 1
+	G.prosperity = clamp(G.prosperity + 2, 0, 100)
+	local def
+	for _, c in ipairs(M.CITY) do if c.id == id then def = c end end
+	return def.name .. " are enlarged. (Level " .. G.city[id] .. " of " .. M.CITY_MAX .. ")", "good"
+end
+function M.trade_bonus()
+	local b = 0
+	if M.built("roads") then b = b + 0.12 end
+	if M.built("resthouses") then b = b + 0.05 end
+	if M.built("bridges") then b = b + 0.08 end
+	if M.built("lighthouses") then b = b + 0.05 end
+	return b
+end
+function M.ships() return math.max(0, (M.G().city.harbour or 1) - 1) end
+
+------------------------------------------------------------------------------
+-- the duchies' dues: a baseline of gold, grain and men. Angry dukes pay it, slowly;
+-- happy ones pay it and a good deal more.
+------------------------------------------------------------------------------
+local DUE = { gold = 50, grain = 30, men = 60 }
+function M.trouble_in(id)
+	for _, t in ipairs(M.G().troubles) do if t.house == id then return t end end
+end
+function M.dues(id)
+	local G = M.G()
+	local h = S.realm.houses[id]
+	if h.rebel or h.seceded then return { gold = 0, grain = 0, men = 0, mood = h.seceded and "seceded" or "in rebellion" } end
+	local size = clamp(RM.HOUSES[id].troops / 1400, 0.7, 1.5)
+	local op, mood, mult = h.opinion
+	if op < -20 then mood, mult = "grudging", 0.85
+	elseif op < 10 then mood, mult = "the baseline", 1
+	elseif op < 40 then mood, mult = "generous", 1 + (op - 10) / 60
+	else mood, mult = "lavish", 1.5 + math.min(0.3, (op - 40) / 100) end
+	if M.trouble_in(id) then mult = mult * 0.6; mood = mood .. ", troubled" end
+	if h.dues_cut and S.week < h.dues_cut then mult = mult * 0.5 end
+	local tm = TAX[G.tax].mult
+	return { gold = math.floor(DUE.gold * size * mult * tm), grain = math.floor(DUE.grain * size * mult), men = math.floor(DUE.men * size * mult), mood = mood }
+end
+
+------------------------------------------------------------------------------
+-- the ledger: the exchequer's season, and the grain and levies beside it
+------------------------------------------------------------------------------
+function M.levy_cost_mult()
+	local m = 1
+	if M.built("barracks") then m = m - 0.2 end
+	if M.built("bridges") then m = m - 0.1 end
+	if M.built("roads") then m = m - 0.05 end
+	return m
+end
+function M.grain_cap() return M.built("granary") and 1600 or 800 end
 function M.ledger()
 	local G = M.G()
-	local R = S.realm
+	M.fill(G)
 	local t = TAX[G.tax]
 	local inc, out = {}, {}
-	local crown = math.floor(330 * t.mult * (0.6 + G.prosperity / 125))
-	table.insert(inc, { "Crown lands", crown })
-	local trib = 0
-	for _, id in ipairs(RM.ORDER) do
-		local h = R.houses[id]
-		if not h.rebel and h.opinion > -40 then trib = trib + math.floor((35 + h.troops / 60) * t.mult * (h.opinion < -10 and 0.5 or 1)) end
+	local pf = 0.75 + G.prosperity / 220
+	table.insert(inc, { "Crown lands and farms", math.floor((240 + 40 * (G.city.farms or 0)) * t.mult * pf) })
+	local trade = 0
+	for _, c in ipairs(M.CITY) do if c.base then trade = trade + c.base * (G.city[c.id] or 0) end end
+	trade = math.floor(trade * pf * (1 + M.trade_bonus()) * (0.85 + 0.15 * G.tax))
+	table.insert(inc, { "Highcrown's trade and tolls", trade })
+	local gold, grain, men = 0, 0, 0
+	for _, id in ipairs(RM.ORDER) do local d = M.dues(id); gold = gold + d.gold; grain = grain + d.grain; men = men + d.men end
+	table.insert(inc, { "Dues of the six duchies", gold })
+	local east = SIM.province.steward_rents()
+	if east > 0 then table.insert(inc, { "The Eastmarch's rents (your steward)", east }) end
+	if M.built("mint") then
+		local sum = 0
+		for _, x in ipairs(inc) do sum = sum + x[2] end
+		table.insert(inc, { "The royal mint", math.floor(sum * 0.08) })
 	end
-	table.insert(inc, { "Tribute of the houses", trib })
-	local trade = math.floor((110 + (G.projects.harbour or 0) * 110 + (G.projects.roads or 0) * 70) * (0.7 + G.prosperity / 160))
-	table.insert(inc, { "Tolls and harbour", trade })
-	table.insert(out, { "The royal household and palace", 300 + (#SIM.spouses() + #RM.concubines()) * 30 + #S.player_children * 10 })
-	table.insert(out, { "The royal army", math.floor(G.army / 9) })
+	table.insert(out, { "The palace and the royal household", 260 + (#SIM.spouses() + #RM.concubines()) * 25 + #S.player_children * 10 + #G.captives * 10 })
+	table.insert(out, { "The royal army's pay", math.floor(G.army / 10 * M.levy_cost_mult()) })
+	table.insert(out, { "Your salary (to your own purse)", M.SALARY[G.salary].v })
 	local upkeep = 0
-	for _, d in ipairs(M.PROJECTS) do upkeep = upkeep + (G.projects[d.id] or 0) * 15 end
-	if upkeep > 0 then table.insert(out, { "Upkeep of great works", upkeep }) end
+	for _ in pairs(G.np) do upkeep = upkeep + 10 end
+	for _, c in ipairs(M.CITY) do upkeep = upkeep + (G.city[c.id] or 0) * 10 end
+	if upkeep > 0 then table.insert(out, { "Upkeep of the city and the great works", upkeep }) end
 	local pens = 0
 	for _ in pairs(G.offices) do pens = pens + 40 end
 	if pens > 0 then table.insert(out, { "Offices and pensions", pens }) end
 	local net = 0
 	for _, x in ipairs(inc) do net = net + x[2] end
 	for _, x in ipairs(out) do net = net - x[2] end
-	return inc, out, net
+	-- grain and men
+	local g_in = 40 + 60 * (G.city.farms or 0) + grain
+	local g_out = 90 + math.floor(G.army / 40)
+	return inc, out, net, { grain_in = g_in, grain_out = g_out, men_in = men, dues_grain = grain }
 end
 
 ------------------------------------------------------------------------------
 -- royal decrees (three a season)
 ------------------------------------------------------------------------------
 M.PROJECTS = {
-	{ id = "roads", name = "The King's Roads", cost = 500, max = 2, text = "Paved roads between the duchies. More trade; merchants and caravan-lords love it.",
-		fx = { prosperity = 6, houses = { goldhaven = 6, southreach = 8 } } },
-	{ id = "harbour", name = "The great harbour", cost = 600, max = 2, text = "New quays at Highcrown. More ships, more tolls - you will see them on the water.",
-		fx = { prosperity = 8, houses = { goldhaven = 4 } } },
-	{ id = "granaries", name = "Royal granaries", cost = 400, max = 1, text = "Grain stores in every duchy. Famine will not break the realm.",
-		fx = { people = 6, stability = 4, houses = { greenvale = 8 } } },
 	{ id = "cathedral", name = "The cathedral's new spire", cost = 500, max = 1, text = "The tallest spire in the realm, in the Dawn's honour.",
 		fx = { legitimacy = 8, people = 4, houses = { greenvale = 6, greymere = 4 } } },
-	{ id = "university", name = "A royal university", cost = 550, max = 1, text = "Scholars from four kingdoms. Learned men advise the Crown.",
-		fx = { prosperity = 4, stability = 3, houses = { silverwood = 6 } } },
-	{ id = "forts", name = "Border forts", cost = 500, max = 2, text = "Stone forts on every border. The Crown's armies hold better.",
-		fx = { stability = 5, houses = { stonewatch = 6 } } },
 	{ id = "monument", name = "A statue of yourself", cost = 800, max = 1, text = "Bronze, twelve feet high, in the grand market. People will gawk for a hundred years.",
 		fx = { renown = 30, people = -2, legitimacy = 4, houses = { greenvale = -6, stonewatch = 4 } } },
 }
 M.DECREES = {
-	{ id = "tourney", name = "Hold a royal tourney", cost = 300, text = "Knights from every duchy, banners, a crowd of thousands. You may ride in it yourself.",
-		fx = { people = 6, stress = -6, renown = 8, houses = { stonewatch = 6, silverwood = 3 } } },
-	{ id = "feast", name = "Give a royal feast", cost = 200, text = "Every house that is in the capital dines at your table.",
-		fx = { stress = -8, stability = 3 } },
-	{ id = "hunt", name = "Ride out on a royal hunt", cost = 40, text = "Hounds, horns and a day without petitions.",
-		fx = { stress = -16, houses = { stonewatch = 3 } } },
 	{ id = "progress", name = "A royal progress", cost = 150, text = "Tour a duchy with the whole court. The house you visit feels honoured.", pick_house = true },
 	{ id = "alms", name = "Royal alms for the poor", cost = 250, text = "Bread at every chapel door, in your name.",
 		fx = { people = 7, tags = { charity = 1 } } },
@@ -160,10 +329,12 @@ M.DECREES = {
 		fx = { army = 1000, stability = 3, houses = { stonewatch = 4, greenvale = -3 } } },
 	{ id = "disband", name = "Disband 1000 men", cost = 0, text = "Send them home to the fields. Cheaper, and weaker.",
 		fx = { army = -1000, people = 2, houses = { stonewatch = -5, greenvale = 3 } } },
+	{ id = "buy_grain", name = "Buy grain from the Saltcoast (300)", cost = 300, text = "Two hundred and fifty wagonloads of grain for the royal stores.", grain = 250 },
 	{ id = "pardon", name = "A general pardon", cost = 0, text = "Open the prisons on your name-day.",
 		fx = { people = 8, stability = -3, houses = { greymere = -6, greenvale = 5 } } },
 	{ id = "office", name = "Grant a house a royal office", cost = 0, text = "Marshal, Treasurer, Admiral... one house rises, the rest watch.", pick_house = true },
 	{ id = "betroth", name = "Betroth your child to a house", cost = 0, text = "An alliance in blood. The house will be yours for a generation.", pick_house = true, needs_child = true },
+	{ id = "reconquer", name = "Bring back a house that left the realm", cost = 300, text = "March the royal army on a duchy that has seceded.", pick_house = true, needs_seceded = true },
 	{ id = "rest", name = "Take a season's rest", cost = 0, text = "Leave the council to itself. You need it.",
 		fx = { stress = -25, stability = -2 } },
 }
@@ -178,6 +349,11 @@ function M.child_to_betroth()
 		if c and c.alive and not c.private and (c.age or 0) >= 10 and not c.betrothed then return c end
 	end
 end
+function M.seceded()
+	local out = {}
+	for _, id in ipairs(RM.ORDER) do if S.realm.houses[id].seceded then table.insert(out, id) end end
+	return out
+end
 
 function M.can_decree(d)
 	local G = M.G()
@@ -185,7 +361,9 @@ function M.can_decree(d)
 	if (d.cost or 0) > G.treasury then return false, "Needs " .. d.cost .. " crowns" end
 	if d.max and (G.projects[d.id] or 0) >= d.max then return false, "Already built" end
 	if d.needs_child and not M.child_to_betroth() then return false, "No child of age (10+) to betroth" end
+	if d.needs_seceded and #M.seceded() == 0 then return false, "Every house is still in the realm" end
 	if d.id == "disband" and G.army < 1500 then return false, "The army is already small" end
+	if d.grain and G.grain >= M.grain_cap() then return false, "The stores are full" end
 	return true
 end
 
@@ -218,19 +396,21 @@ function M.decree(id, house)
 		fx = { houses = { [house] = 25 }, stability = 4 }
 		extra = c.first .. " is betrothed to the heir of " .. RM.HOUSES[house].name .. ". The wedding will be in a few years; the alliance is now."
 		M.chronicle("Betrothed " .. c.first .. " to " .. RM.HOUSES[house].name .. ".")
-	elseif id == "feast" then
-		local h = {}
-		for _, o in ipairs(RM.ORDER) do if RM.visiting(o) then h[o] = 8 end end
-		fx = { stress = -8, stability = 3, houses = h }
-	elseif id == "tourney" then
-		G.tourneys = G.tourneys + 1
-		M.chronicle("Held a royal tourney.")
-	elseif id == "hunt" then
-		G.hunts = G.hunts + 1
-		if chance(0.06) then
-			fx = { stress = -10 }
-			SIM.state().player.hp = math.max(1, math.floor(SIM.state().player.hp * 0.5))
-			extra = "Your horse throws you at a ditch. You live, bruised and laughing - the court does not laugh."
+	elseif id == "buy_grain" then
+		G.grain = math.min(M.grain_cap(), G.grain + d.grain)
+		extra = "The grain barges come up the river. The royal stores hold " .. G.grain .. "."
+	elseif id == "reconquer" then
+		local h = S.realm.houses[house]
+		if not h.seceded then G.decrees_left = G.decrees_left + 1; G.treasury = G.treasury + d.cost; return RM.HOUSES[house].name .. " has not left the realm.", "info" end
+		local p = clamp(0.3 + (G.army - RM.HOUSES[house].troops * 1.5) / 6000 + (M.built("barracks") and 0.1 or 0), 0.1, 0.9)
+		if chance(p) then
+			h.seceded = nil; h.angry = 0; h.opinion = math.max(h.opinion, -20)
+			fx = { legitimacy = 6, stability = 6, army = -math.floor(G.army * 0.1), stress = 4 }
+			extra = "The royal army marches into " .. RM.HOUSES[house].name .. ". Its duke kneels and swears again. The realm is whole."
+			M.chronicle("Brought " .. RM.HOUSES[house].name .. " back into the realm.")
+		else
+			fx = { army = -math.floor(G.army * 0.2), stability = -4, stress = 8 }
+			extra = "The campaign fails in the mud. " .. RM.HOUSES[house].name .. " stays its own master. (Chance was " .. math.floor(p * 100) .. "%)"
 		end
 	end
 	local fx_lines = apply(fx, d.name)
@@ -246,7 +426,379 @@ function M.set_tax(i)
 	G.tax = clamp(i, 1, 3)
 	if G.tax > was then RM.deed({ tax = 1 }, "Raised the royal tax") end
 end
+function M.set_salary(i)
+	local G = M.G()
+	if G then G.salary = clamp(i, 1, 3) end
+end
 
+------------------------------------------------------------------------------
+-- out of your own purse: feasts, tourneys, hunts and public weddings (once a season each)
+------------------------------------------------------------------------------
+M.PERSONAL = {
+	{ id = "feast", name = "Give a royal feast", cost = 150, scene = "ev_royal_ball", text = "Every house that is in the capital dines at your table.",
+		fx = { stress = -8, stability = 2, renown = 3 } },
+	{ id = "tourney", name = "Hold a royal tourney", cost = 250, scene = "ev_tourney", text = "Knights from every duchy, banners, a crowd of thousands. You may ride in it yourself.",
+		fx = { people = 6, stress = -6, renown = 8, houses = { stonewatch = 6, silverwood = 3 } } },
+	{ id = "hunt", name = "Ride out on a royal hunt", cost = 30, scene = "ev3_hunt", text = "Hounds, horns and a day without petitions.",
+		fx = { stress = -14, houses = { stonewatch = 3 } } },
+	{ id = "wedding", name = "A public royal wedding", cost = 400, scene = "ev3_betrothal", text = "Bells, a procession through Highcrown and wine in the fountains for your newest wife.",
+		needs_bride = true },
+}
+function M.bride()
+	for _, n in ipairs(S.npcs) do
+		if n.alive and n.status == "spouse" and n.wed_reign and not n.public_wed then return n end
+	end
+end
+function M.can_personal(e)
+	local G = M.G()
+	if G.personal[e.id] == G.seasons then return false, "Once a season" end
+	if S.coin < e.cost then return false, "Needs " .. e.cost .. " coin in your own purse" end
+	if e.needs_bride and not M.bride() then return false, "No new wife to celebrate (marry while you reign)" end
+	return true
+end
+function M.personal(id)
+	if not M.G() then return "", "info" end
+	local G = M.G()
+	local e
+	for _, x in ipairs(M.PERSONAL) do if x.id == id then e = x end end
+	local ok, why = M.can_personal(e)
+	if not ok then return why, "bad" end
+	S.coin = S.coin - e.cost
+	G.personal[id] = G.seasons
+	local fx, extra = e.fx, e.text
+	if id == "feast" then
+		local h = {}
+		for _, o in ipairs(RM.ORDER) do if RM.visiting(o) then h[o] = 8 end end
+		fx = { stress = -8, stability = 2, renown = 3, houses = h }
+	elseif id == "tourney" then
+		G.tourneys = (G.tourneys or 0) + 1
+		M.chronicle("Held a royal tourney.")
+	elseif id == "hunt" then
+		G.hunts = (G.hunts or 0) + 1
+		if chance(0.06) then
+			fx = { stress = -10 }
+			S.player.hp = math.max(1, math.floor(S.player.hp * 0.5))
+			extra = "Your horse throws you at a ditch. You live, bruised and laughing - the court does not laugh."
+		end
+	elseif id == "wedding" then
+		local n = M.bride()
+		n.public_wed = true
+		SIM.add_affection(n, 12)
+		local h = {}
+		if n.duchy then h[n.duchy] = 10 end
+		fx = { people = 8, legitimacy = 4, renown = 6, houses = h }
+		extra = "All Highcrown turns out for " .. n.first .. ". Rose petals from every window, wine in the fountains, and a kiss on the cathedral steps the city will talk about for a year."
+		M.chronicle("Wed " .. n.first .. " before the whole city.")
+	end
+	local lines = apply(fx, e.name)
+	return extra .. " (-" .. e.cost .. " coin from your purse)" .. (#lines > 0 and ("\n\n(" .. table.concat(lines, ", ") .. ")") or ""), "good"
+end
+
+------------------------------------------------------------------------------
+-- the duchies' own feasts and tourneys: go, and they will remember it
+------------------------------------------------------------------------------
+function M.fetes_tick(lines)
+	local R = S.realm
+	if not R then return end
+	R.fetes = R.fetes or {}
+	for id, f in pairs(R.fetes) do if S.week > f["until"] then R.fetes[id] = nil end end
+	for _, id in ipairs(RM.ORDER) do
+		local h = R.houses[id]
+		if not R.fetes[id] and not h.rebel and not h.seceded and h.opinion > -10 and chance(0.12) then
+			local kind = chance(0.5) and "tourney" or "feast"
+			R.fetes[id] = { kind = kind, ["until"] = S.week + 12 }
+			table.insert(lines, { t = RM.HOUSES[id].name .. " holds a " .. (kind == "tourney" and "tourney" or "great feast") .. " this season. You are invited (travel there).", k = "info" })
+		end
+	end
+end
+function M.fete(city)
+	local R = S.realm
+	return R and R.fetes and R.fetes[city]
+end
+function M.attend_feast(city)
+	local f = M.fete(city)
+	if not f or f.done then return "The tables have been cleared.", "info" end
+	f.done = true
+	RM.opinion(city, 8, "You came to their feast")
+	local warmed = {}
+	for _, n in ipairs(SIM.people_at("castle")) do
+		if n.met and SIM.compatible(n) then SIM.add_affection(n, 3); n.attraction = math.min(100, n.attraction + 3); table.insert(warmed, n.first) end
+	end
+	SIM.gain_renown(2)
+	if M.G() then M.G().stress = clamp(M.G().stress - 6, 0, 100) end
+	return "Roast swan, a hundred candles and dancing until the small hours. Your host is delighted you came." ..
+		(#warmed > 0 and ("\n\n" .. table.concat(warmed, ", ") .. " danced with you.") or "") .. "\n\n(" .. RM.HOUSES[city].name .. " +8)", "love"
+end
+
+------------------------------------------------------------------------------
+-- troubles in the duchies: ride out yourself, send a force, or leave it to the duke
+------------------------------------------------------------------------------
+M.TROUBLE_ORDER = { "coven", "pirates", "bandits", "usurper", "invaders", "vampires", "orcs", "cult", "raiders", "wolves" }
+local INLAND = { greenvale = true, stonewatch = true, silverwood = true, southreach = true }
+local SEA = { goldhaven = true, greymere = true }
+M.TROUBLES = {
+	coven = { name = "A witches' coven", short = "witches", icon = "ti_witch", scene = "tr_coven", where = INLAND, foe = "witch",
+		text = "A coven meets in the deep woods. Cattle sicken, a child is missing, and the duke's own priest won't go near the place.",
+		f = { p = "p118", first = "Morwenna", house = "of the Hollow Oak", prof = "Witch of the Hollow Oak", age = 34 },
+		m = { p = "p119", first = "Corvin", house = "of the Hollow Oak", prof = "Warlock of the Hollow Oak", age = 41 } },
+	pirates = { name = "Pirates on the coast", short = "pirates", icon = "ti_pirate", scene = "tr_pirates", where = SEA, foe = "mercenary",
+		text = "Black-sailed ships raid the fishing towns. Merchants won't sail without an escort, and the duke's fleet is in harbour, afraid.",
+		f = { p = "p120", first = "Bess", house = "Harrow", prof = "Pirate captain", age = 33 },
+		m = { p = "p121", first = "Rafe", house = "Saltmarsh", prof = "Corsair captain", age = 38 } },
+	bandits = { name = "Bandits on the roads", short = "bandits", icon = "ti_bandit", scene = "tr_bandits", foe = "bandit",
+		text = "An outlaw band holds the forest road. Caravans are robbed, tax wagons vanish, and the peasants half admire them.",
+		f = { p = "p122", first = "Maud", house = "of the Greenwood", prof = "Bandit queen", age = 29 },
+		m = { p = "p123", first = "Jack", house = "Ashby", prof = "Outlaw captain", age = 32 } },
+	usurper = { name = "A usurper", short = "usurper", icon = "ti_usurper", scene = "tr_usurper", foe = "deserter",
+		text = "A cousin of the ducal family claims the seat, with forged letters and three hundred hired swords. Half the duchy's knights are waiting to see who wins.",
+		f = { p = "p124", first = "Ottilie", house = "Brand", prof = "Pretender to the duchy", age = 31 },
+		m = { p = "p125", first = "Gaspard", house = "Brand", prof = "Pretender to the duchy", age = 36 } },
+	invaders = { name = "Sea raiders from the north", short = "sea raiders", icon = "ti_longship", scene = "tr_invaders", where = SEA, foe = "champion",
+		text = "Longships on the beaches. Foreign raiders burn a town and dig in on the headland as though they mean to stay.",
+		f = { p = "p126", first = "Thyra", house = "Ironsail", prof = "Sea-raider warlady", age = 35, race = "human" },
+		m = { p = "p127", first = "Halvard", house = "Ironsail", prof = "Jarl of the sea raiders", age = 44 } },
+	vampires = { name = "Vampires in the castle", short = "vampires", icon = "ti_bat", scene = "tr_vampires", where = { greymere = true, stonewatch = true }, foe = "wight",
+		text = "A ruined castle in the hills is lit again at night. Villagers go missing; the ones who come back are pale and will not speak.",
+		f = { p = "p128", first = "Ysolde", house = "Nachtmere", prof = "Vampire countess", age = 300 },
+		m = { p = "p129", first = "Valerian", house = "Nachtmere", prof = "Vampire lord", age = 340 } },
+	orcs = { name = "An orc warband", short = "orcs", icon = "ti_orc", scene = "tr_orcs", where = { stonewatch = true, southreach = true }, foe = "goblin",
+		text = "An orc warband has come down from the hills. They are burning farms - and they say they will stop for gold, or for a fight.",
+		f = { p = "p130", first = "Urzga", house = "Skullsplitter", prof = "Orc chieftain", age = 30, race = "orc" },
+		m = { p = "p131", first = "Drogath", house = "Skullsplitter", prof = "Orc warlord", age = 37, race = "orc" } },
+	cult = { name = "A death cult", short = "cultists", icon = "ti_cult", scene = "tr_cult", foe = "cultist",
+		text = "A cult preaches the end of the world in the graveyards. Graves are opened. Something walks at night that should not.",
+		f = { p = "p132", first = "Ilsabet", house = "of the Pale Flame", prof = "Priestess of the Pale Flame", age = 33 },
+		m = { p = "p133", first = "Malachar", house = "of the Pale Flame", prof = "Necromancer", age = 52 } },
+	raiders = { name = "Desert raiders", short = "desert raiders", icon = "ti_raider", scene = "tr_raiders", where = { southreach = true }, foe = "deserter",
+		text = "Riders from the deep desert strike the caravan wells and vanish into the dunes. The salt road is closing.",
+		f = { p = "p134", first = "Samira", house = "of the Red Sands", prof = "Desert raider princess", age = 25 },
+		m = { p = "p135", first = "Tariq", house = "of the Red Sands", prof = "Raider chief", age = 40 } },
+	wolves = { name = "Werewolves", short = "werewolves", icon = "ti_wolf", scene = "tr_wolves", where = { greenvale = true, silverwood = true }, foe = "wolf",
+		text = "Something hunts the forest villages under the full moon. Shepherds find tracks too big for any wolf.",
+		f = { p = "p136", first = "Ylva", house = "of the Moon-pack", prof = "Werewolf huntress", age = 28 },
+		m = { p = "p137", first = "Fenrick", house = "of the Moon-pack", prof = "Werewolf pack-leader", age = 39 } },
+}
+function M.trouble_odds(t, men)
+	local p = 0.3 + men / (t.sev * 2600)
+	if M.built("watchtowers") then p = p + 0.1 end
+	if M.built("post") then p = p + 0.1 end
+	if M.built("barracks") then p = p + 0.05 end
+	return clamp(p, 0.1, 0.95)
+end
+M.FORCES = { 800, 2000 }
+local function trouble_won(t, how)
+	local G = M.G()
+	local def = M.TROUBLES[t.id]
+	for i, x in ipairs(G.troubles) do if x == t then table.remove(G.troubles, i) break end end
+	G.solved = (G.solved or 0) + 1
+	local me = how == "personal"
+	local h = {}
+	for _, o in ipairs(RM.ORDER) do h[o] = (o == t.house) and (me and 14 or 8) or (me and 3 or 1) end
+	local lines = apply({ houses = h, people = me and 2 or 1, legitimacy = me and 2 or 1, stress = -2, renown = me and 8 or 3 }, "Ended the " .. def.short .. " in " .. RM.HOUSES[t.house].name)
+	M.chronicle("Ended " .. def.name:lower() .. " in " .. RM.HOUSES[t.house].name .. (me and ", sword in hand." or "."))
+	-- the leader is taken alive (always, if you fought them yourself)
+	if me or chance(0.5) then G.pending_captive = { id = t.id, sex = t.sex, house = t.house } end
+	return lines
+end
+function M.ride_out(i)
+	if not M.G() then return nil end
+	local G = M.G()
+	local t = G.troubles[i]
+	if not t or t.rode == G.seasons then return nil end
+	t.rode = G.seasons
+	local def = M.TROUBLES[t.id]
+	local L = def[t.sex]
+	SIM.spend_slot()
+	local tier = math.max(3, math.floor(S.player.level / 3)) + t.sev - 1
+	SIM.start_combat(def.foe, { kind = "trouble", trouble = i, name = L.first .. ", " .. L.prof:lower(), tier = tier, portrait = L.p })
+	return true
+end
+-- the combat's outcome (from sim's combat code)
+function M.trouble_fought(ctx, won)
+	local G = M.G()
+	if not G then return "" end
+	local t = G.troubles[ctx.trouble]
+	if not t then return "" end
+	local def = M.TROUBLES[t.id]
+	if won then
+		local lines = trouble_won(t, "personal")
+		return "The " .. def.short .. " break when their leader falls. You ride back with " .. def[t.sex].first .. " in chains." .. (#lines > 0 and ("\n\n(" .. table.concat(lines, ", ") .. ")") or "")
+	end
+	apply({ stress = 6, houses = { [t.house] = -2 } }, "Beaten by the " .. def.short)
+	return "You are carried from the field. The " .. def.short .. " are still out there."
+end
+function M.send_force(i, men)
+	if not M.G() then return "", "info" end
+	local G = M.G()
+	local t = G.troubles[i]
+	if not t then return "", "info" end
+	if G.decrees_left <= 0 then return "No decrees left this season.", "bad" end
+	if G.army < men then return "You haven't " .. men .. " men to send.", "bad" end
+	G.decrees_left = G.decrees_left - 1
+	local def = M.TROUBLES[t.id]
+	local p = M.trouble_odds(t, men)
+	if chance(p) then
+		local lost = math.floor(men * (0.08 + math.random() * 0.12))
+		G.army = G.army - lost
+		local lines = trouble_won(t, "force")
+		return "Your captains do the work. The " .. def.short .. " are broken; " .. lost .. " of your men will not come home." .. (#lines > 0 and ("\n\n(" .. table.concat(lines, ", ") .. ")") or ""), "good"
+	end
+	local lost = math.floor(men * (0.25 + math.random() * 0.15))
+	G.army = G.army - lost
+	apply({ houses = { [t.house] = -4 }, stress = 4 }, "A force beaten by the " .. def.short)
+	return "The column is ambushed. " .. lost .. " men are lost and the " .. def.short .. " grow bolder. (" .. RM.HOUSES[t.house].name .. " -4)", "bad"
+end
+function M.ignore_trouble(i)
+	if not M.G() then return "", "info" end
+	local G = M.G()
+	local t = G.troubles[i]
+	if not t then return "", "info" end
+	table.remove(G.troubles, i)
+	local def = M.TROUBLES[t.id]
+	local h = {}
+	for _, o in ipairs(RM.ORDER) do h[o] = (o == t.house) and -10 or -3 end
+	S.realm.houses[t.house].dues_cut = S.week + 26
+	local lines = apply({ houses = h, people = -2 }, "The Crown ignored the " .. def.short .. " in " .. RM.HOUSES[t.house].name)
+	return RM.HOUSES[t.house].name .. " deals with the " .. def.short .. " alone, at its own cost - and pays half its dues for two seasons. Every duke takes note." ..
+		(#lines > 0 and ("\n\n(" .. table.concat(lines, ", ") .. ")") or ""), "bad"
+end
+local function troubles_tick(lines)
+	local G = M.G()
+	local R = S.realm
+	for i = #G.troubles, 1, -1 do
+		local t = G.troubles[i]
+		local def = M.TROUBLES[t.id]
+		t.age = t.age + 1
+		RM.opinion(t.house, -3, "The Crown leaves them to the " .. def.short)
+		if t.age % 3 == 0 and t.sev < 3 then
+			t.sev = t.sev + 1
+			table.insert(lines, { t = "The " .. def.short .. " in " .. RM.HOUSES[t.house].name .. " grow stronger.", k = "bad" })
+		end
+		if t.age >= 6 then
+			table.remove(G.troubles, i)
+			apply({ houses = { [t.house] = -10 }, people = -3, prosperity = -3 }, "Left to the " .. def.short .. " for a year and a half")
+			table.insert(lines, { t = RM.HOUSES[t.house].name .. " finally deals with the " .. def.short .. " alone. It will not forget who did not come.", k = "bad" })
+		end
+	end
+	-- new troubles: about one a season; a bad season brings two or three
+	local bad = chance(0.15)
+	if bad then table.insert(lines, { t = "A bad season: trouble on every road.", k = "bad" }) end
+	for _, id in ipairs(RM.ORDER) do
+		local h = R.houses[id]
+		if not h.rebel and not h.seceded then
+			for _, key in ipairs(M.TROUBLE_ORDER) do
+				local def = M.TROUBLES[key]
+				local open = false
+				for _, t in ipairs(G.troubles) do if t.house == id and t.id == key then open = true end end
+				if (not def.where or def.where[id]) and not open and #G.troubles < 6 then
+					local p = 0.03 + (bad and 0.04 or 0)
+					if h.opinion < 0 then p = p + 0.01 end
+					if G.stability < 40 then p = p + 0.01 end
+					if M.built("watchtowers") then p = p * 0.67 end
+					if (key == "pirates" or key == "invaders") and M.built("lighthouses") then p = p * 0.5 end
+					if key == "bandits" and M.built("roads") then p = p * 0.5 end
+					if chance(p) then
+						local t = { id = key, house = id, sev = 1, age = 0, sex = chance(0.5) and "f" or "m" }
+						table.insert(G.troubles, t)
+						table.insert(lines, { t = "Trouble in " .. RM.HOUSES[id].name .. ": " .. def.name:lower() .. ".", k = "bad" })
+					end
+				end
+			end
+		end
+	end
+end
+
+------------------------------------------------------------------------------
+-- captives: a leader you spare is kept at court. What happens next is up to them.
+------------------------------------------------------------------------------
+M.CAPTIVE_SCHED = { "castle", "chapel", "market", "tavern", "castle" }
+function M.keep_captive()
+	local G = M.G()
+	local c = G and G.pending_captive
+	if not c then return "", "info" end
+	G.pending_captive = nil
+	local L = M.TROUBLES[c.id][c.sex]
+	local n = SIM.new_npc({ p = L.p, first = L.first, house = L.house, race = L.race or "human", sex = c.sex, rank = 3, prof = L.prof, age = L.age })
+	n.city = "capital"; n.captive = c.id; n.moved_by_player = true
+	n.sched = M.CAPTIVE_SCHED
+	if c.sex == "f" then n.likes.m = true end
+	n.met = true; n.status = "acquaintance"
+	n.affection = -10; n.trust = 0; n.respect = 40
+	n.attraction = math.min(100, SIM.base_attraction(n) + 10)
+	table.insert(G.captives, n.id)
+	RM.deed({ charity = 0.5 }, "Spared " .. L.first)
+	return L.first .. " is given rooms in the palace, a guard at the door and the run of the gardens. " ..
+		(c.sex == "f" and "She hates you, for now. She also watches you when she thinks you aren't looking." or "He hates you, for now.") ..
+		"\n\n(" .. L.first .. " now lives in Highcrown. Win them over the usual way - or don't.)", "love"
+end
+function M.ransom_captive()
+	local G = M.G()
+	local c = G and G.pending_captive
+	if not c then return "", "info" end
+	G.pending_captive = nil
+	local L = M.TROUBLES[c.id][c.sex]
+	G.treasury = G.treasury + 200
+	return L.first .. "'s people pay two hundred crowns and take " .. (c.sex == "f" and "her" or "him") .. " far away. (+200 to the exchequer)", "coin"
+end
+function M.execute_captive()
+	local G = M.G()
+	local c = G and G.pending_captive
+	if not c then return "", "info" end
+	G.pending_captive = nil
+	local L = M.TROUBLES[c.id][c.sex]
+	local lines = apply({ people = 3, legitimacy = 1, stress = 3, tags = { cruel = 0.5 } }, "Executed " .. L.first)
+	return "The crowd in the market square cheers. " .. L.first .. " does not beg." .. (#lines > 0 and ("\n\n(" .. table.concat(lines, ", ") .. ")") or ""), "bad"
+end
+
+------------------------------------------------------------------------------
+-- rebellion: years of anger, then banners. The other houses choose a side.
+------------------------------------------------------------------------------
+M.REBEL_SEASONS = 20      -- about five years of sustained anger
+local function anger_tick(lines)
+	local G = M.G()
+	local R = S.realm
+	if G.crisis and G.crisis.id == "rebel" then return end
+	for _, id in ipairs(RM.ORDER) do
+		local h = R.houses[id]
+		if not h.rebel and not h.seceded then
+			if h.opinion < -20 then h.angry = (h.angry or 0) + 1 else h.angry = math.max(0, (h.angry or 0) - 2) end
+			if h.angry == 12 then table.insert(lines, { t = "Your spies hear " .. RM.HOUSES[id].name .. " talking of rebellion. (Years of anger.)", k = "bad" }) end
+			local ready = h.angry >= M.REBEL_SEASONS or (h.opinion <= -70 and h.angry >= 8)
+			if ready and not G.crisis then
+				h.rebel = true
+				local sides = { join = {}, loyal = {}, neutral = {} }
+				for _, o in ipairs(RM.ORDER) do
+					if o ~= id and not R.houses[o].seceded and not R.houses[o].rebel then
+						local op = R.houses[o].opinion
+						if op < -10 then R.houses[o].rebel = true; table.insert(sides.join, o)
+						elseif op > 15 then table.insert(sides.loyal, o)
+						else table.insert(sides.neutral, o) end
+					end
+				end
+				G.crisis = { id = "rebel", house = id, join = sides.join, loyal = sides.loyal, neutral = sides.neutral }
+				table.insert(lines, { t = RM.HOUSES[id].name .. " rises in rebellion!", k = "bad" })
+			end
+		end
+	end
+end
+function M.rebel_text(c)
+	local function names(list)
+		local t = {}
+		for _, o in ipairs(list or {}) do table.insert(t, RM.HOUSES[o].name) end
+		return #t > 0 and table.concat(t, ", ") or "none"
+	end
+	return RM.HOUSES[c.house].name .. " has broken its oath and raised its banners against you." ..
+		"\n\nWith the rebels: " .. names(c.join) .. ".\nLoyal to you: " .. names(c.loyal) .. ".\nWaiting to see who wins: " .. names(c.neutral) .. "."
+end
+function M.rebel_strength(c)
+	local R = S.realm
+	local mine, theirs = M.G().army, 0
+	for _, o in ipairs(c.loyal or {}) do mine = mine + R.houses[o].troops * 0.6 end
+	theirs = R.houses[c.house].troops
+	for _, o in ipairs(c.join or {}) do theirs = theirs + R.houses[o].troops end
+	if M.built("walls") then mine = mine * 1.25 end
+	return mine, theirs
+end
 ------------------------------------------------------------------------------
 -- petitions at court (two a season): every choice costs someone something
 ------------------------------------------------------------------------------
@@ -349,7 +901,7 @@ M.CRISES = {
 	famine = { title = "The drought", scene = "ev_famine",
 		text = "No rain in Greenvale since spring. The realm's breadbasket is empty.",
 		opts = {
-			{ "Open the royal granaries", {}, good = 0.95, needs = "granaries", win = "The granaries feed the realm. Nobody starves.", lose = "" },
+			{ "Open the royal granaries", {}, good = 0.95, needs = "granary", win = "The granaries feed the realm. Nobody starves.", lose = "" },
 			{ "Buy grain abroad (500)", { treasury = -500 }, good = 0.8, win = "Saltcoast grain ships save the winter.", lose = "The grain arrives rotten. People go hungry." },
 			{ "Ration and hope", { people = -4 }, good = 0.35, win = "A thin winter, but the realm endures.", lose = "Famine. Bread riots in three duchies." } },
 		lose_fx = { people = -12, stability = -8, stress = 10, houses = { greenvale = -6 } } },
@@ -372,7 +924,7 @@ M.CRISES = {
 		opts = {
 			{ "March the royal army north", { stress = 6 }, good = 0.6, army = true, win = "Your army burns their camps. The raids stop.", lose = "A hard, inconclusive season in the snow." },
 			{ "Pay Ragna to control her lords (300)", { treasury = -300 }, good = 0.85, win = "The raids stop. Ragna is a businesswoman.", lose = "" },
-			{ "Fortify and wait", { treasury = -150 }, good = 0.5, needs_bonus = "forts", win = "They break their teeth on your forts.", lose = "The raids go on. Villages burn." } },
+			{ "Fortify and wait", { treasury = -150 }, good = 0.5, needs_bonus = "watchtowers", win = "They break their teeth on your forts.", lose = "The raids go on. Villages burn." } },
 		lose_fx = { stability = -6, people = -6, houses = { stonewatch = -4, greymere = -4 } } },
 	assassin = { title = "A knife in the dark", scene = "ev3_arrest",
 		text = "Your spymaster has caught a servant with a vial of poison meant for your cup. Someone in a great house paid him.",
@@ -404,7 +956,7 @@ function M.crisis_choose(k)
 	local c = G.crisis
 	local def = M.CRISES[c.id]
 	local o = def.opts[k]
-	if o.needs and (G.projects[o.needs] or 0) == 0 then return "You have no " .. o.needs .. " to open.", "bad" end
+	if o.needs and not M.built(o.needs) then return "You have no royal granaries to open.", "bad" end
 	c.choice = k
 	local lines = apply(o[2], def.title)
 	return "Your orders go out." .. (#lines > 0 and ("\n\n(" .. table.concat(lines, ", ") .. ")") or ""), "info"
@@ -420,12 +972,22 @@ local function crisis_resolve(lines)
 	local p = o.good
 	if o.stat then p = p + (G[o.stat] - 50) / 150 end
 	if o.army then p = p + (G.army - 3000) / 10000 end
-	if o.needs_bonus and (G.projects[o.needs_bonus] or 0) > 0 then p = p + 0.3 end
+	if o.needs_bonus and M.built(o.needs_bonus) then p = p + 0.3 end
+	if def.rebel then
+		local mine, theirs = M.rebel_strength(c)
+		p = p + (mine - theirs * 1.2) / 12000
+	end
+	if c.id == "plague" and M.built("hospitals") then p = p + 0.2 end
 	local won = chance(clamp(p, 0.05, 0.98))
 	if won then
 		table.insert(lines, { t = def.title .. ": " .. o.win, k = "good" })
 		apply({ stability = 3, stress = -4 }, def.title)
-		if def.rebel and c.house then S.realm.houses[c.house].rebel = nil; RM.opinion(c.house, 15, "Defeated and forgiven") end
+		if def.rebel and c.house then
+			for _, o in ipairs(c.join or {}) do S.realm.houses[o].rebel = nil; S.realm.houses[o].angry = 0; RM.opinion(o, 10, "Pardoned after the rebellion") end
+			S.realm.houses[c.house].rebel = nil; S.realm.houses[c.house].angry = 0
+			RM.opinion(c.house, 15, "Defeated and forgiven")
+			for _, o in ipairs(c.loyal or {}) do RM.opinion(o, 8, "Stood by the Crown") end
+		end
 		M.chronicle(def.title .. " - weathered.")
 		G.crisis = nil
 	else
@@ -434,7 +996,17 @@ local function crisis_resolve(lines)
 		c.rounds = (c.rounds or 1) + 1
 		if c.rounds > 2 then
 			G.crisis = nil
-			M.chronicle(def.title .. " - a hard time.")
+			if def.rebel and c.house then
+				-- the rebels cannot be beaten: they leave the realm
+				for _, o in ipairs(c.join or {}) do S.realm.houses[o].rebel = nil; S.realm.houses[o].angry = 0 end
+				local h = S.realm.houses[c.house]
+				h.rebel = nil; h.seceded = true; h.angry = 0
+				apply({ legitimacy = -10, stability = -6 }, "Lost a duchy")
+				table.insert(lines, { t = RM.HOUSES[c.house].name .. " secedes from the realm. Its duke calls himself a king now. (A decree can bring it back.)", k = "bad" })
+				M.chronicle(RM.HOUSES[c.house].name .. " left the realm.")
+			else
+				M.chronicle(def.title .. " - a hard time.")
+			end
 		else
 			c.choice = nil      -- it goes on: choose again
 		end
@@ -448,13 +1020,34 @@ function M.season()
 	local lines = {}
 	local G = M.G()
 	if not G then return lines end
+	M.fill(G)
 	G.seasons = G.seasons + 1
 	G.decrees_left = 3
 	local R = S.realm
-	-- money
-	local inc, out, net = M.ledger()
+	-- the exchequer
+	local inc, out, net, food = M.ledger()
 	G.treasury = G.treasury + net
-	table.insert(lines, { t = "Royal treasury " .. (net >= 0 and "+" or "") .. net .. " (now " .. G.treasury .. ").", k = net >= 0 and "coin" or "bad" })
+	table.insert(lines, { t = "The exchequer " .. (net >= 0 and "+" or "") .. net .. " (now " .. G.treasury .. ").", k = net >= 0 and "coin" or "bad" })
+	-- your salary, into your own purse
+	local pay = M.SALARY[G.salary].v
+	S.coin = S.coin + pay
+	table.insert(lines, { t = "Your salary: +" .. pay .. " coin to your own purse.", k = "coin" })
+	if G.salary == 3 then G.people = clamp(G.people - 2, 0, 100); G.legitimacy = clamp(G.legitimacy - 1, 0, 100)
+	elseif G.salary == 1 then G.people = clamp(G.people + 1, 0, 100) end
+	-- grain: the farms and the duchies fill the stores; the city and the army empty them
+	G.grain = G.grain + food.grain_in - food.grain_out
+	if G.grain > M.grain_cap() then
+		local sold = G.grain - M.grain_cap()
+		local price = math.floor(sold / 2)
+		G.grain = M.grain_cap(); G.treasury = G.treasury + price
+		table.insert(lines, { t = "The royal stores are full: " .. sold .. " grain sold at market (+" .. price .. ").", k = "coin" })
+	elseif G.grain < 0 then
+		G.grain = 0
+		G.people = clamp(G.people - 6, 0, 100); G.stability = clamp(G.stability - 4, 0, 100)
+		table.insert(lines, { t = "The royal stores are empty. Bread is short in Highcrown and the army goes hungry.", k = "bad" })
+	end
+	-- the levies: the duchies send men, and men go home
+	G.army = math.floor(G.army * 0.9) + food.men_in
 	local t = TAX[G.tax]
 	if t.people ~= 0 then G.people = clamp(G.people + t.people, 0, 100) end
 	if t.houses ~= 0 then for _, id in ipairs(RM.ORDER) do RM.opinion(id, t.houses, nil) end end
@@ -462,52 +1055,48 @@ function M.season()
 		G.stability = clamp(G.stability - 6, 0, 100); G.stress = clamp(G.stress + 8, 0, 100)
 		table.insert(lines, { t = "The Crown is in debt. Unpaid soldiers grumble; creditors circle.", k = "bad" })
 	end
-	-- the crisis in hand
+	works_tick(lines)
+	-- the crisis in hand, the troubles in the duchies, and the long anger of the houses
 	crisis_resolve(lines)
-	-- a house that hates you may rise
-	if not G.crisis then
-		for _, id in ipairs(RM.ORDER) do
-			local h = R.houses[id]
-			if not G.crisis and h.opinion <= -45 and not h.rebel and chance(0.3) then
-				h.rebel = true
-				G.crisis = { id = "rebel", house = id }
-				table.insert(lines, { t = RM.HOUSES[id].name .. " rises in rebellion!", k = "bad" })
-			end
-		end
-	end
+	troubles_tick(lines)
+	anger_tick(lines)
 	-- or something else goes wrong (less often when the realm is steady)
-	if not G.crisis and chance(0.22 + (100 - G.stability) / 400) then
+	if not G.crisis and chance(0.16 + (100 - G.stability) / 500) then
 		local id = pick(M.CRISIS_ORDER)
-		if id == "famine" and (G.projects.granaries or 0) > 0 and chance(0.5) then id = "flood" end
+		if id == "famine" and M.built("granary") and chance(0.5) then id = "flood" end
 		G.crisis = { id = id }
 		table.insert(lines, { t = "A crisis: " .. M.CRISES[id].title .. ".", k = "bad" })
 	end
 	-- dials settle toward what you have built
-	local avg = 0
-	for _, id in ipairs(RM.ORDER) do avg = avg + R.houses[id].opinion end
-	avg = avg / #RM.ORDER
+	local avg, n = 0, 0
+	for _, id in ipairs(RM.ORDER) do if not R.houses[id].seceded then avg = avg + R.houses[id].opinion; n = n + 1 end end
+	avg = avg / math.max(1, n)
 	local restless = 0
 	for _, id in ipairs(RM.ORDER) do if R.houses[id].opinion < -20 then restless = restless + 1 end end
-	G.stability = clamp(G.stability - 2 - restless + (avg > 35 and 1 or (avg < 0 and -2 or 0)) + (G.people > 65 and 1 or (G.people < 30 and -3 or 0)), 0, 100)
 	-- the houses have short memories for favours and long ones for slights
 	for _, id in ipairs(RM.ORDER) do
 		local h = R.houses[id]
-		if h.opinion > 25 then h.opinion = h.opinion - 2 end
+		if h.opinion > 25 then h.opinion = h.opinion - (h.opinion > 50 and 4 or 2) end
 	end
-
 	-- the dials drift back toward what the realm really is: favours fade, foundations last
 	local built = 0
-	for _, d in ipairs(M.PROJECTS) do built = built + (G.projects[d.id] or 0) end
+	for _, w in ipairs(M.WORKS) do if M.built(w.id) then built = built + 1 end end
+	for _, c in ipairs(M.CITY) do built = built + math.max(0, (G.city[c.id] or 0) - 1) * 0.5 end
 	local years = math.floor(G.seasons / 4)
-	local legit_base = math.min(95, (LEGIT[G.how] or 50) + years * 3 + ((G.projects.cathedral or 0) * 6))
-	local pros_base = math.min(95, 38 + built * 5 + math.floor(G.stability / 8))
+	local legit_base = math.min(95, (LEGIT[G.how] or 50) + years * 3 + ((G.projects.cathedral or 0) * 6) + (M.built("university") and 4 or 0) + math.min(10, (G.solved or 0)))
+	local pros_base = math.min(95, 38 + math.floor(built * 4) + math.floor(G.stability / 8))
 	local function drift(key, target, rate) G[key] = clamp(G[key] + math.floor((target - G[key]) * rate + (target > G[key] and 0.5 or -0.5)), 0, 100) end
+	-- stability: the houses' mood, the troubles on the roads and the walls you have built
+	local stab_base = clamp(48 + math.floor(avg / 4) - restless * 4 - #G.troubles * 3 + (G.people > 65 and 4 or (G.people < 30 and -8 or 0)) +
+		(M.built("walls") and 5 or 0) + (M.built("post") and 3 or 0), 5, 92)
+	drift("stability", stab_base, 0.2)
 	drift("legitimacy", legit_base, 0.12)
 	drift("prosperity", pros_base, 0.15)
-	drift("people", 48 + (G.projects.granaries or 0) * 5, 0.12)
-	G.prosperity = clamp(G.prosperity - (G.crisis and 2 or 0), 0, 100)
-	-- ruling wears on you every season; crises and debt wear faster
-	G.stress = clamp(G.stress + 4 + (G.crisis and 6 or 0) + (G.treasury < 0 and 4 or 0) + #SIM.spouses() + math.floor(#RM.concubines() / 2), 0, 100)
+	drift("people", 48 + (M.built("granary") and 4 or 0) + (M.built("hospitals") and 5 or 0) + (M.built("resthouses") and 3 or 0), 0.12)
+	G.prosperity = clamp(G.prosperity - (G.crisis and 2 or 0) - #G.troubles, 0, 100)
+	-- ruling wears on you every season; crises, troubles and debt wear faster
+	G.stress = clamp(G.stress + 4 + (G.crisis and 6 or 0) + #G.troubles + (G.treasury < 0 and 4 or 0) + #SIM.spouses() + math.floor(#RM.concubines() / 2), 0, 100)
+	if M.built("hospitals") then S.player.hp = SIM.maxhp() end
 	if G.stress >= 80 then
 		local p = S.player
 		p.condition = clamp(p.condition - 25, 0, 100)
@@ -536,8 +1125,8 @@ end
 function M.verdict()
 	local G = M.G()
 	local score = G.stability + G.people + G.legitimacy + G.prosperity - G.stress
-	if score >= 285 then return "A golden age. They will name a century after you." end
-	if score >= 210 then return "A good reign: firm, fair, and mostly solvent." end
+	if score >= 300 then return "A golden age. They will name a century after you." end
+	if score >= 225 then return "A good reign: firm, fair, and mostly solvent." end
 	if score >= 130 then return "A troubled reign, but the realm still stands." end
 	return "A dark time. Men speak your name quietly, and not kindly."
 end

@@ -440,6 +440,40 @@ function M.end_season()
 end
 
 -- how complete the province is (0..1)
+-- what the Eastmarch pays the Crown once you are King (it shows in the exchequer's ledger)
+function M.steward_rents()
+	if not (S.prov and S.prov.steward) then return 0 end
+	return clamp(math.floor(M.ledger().net * 0.25), 120, 300)
+end
+
+-- Act 3: a steward runs the Eastmarch for you. No raids to answer, no council to hold:
+-- each season he sends the march's surplus and a retinue of trained men.
+M.STEWARD = "Sir Aldwin Hale"
+function M.steward_season()
+	local P = S.prov
+	if not P.steward then P.steward = { since = S.week }; M.complete_all() end
+	local W = S.war
+	if W then W.raid = nil; W.threat = 0; if W.troops then W.troops.levy = 0 end end
+	local L = M.ledger()
+	local pay = math.floor(math.max(L.net, 160) * 1.15)
+	P.food = math.min(M.granary_cap(), (P.food or 0) + math.max(0, L.harvest - L.eat))
+	local reign = S.realm and S.realm.reign
+	local out = {}
+	if reign then
+		-- now it is one duchy among seven: its rents go into the exchequer's books, and a company of men to the army
+		reign.army = reign.army + 40
+		table.insert(out, { t = M.STEWARD .. " sends the Eastmarch's rents to the exchequer, and 40 trained men.", k = "coin" })
+	else
+		P.treasury = P.treasury + pay
+		if W and W.troops then
+			W.troops.men = math.min(160, (W.troops.men or 0) + 4)
+			W.troops.archer = math.min(160, (W.troops.archer or 0) + 4)
+		end
+		table.insert(out, { t = M.STEWARD .. ", your steward, sends the march's surplus: +" .. pay .. " crowns and a retinue (4 men-at-arms, 4 archers).", k = "coin" })
+	end
+	return out
+end
+
 function M.progress()
 	local t = 0
 	for _, s in ipairs(M.SITES) do t = t + (S.prov.sites[s.id].stage - 1) end
