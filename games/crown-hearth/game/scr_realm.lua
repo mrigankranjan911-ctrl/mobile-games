@@ -193,7 +193,7 @@ function app.realm_sheet(a)
 		if r then ui.portrait(r.p, 34, y0 + 24, 120) end
 		ui.ink("House " .. H.family .. " of " .. H.name, 170, y0 + 20, 460, { font = F.bold })
 		local s = stance_of(id)
-		ui.ink((r and (r.prof .. " " .. r.first) or "") .. "  -  " .. RM.STANCE_NAME[s], 170, y0 + 56, 460, { font = F.small, color = s == "ally" and INK_GOOD or (s == "crown" and INK_BAD or C.ink2) })
+		ui.ink((r and (r.prof .. " " .. r.first) or "") .. "  -  " .. RM.STANCE_NAME[s], 170, y0 + 56, 460, { fit = true, font = F.small, color = s == "ally" and INK_GOOD or (s == "crown" and INK_BAD or C.ink2) })
 		ui.ink("Opinion of you " .. h.opinion .. "  -  Loyal to the Crown " .. h.loyalty .. (h.pledged and "  -  Pledged to you" or ""), 170, y0 + 86, 470, { font = F.small, color = C.ink2 })
 		local reasons = RM.top_reasons(id, 3)
 		local rs = {}
@@ -312,8 +312,8 @@ SC.spymaster = function(a)
 			local t, m = RM.hire_spymaster(n); app.save(); app.msg(t, m, "Spymaster", function() app.go("realm", a.back) end)
 		end, { style = "parchment" })
 		ui.portrait(n.p, 56, y + 12, 96)
-		ui.ink(sim.full_name(n), 170, y + 18, 480, { font = F.bold })
-		ui.ink(n.prof .. (n.role == "poisoner" and " - 300 crowns" or ""), 170, y + 58, 480, { font = F.small, color = C.ink2 })
+		ui.ink(sim.full_name(n), 170, y + 18, 480, { fit = true, font = F.bold })
+		ui.ink(n.prof .. (n.role == "poisoner" and " - 300 crowns" or ""), 170, y + 58, 480, { fit = true, font = F.small, color = C.ink2 })
 		y = y + 136
 	end
 end
@@ -420,8 +420,8 @@ SC.plot = function(a)
 		for _, n in ipairs(RM.agent_candidates(a.means)) do
 			ui.button("", 30, y, 660, 120, function() app.go("plot", { step = 3, means = a.means, agent = n.id }) end, { style = "parchment", name = "agent_" .. n.id })
 			ui.portrait(n.p, 46, y + 12, 96)
-			ui.ink(sim.full_name(n), 160, y + 18, 500, { font = F.bold })
-			ui.ink(n.prof .. (n.role == "poisoner" and " - 400 crowns, no questions" or (" - loves you (" .. math.floor(n.affection) .. ")")), 160, y + 58, 500, { font = F.small })
+			ui.ink(sim.full_name(n), 160, y + 18, 500, { fit = true, font = F.bold })
+			ui.ink(n.prof .. (n.role == "poisoner" and " - 400 crowns, no questions" or (" - loves you (" .. math.floor(n.affection) .. ")")), 160, y + 58, 500, { fit = true, font = F.small })
 			y = y + 136
 		end
 	else

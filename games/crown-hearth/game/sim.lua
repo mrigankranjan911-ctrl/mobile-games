@@ -535,6 +535,8 @@ function M.migrate()
 	end
 	for _, n in ipairs(S.npcs) do if n.duchy and n.sex == "f" and n.likes then n.likes.m = true end end
 	if S.realm and S.realm.reign then RG.fill(S.realm.reign) end
+	-- 1.1.3: crowned through the princess while already Duke, but the reign never began
+	if S.intrigue and S.intrigue.crowned and S.prov and S.realm and not S.realm.reign then M.begin_reign_from_crown() end
 	if king and queen and not king.partner then link_couple(king, queen, true) end
 	if keeper and not keeper.met then
 		M.meet(keeper); keeper.affection = 15; keeper.trust = 35; keeper.status = "acquaintance"
@@ -1581,6 +1583,14 @@ local GOSSIP = {
 	function(n) return "Word is " .. n.first .. " " .. (n.partner and "is unhappy at home." or "is lonely these days.") end,
 }
 
+-- crowned by the princess's road (or the sword) rather than the realm's: the reign still begins
+function M.begin_reign_from_crown()
+	if not S.realm then RM.init() end
+	if S.realm.reign then return end
+	S.realm.king_dead = S.realm.king_dead or "crowned"
+	RG.start(IN.I().last_ending == "usurper" and "usurper" or "king")
+end
+
 -- your age: twenty when the story starts, a year older every fifty-two weeks
 function M.player_age() return (S.player.age0 or 20) + math.floor(((S.week or 1) - 1) / 52) end
 
@@ -1631,9 +1641,8 @@ function M.end_week()
 	-- the charter: at 100% the Eastmarch is yours by right (Act 3 begins on the next screen)
 	if RM.charter_due() then S.charter_ready = true end
 	-- crowned in Act 2 (the princess or the sword): the realm opens with you on the throne
-	if not S.realm and IN.I().crowned and S.prov then
-		RM.init()
-		RG.start(IN.I().last_ending == "usurper" and "usurper" or "king")
+	if IN.I().crowned and S.prov and not (S.realm and S.realm.reign) then
+		M.begin_reign_from_crown()
 		table.insert(summary, { t = "The realm is yours to rule. (The Throne opens.)", k = "level" })
 	end
 	local fresh = {}

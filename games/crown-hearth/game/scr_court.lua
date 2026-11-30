@@ -86,6 +86,8 @@ SC.ending = function(a)
 	if not a.reached then
 		a.reached = true
 		IN.reach(a.id)
+		-- the throne is yours now: the reign begins at once (the Throne replaces the Realm button)
+		if (a.id == "king" or a.id == "usurper") and st.prov then sim.begin_reign_from_crown() end
 		app.save()
 		ui.sfx("fanfare"); ui.vibrate(150)
 	end

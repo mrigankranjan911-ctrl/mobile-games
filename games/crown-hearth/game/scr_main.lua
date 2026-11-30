@@ -16,7 +16,7 @@ local function S() return sim.state() end
 -- small shared header for sub-screens
 function app.header(title, back)
 	ui.panel("dark", -20, -20, 760, 140)
-	ui.text(title, 30, 34, 520, { font = F.head, color = C.gold })
+	ui.text(title, 30, 34, 520, { fit = true, font = F.head, color = C.gold })
 	if back then ui.button("Back", 560, 24, 140, 70, back) end
 end
 
@@ -846,8 +846,10 @@ SC.location = function(a)
 		end, { style = "ghost" })
 		local pn = ui.portrait(n.p, x + 10, y + 10, 180, { tint = talked and vmath.vector4(0.6, 0.6, 0.6, 1) or nil })
 		ui.pop(pn, 0.9)
-		ui.panel("dark", x, y + 194, 200, 72)
-		ui.text(n.first, x + 8, y + 200, 184, { font = F.bold, align = "center", color = n.rival and C.bad or C.text })
+		-- the plaque: the name on one line (shrunk if long), the calling on up to two
+		local ph = ui.str_w(F.small, n.prof) > 184 and 104 or 72
+		ui.panel("dark", x, y + 194, 200, ph)
+		ui.text(n.first, x + 8, y + 200, 184, { font = F.bold, align = "center", fit = true, color = n.rival and C.bad or C.text })
 		ui.text(n.prof, x + 8, y + 234, 184, { font = F.small, align = "center", color = C.dim })
 		local m, mc = marker(n)
 		if m then

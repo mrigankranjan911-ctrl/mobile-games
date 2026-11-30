@@ -57,8 +57,8 @@ SC.talk = function(a)
 	local pn = ui.portrait(n.p, 210, 40, 300)
 	if a.react_verdict == "hate" then ui.squash(pn) elseif a.react_verdict then ui.pop(pn, 1.06) end
 	ui.panel("dark", 120, 352, 480, 74)
-	ui.text(sim.full_name(n), 120, 358, 480, { font = F.head, align = "center", color = C.gold })
-	ui.text(n.prof .. "  -  " .. status_text(n), 120, 394, 480, { font = F.small, align = "center", color = C.dim })
+	ui.text(sim.full_name(n), 120, 358, 480, { fit = true, font = F.head, align = "center", color = C.gold })
+	ui.text(n.prof .. "  -  " .. status_text(n), 120, 394, 480, { fit = true, font = F.small, align = "center", color = C.dim })
 	ui.bar(120, 432, 480, 24, math.max(0, n.affection), 100, C.love)
 	local by = 480
 	if a.phase == "open" then
@@ -197,7 +197,7 @@ SC.profile = function(a)
 	app.header(n.first .. " " .. n.house, function() app.go(back.name, back.args) end)
 	ui.portrait(n.p, 30, 150, 230)
 	local x = 290
-	ui.text(n.prof, x, 150, 400, { font = F.bold, color = C.gold })
+	ui.text(n.prof, x, 150, 410, { fit = true, font = F.bold, color = C.gold })
 	ui.text(D.RACE_BY_ID[n.race].name .. ", " .. n.age .. " - " .. (n.sex == "m" and "man" or "woman"), x, 186, 400, { font = F.small })
 	ui.text("Status: " .. status_text(n), x, 218, 400, { font = F.small })
 	ui.text("Temperament: " .. n.temperament, x, 250, 400, { font = F.small, color = C.dim })
@@ -300,8 +300,8 @@ SC.court = function(a)
 					(n.east and " Seek them in the Eastmarch." or " Seek them at court in Thornmere."), "info", "Not yet met") end
 			end, { style = "parchment" })
 			local pnode = ui.portrait(n.p, 40, y + 10, 80)
-			ui.ink(sim.full_name(n), 140, y + 10, 420, { font = F.bold })
-			ui.ink(n.prof .. (n.met and (" - " .. status_text(n)) or " - not yet met"), 140, y + 50, 440, { font = F.small, color = C.ink2 })
+			ui.ink(sim.full_name(n), 140, y + 10, 420, { fit = true, font = F.bold })
+			ui.ink(n.prof .. (n.met and (" - " .. status_text(n)) or " - not yet met"), 140, y + 50, 440, { fit = true, font = F.small, color = C.ink2 })
 			if n.met then
 				ui.ink(tostring(n.affection), 590, y + 26, 90, { font = F.head, align = "right", color = n.affection >= 0 and vmath.vector4(0.15, 0.4, 0.1, 1) or vmath.vector4(0.55, 0.12, 0.08, 1) })
 			end
@@ -334,8 +334,8 @@ SC.people = function(a)
 		local y = 228 + (i - 1) * 122
 		ui.button("", 24, y, 672, 110, function() app.go("profile", { id = n.id, back = { name = "people", args = a } }) end, { style = "parchment" })
 		ui.portrait(n.p, 40, y + 12, 86)
-		ui.ink(sim.full_name(n), 146, y + 14, 400, { font = F.bold })
-		ui.ink(n.prof .. " - " .. status_text(n), 146, y + 54, 440, { font = F.small, color = C.ink2 })
+		ui.ink(sim.full_name(n), 146, y + 14, 400, { fit = true, font = F.bold })
+		ui.ink(n.prof .. " - " .. status_text(n), 146, y + 54, 440, { fit = true, font = F.small, color = C.ink2 })
 		ui.ink(tostring(n.affection), 590, y + 30, 90, { font = F.head, align = "right", color = n.affection >= 0 and vmath.vector4(0.15, 0.4, 0.1, 1) or vmath.vector4(0.55, 0.12, 0.08, 1) })
 	end
 	if pages > 1 then
@@ -354,8 +354,8 @@ SC.household = function(a)
 	local function row(n, sub, call)
 		ui.button("", 30, y, 660, 104, function() if n.met then app.go("profile", { id = n.id, back = { name = "household", args = a } }) end end, { style = "parchment" })
 		if n.p then ui.portrait(n.p, 46, y + 10, 84) end
-		ui.ink(sim.full_name(n), 150, y + 14, call and 360 or 520, { font = F.bold })
-		ui.ink(sub, 150, y + 54, call and 360 or 520, { font = F.small, color = C.ink2 })
+		ui.ink(sim.full_name(n), 150, y + 14, call and 360 or 520, { fit = true, font = F.bold })
+		ui.ink(sub, 150, y + 54, call and 360 or 520, { fit = true, font = F.small, color = C.ink2 })
 		if call then
 			local here = sim.is_called(n)
 			ui.button(here and "Expected" or "Call home", 520, y + 18, 156, 68, function()

@@ -66,7 +66,7 @@ end
 ------------------------------------------------------------------------------
 M.scrolls = {}
 M.regions = {}
-local FRICTION = 3.4        -- glide decay per second (higher = stops sooner)
+local FRICTION = 2.3        -- glide decay per second (higher = stops sooner)
 local SPRING = 14           -- pull back from an over-stretch
 local STRETCH = 0.42        -- how far past the ends the finger can pull (resistance)
 local function now() return socket and socket.gettime and socket.gettime() or os.clock() end
@@ -141,7 +141,7 @@ function M.update(dt)
 			if st.vel ~= 0 then
 				st.off = st.off + st.vel * dt
 				st.vel = st.vel * math.exp(-FRICTION * dt)
-				if math.abs(st.vel) < 12 then st.vel = 0 end
+				if math.abs(st.vel) < 8 then st.vel = 0 end
 				moved = true
 			end
 			if st.off < 0 or st.off > st.max then
@@ -312,6 +312,24 @@ end
 function M.text(str, x, y, w, opts)
 	opts = opts or {}
 	local font = opts.font or M.FONT.body
+	-- fit: one line, shrunk (never below 60%) to sit inside its plaque
+	if opts.fit then
+		local sw = M.str_w(font, str)
+		local sc = sw > w and math.max(0.6, w / sw) or 1
+		local pivot, px = gui.PIVOT_NW, x
+		if opts.align == "center" then pivot, px = gui.PIVOT_N, x + w / 2
+		elseif opts.align == "right" then pivot, px = gui.PIVOT_NE, x + w end
+		local n = gui.new_text_node(vmath.vector3(px, Y(y + (1 - sc) * M.line_h(font) * 0.4), 0), str)
+		gui.set_font(n, font.name)
+		gui.set_pivot(n, pivot)
+		gui.set_scale(n, vmath.vector3(sc, sc, 1))
+		gui.set_color(n, opts.color or M.COL.text)
+		gui.set_shadow(n, opts.shadow ~= false and vmath.vector4(0, 0, 0, 0.85) or vmath.vector4(0, 0, 0, 0))
+		gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
+		gui.set_line_break(n, false)
+		track(n, opts.parent)
+		return n, M.line_h(font)
+	end
 	local s, lines = M.wrap(str, w, font)
 	local pivot, px = gui.PIVOT_NW, x
 	if opts.align == "center" then pivot, px = gui.PIVOT_N, x + w / 2
@@ -391,7 +409,7 @@ end
 -- input
 ------------------------------------------------------------------------------
 local pressed, drag
-local DRAG_START = 10
+local DRAG_START = 7
 function M.on_input(action)
 	if action.pressed then
 		pressed, drag = nil, nil
@@ -430,9 +448,9 @@ function M.on_input(action)
 				t0, y0 = smp[i][1], smp[i][2]
 				if t1 - t0 > 0.09 then break end
 			end
-			local v = (t1 - t0) > 0.005 and (y1 - y0) / (t1 - t0) or 0
-			if t1 - smp[#smp][1] > 0.12 then v = 0 end      -- held still before letting go
-			d.r.st.vel = math.max(-5000, math.min(5000, v))
+			local v = (t1 - t0) > 0.005 and (y1 - y0) / (t1 - t0) * 1.15 or 0
+			if t1 - smp[#smp][1] > 0.16 then v = 0 end      -- held still before letting go
+			d.r.st.vel = math.max(-6000, math.min(6000, v))
 			if pressed then pcall(function() gui.animate(pressed.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end) end
 			pressed = nil
 			return true
