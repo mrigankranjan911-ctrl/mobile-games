@@ -508,14 +508,23 @@ SC.map = function()
 		ui.panel("dark", tx - 4, ty + 70, 116, 34)
 		ui.text("Travel", tx - 4, ty + 73, 116, { font = F.small, align = "center", color = C.gold })
 	end
-	-- the King's books at a glance: the exchequer, the levies and the grain (your own purse is on the HUD)
-	if st.realm and st.realm.reign then
+	-- the books at a glance: the King's exchequer, or the Duke's treasury (your own purse is on the HUD)
+	if st.realm then
 		local G = st.realm.reign
-		local line = "Exchequer " .. G.treasury .. "   Levies " .. G.army .. "   Grain " .. (G.grain or 0)
+		local line, money_ok
+		if G then
+			line = "Exchequer " .. G.treasury .. "   Levies " .. G.army .. "   Grain " .. (G.grain or 0)
+			money_ok = G.treasury >= 0
+		else
+			local men = 0
+			for _, v in pairs(st.war and st.war.troops or {}) do men = men + v end
+			line = "Ducal treasury " .. st.prov.treasury .. "   Troops " .. men .. "   Grain " .. math.floor(st.prov.food or 0)
+			money_ok = st.prov.treasury >= 0
+		end
 		local lw = ui.str_w(F.small, line) + 36
-		ui.button("", 360 - lw / 2, 168, lw, 38, function() app.go("throne", { tab = "ledger" }) end, { style = "ghost" })
+		ui.button("", 360 - lw / 2, 168, lw, 38, function() if G then app.go("throne", { tab = "ledger" }) else app.go("realm") end end, { style = "ghost" })
 		ui.panel("dark", 360 - lw / 2, 168, lw, 38)
-		ui.text(line, 360 - lw / 2, 173, lw, { font = F.small, align = "center", color = G.treasury >= 0 and C.coin or C.bad })
+		ui.text(line, 360 - lw / 2, 173, lw, { font = F.small, align = "center", color = money_ok and C.coin or C.bad })
 	end
 	if st.realm then
 		ui.button("", 12, 168, 108, 96, function() app.go("realm") end, { style = "ghost" })
@@ -801,15 +810,35 @@ SC.location = function(a)
 			app.msg("Tap a person to talk. Each place also has an activity you can do once per visit.\n\nChanged your mind? Go back to the map for free - time only moves on once you've done something here.", "info", "Out and about")
 		end
 	end
-	-- people
+	-- activities
+	local acts
+	if app.on_capital() then acts = ACTIVITIES_CAPITAL[a.loc] or {}
+	elseif app.on_light() then
+		acts = ACTIVITIES_LIGHT[a.loc] or {}
+		-- the house's own feast or tourney, if you came for it
+		local fete = sim.reign.fete(st.city)
+		if a.loc == "castle" and fete and not fete.done then
+			acts = { unpack(acts) }
+			table.insert(acts, 1, fete.kind == "tourney" and { "Ride in their tourney", "fete_tourney" } or { "Attend the feast", "fete_feast" })
+		end
+	elseif app.on_east() then acts = ACTIVITIES_EAST[a.loc] or ACTIVITIES[a.loc] or {}
+	else acts = ACTIVITIES[a.loc] or {} end
+	if a.loc == "castle" and app.on_capital() and st.realm and st.realm.reign then acts = { { "The Throne", "throne", free = true }, { "The realm", "realm", free = true } } end
+	-- people: a scrolling gallery above the activities, however many are here
 	local people = sim.people_at(a.loc)
+	local rival_here = false
+	for _, n in ipairs(people) do if n.rival and (not n.humbled or n.humbled <= st.week) and a.loc == "tavern" and not v.dueled then rival_here = true end end
+	local act_rows = math.max(1, math.ceil((#acts + (rival_here and 1 or 0)) / 2))
+	local by = 1120 - act_rows * 100
 	if #people == 0 then
 		ui.panel("dark", 60, 300, 600, 90)
 		ui.text("Nobody is about at this hour.", 60, 328, 600, { align = "center", color = C.dim })
 	end
+	local top = 160
+	local gy = ui.scroll_begin("loc_people_" .. a.loc, 0, top, 720, by - 14 - top) + 10
 	for i, n in ipairs(people) do
 		local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
-		local x, y = 36 + col * 224, 170 + row * 300
+		local x, y = 36 + col * 224, gy + row * 300
 		local talked = v.talked[n.id]
 		ui.button("", x, y, 200, 270, function()
 			if talked then app.go("profile", { id = n.id, back = { name = "location", args = { loc = a.loc } } })
@@ -826,21 +855,7 @@ SC.location = function(a)
 			ui.text(m, x + 153, y + 7, 46, { font = F.bold, align = "center", color = C.ink, shadow = false })
 		end
 	end
-	-- activities
-	local acts
-	if app.on_capital() then acts = ACTIVITIES_CAPITAL[a.loc] or {}
-	elseif app.on_light() then
-		acts = ACTIVITIES_LIGHT[a.loc] or {}
-		-- the house's own feast or tourney, if you came for it
-		local fete = sim.reign.fete(st.city)
-		if a.loc == "castle" and fete and not fete.done then
-			acts = { unpack(acts) }
-			table.insert(acts, 1, fete.kind == "tourney" and { "Ride in their tourney", "fete_tourney" } or { "Attend the feast", "fete_feast" })
-		end
-	elseif app.on_east() then acts = ACTIVITIES_EAST[a.loc] or ACTIVITIES[a.loc] or {}
-	else acts = ACTIVITIES[a.loc] or {} end
-	if a.loc == "castle" and app.on_capital() and st.realm and st.realm.reign then acts = { { "The Throne", "throne", free = true }, { "The realm", "realm", free = true } } end
-	local by = 820
+	ui.scroll_end(math.ceil(#people / 3) * 300 + 10)
 	for i, ac in ipairs(acts) do
 		local en = ac.free or not v.activity_done
 		local col = (i - 1) % 2
@@ -850,7 +865,8 @@ SC.location = function(a)
 	-- rival duel
 	for _, n in ipairs(people) do
 		if n.rival and (not n.humbled or n.humbled <= st.week) and a.loc == "tavern" and not v.dueled then
-			ui.button("Challenge " .. n.first, 366, by + 100, 318, 86, function()
+			local ri = #acts
+			ui.button("Challenge " .. n.first, 36 + (ri % 2) * 330, by + math.floor(ri / 2) * 100, 318, 86, function()
 				v.dueled = true
 				sim.start_combat("mercenary", { kind = "rival", name = n.first .. " (rival)", tier = 1 + st.rank })
 				app.go("combat", {})
@@ -892,14 +908,14 @@ local FEST = {
 
 local function after_week()
 	local st = S()
-	if sim.province.active() and st.prov.crisis and st.crisis_asked ~= st.week then
+	if sim.province.active() and not st.realm and st.prov.crisis and st.crisis_asked ~= st.week then
 		st.crisis_asked = st.week
 		app.go("map")
 		app.food_crisis(after_week)
 		return
 	end
 	if st.pending_battle then
-		if sim.province.active() and st.war and st.war.raid then app.go("raid") return end
+		if sim.province.active() and not st.realm and st.war and st.war.raid then app.go("raid") return end
 		st.pending_battle = nil
 	end
 	local sc = sim.next_scene()
@@ -924,7 +940,8 @@ local function after_week()
 		app.realm_event({ kind = "charter" }, function()
 			app.msg("Act 3: The Realm.\n\nYou are one of seven seals. Six great houses watch you, each with its own demand, motive and red line. " ..
 				"Open the Realm from the map: three realm actions a season, on top of your Eastmarch council.\n\n" ..
-				"Three roads lead to the throne: the Queen's regency, open war, or marriage and the seals. Highcrown, the capital, is a day's ride - you have a townhouse there now.",
+				"Three roads lead to the throne: the Queen's regency, open war, or marriage and the seals.\n\n" ..
+				"Your steward, Sir Aldwin Hale, runs the Eastmarch now and sends you its surplus each season - no more raids to answer. You live in your townhouse in Highcrown, the capital, and your household comes with you.",
 				"level", "Duke of the Eastmarch", after_week, "ev3_council")
 		end)
 		return

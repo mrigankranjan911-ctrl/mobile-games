@@ -81,9 +81,9 @@ M.BIO = {
 	p73 = "Ingrid leads a company of Varrow mercenaries and fights for gold, not causes. She is cold-eyed and practical, and warm in ways that surprise the men who get close enough to find out.",
 	-- Aelthir
 	p74 = "Sylvaine has ruled Aelthir for two hundred years and outlived four human kings. She is beautiful, terrifying and very, very bored. A mortal who amuses her may find himself invited to her bed, and an elven queen does not take no for an answer.",
-	p75 = "Ilsevel is Sylvaine's eldest daughter and was raised to be a queen. She is grave, gentle and lonely, and she has watched you from the riverbank more often than she will ever admit.",
+	p75 = "Ilsevel is Sylvaine's eldest daughter and was raised to rule - and, unlike her mother, she enjoys every minute of it. She laughs loudly, dances at every feast, argues with ministers twice her age and wins. She has decided a queen needs a king worth keeping up with, and she is watching to see if you can.",
 	p76 = "Nimriel is the middle princess: a scholar and a musician who finds humans fascinating and studies them closely. Very closely, if they let her.",
-	p77 = "Faelora is the youngest elf princess and the wildest. She rides bareback, swims in the river and laughs at her mother's rules. She has decided a human lover would be a delicious scandal.",
+	p77 = "Faelora is the youngest elf princess: gentle, soft-spoken and sweet, happiest with her feet in the river and a book in her lap. She has watched you from the riverbank more often than she will ever admit, and when you catch her at it she blushes to the tips of her ears - and doesn't look away.",
 	-- Greywatch and the Eastmarch
 	p78 = "Hesper served the last Duke of the Eastmarch, watched him drink the province into ruin, and swore she would never serve a fool again. She runs your keep with ruthless efficiency, and she has started to look at you as though you might not be one.",
 	p79 = "Rhea commands your guard at Greywatch and sleeps across your door when there is trouble. She is fierce, loyal and very much aware of her lord, though she would die before saying so.",

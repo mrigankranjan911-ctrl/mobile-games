@@ -49,6 +49,7 @@ function M.clear()
 	frame_used = {}
 	cur_parent, cur_clip = nil, nil
 	M.regions = {}
+	M.modal_from = 1
 end
 
 local function track(n, parent)
@@ -395,8 +396,9 @@ function M.on_input(action)
 	if action.pressed then
 		pressed, drag = nil, nil
 		local caught = false
-		for _, r in ipairs(M.regions) do
-			if r.st.max > 0 and gui.pick_node(r.clip, action.x, action.y) then
+		-- under a pop-up, only the pop-up's own regions scroll
+		for i, r in ipairs(M.regions) do
+			if i >= (M.modal_from or 1) and r.st.max > 0 and gui.pick_node(r.clip, action.x, action.y) then
 				-- a touch on a gliding list stops it, and is not a tap
 				if math.abs(r.st.vel) > 60 then caught = true end
 				r.st.vel = 0

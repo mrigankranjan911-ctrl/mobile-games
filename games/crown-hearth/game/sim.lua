@@ -143,16 +143,18 @@ local function new_npc(c)
 	local o = math.random()
 	if c.sex == "f" then
 		-- most women in the Vale are drawn to men
-		if o < 0.8 then likes.m = true elseif o < 0.95 then likes.m = true; likes.f = true else likes.f = true end
+		likes.m = true
+		if o >= 0.82 then likes.f = true end
 	else
-		if o < 0.62 then likes.f = true elseif o < 0.8 then likes.m = true else likes.m = true; likes.f = true end
+		likes.f = true
+		if o >= 0.85 then likes.m = true end
 	end
 	if c.role == "housekeeper" then likes = { m = true, f = c.likes_f or false } end
 	local gifts = shuffle({ "flowers", "sweets", "wine", "book", "jewel", "blade", "herbs", "silk" })
 	local n = {
 		id = #S.npcs + 1, p = c.p, first = c.first, house = c.house, race = c.race, sex = c.sex,
 		rank = c.rank, prof = c.prof, role = c.role, age = c.age,
-		temperament = pick(D.TEMPERAMENT_LIST), value = pick(D.VALUES), desire = pick(D.DESIRE_LIST),
+		temperament = c.temper or pick(D.TEMPERAMENT_LIST), value = c.value or pick(D.VALUES), desire = pick(D.DESIRE_LIST),
 		secret = pick(D.SECRETS), monogamous = chance(0.72), jealousy = rnd(20, 90), likes = likes,
 		gift_love = gifts[1], gift_like = gifts[2], gift_hate = gifts[3],
 		sched = D.SCHEDULES[sched_key(c.prof)],
@@ -517,6 +519,20 @@ function M.migrate()
 	if keeper then keeper.age = math.min(keeper.age or 75, 75) end
 	-- 1.1: your age, the women of the great houses, and the reign's new books
 	S.player.age0 = S.player.age0 or 20
+	-- the old rule for where you lived, so the household follows you to Highcrown at the next season's end
+	if not S.seat_was then
+		S.seat_was = (S.realm and (S.realm.reign or S.realm.chancellor)) and "capital" or (((S.act or 1) >= 2 and S.prov) and "east" or "vale")
+	end
+	-- 1.1.1: set personalities from the cast list (Faelora the gentle one, Ilsevel the bubbly heir)
+	for _, n in ipairs(S.npcs) do
+		local c = n.p and by_p[n.p]
+		if c and c.temper then n.temperament = c.temper end
+		if c and c.value then n.value = c.value end
+	end
+	-- 1.1.1: everyone is drawn to the other sex (some to both)
+	for _, n in ipairs(S.npcs) do
+		if n.likes and n.sex == "f" then n.likes.m = true elseif n.likes and n.sex == "m" then n.likes.f = true end
+	end
 	for _, n in ipairs(S.npcs) do if n.duchy and n.sex == "f" and n.likes then n.likes.m = true end end
 	if S.realm and S.realm.reign then RG.fill(S.realm.reign) end
 	if king and queen and not king.partner then link_couple(king, queen, true) end
@@ -603,10 +619,20 @@ end
 
 -- the player's seat: where seasons begin
 function M.seat()
-	local R = S.realm
-	if R and (R.reign or R.chancellor) then return "capital" end
+	-- from the charter on, a steward keeps the Eastmarch and you live in your Highcrown townhouse
+	if S.realm then return "capital" end
 	if (S.act or 1) >= 2 and S.prov then return "east" end
 	return "vale"
+end
+-- when your seat moves, the household comes with you (wives, concubines and anyone you asked to move)
+function M.move_household(from, to)
+	local moved = 0
+	for _, n in ipairs(S.npcs) do
+		if n.alive and n.city == from and n.role ~= "steward" and (n.status == "spouse" or n.concubine or n.moved_by_player) then
+			n.city = to; moved = moved + 1
+		end
+	end
+	return moved
 end
 function M.city() return S.city or "vale" end
 function M.city_name(c) return CT.name(c or S.city or "vale") end
@@ -1595,6 +1621,13 @@ function M.end_week()
 		RG.fetes_tick(summary)
 		if S.realm.reign then for _, l in ipairs(RG.season()) do table.insert(summary, l) end end
 	end
+	-- your seat moved (the charter, the crown): bring the household
+	local seat = M.seat()
+	if S.seat_was and S.seat_was ~= seat then
+		local moved = M.move_household(S.seat_was, seat)
+		if moved > 0 then table.insert(summary, { t = "Your household moves with you to " .. CT.name(seat) .. ".", k = "love" }) end
+	end
+	S.seat_was = seat
 	-- the charter: at 100% the Eastmarch is yours by right (Act 3 begins on the next screen)
 	if RM.charter_due() then S.charter_ready = true end
 	-- crowned in Act 2 (the princess or the sword): the realm opens with you on the throne

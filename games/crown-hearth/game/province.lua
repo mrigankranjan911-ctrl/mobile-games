@@ -452,6 +452,7 @@ M.STEWARD = "Sir Aldwin Hale"
 function M.steward_season()
 	local P = S.prov
 	if not P.steward then P.steward = { since = S.week }; M.complete_all() end
+	P.crisis = nil
 	local W = S.war
 	if W then W.raid = nil; W.threat = 0; if W.troops then W.troops.levy = 0 end end
 	local L = M.ledger()

@@ -92,6 +92,7 @@ function M.popup(p)
 	table.insert(popups, p)
 	if not current then
 		current = table.remove(popups, 1)
+		ui.scroll_reset("popup_text")
 		render()
 		local m = current.mood
 		if m == "good" or m == "coin" then ui.sfx("good") elseif m == "bad" then ui.sfx("bad"); ui.vibrate(40)
@@ -104,6 +105,7 @@ end
 
 local function close(fn)
 	current = table.remove(popups, 1)
+	ui.scroll_reset("popup_text")
 	local r = renders
 	if fn then fn() end
 	if renders == r then render() end
@@ -116,6 +118,7 @@ end
 function M.has_popup() return current ~= nil end
 
 function M.draw_popup(p)
+	ui.modal_from = #ui.regions + 1
 	ui.box(-200, -400, 1120, 2080, C.shade)
 	local w = 640
 	local x = 40
@@ -130,7 +133,12 @@ function M.draw_popup(p)
 		sh = math.max(0, math.min(380, 1220 - rest))
 		if sh < 160 then sh = 0 end
 	end
-	local h = th + 110 + bh + (p.title and 70 or 0) + (has_pt and 190 or 0) + (sh > 0 and sh + 10 or 0)
+	-- too much to fit: the text scrolls inside the card, the buttons stay put
+	local fixed = 110 + bh + (p.title and 70 or 0) + (has_pt and 190 or 0) + (sh > 0 and sh + 10 or 0)
+	local max_h = ui.H - 60
+	local text_h = th
+	if fixed + th > max_h then text_h = math.max(160, max_h - fixed) end
+	local h = text_h + fixed
 	h = math.max(h, 260)
 	local y = math.max(30, (ui.H - h) / 2)
 	local panel = ui.panel("parchment", x, y, w, h)
@@ -150,7 +158,13 @@ function M.draw_popup(p)
 		ui.ink(p.title, x + 40, ty, tw, { font = F.head, align = "center", color = col })
 		ty = ty + 70
 	end
-	ui.ink(p.text or "", x + 40, ty, tw)
+	if text_h < th then
+		local sy = ui.scroll_begin("popup_text", x + 20, ty - 6, w - 40, text_h + 12)
+		ui.ink(p.text or "", x + 40, sy + 6, tw)
+		ui.scroll_end(th + 12)
+	else
+		ui.ink(p.text or "", x + 40, ty, tw)
+	end
 	local by = y + h - bh - 24
 	for i, b in ipairs(p.buttons) do
 		ui.button(b[1], x + 60, by + (i - 1) * 92, w - 120, 78, function() close(b[2]) end, { enabled = b.enabled ~= false })

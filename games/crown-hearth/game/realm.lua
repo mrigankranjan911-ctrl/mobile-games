@@ -197,6 +197,9 @@ function M.init()
 	local R = S.realm
 	-- a steward takes the Eastmarch off your hands from the day of the charter
 	if S.prov and not S.prov.steward then S.prov.steward = { since = S.week } end
+	if S.prov then S.prov.crisis = nil end
+	if S.war then S.war.raid = nil; S.war.threat = 0 end
+	S.pending_battle = nil
 	local LOYAL = { greenvale = 55, stonewatch = 35, goldhaven = 45, silverwood = 45, greymere = 80, southreach = 50 }
 	for _, id in ipairs(M.ORDER) do
 		local H = M.HOUSES[id]
