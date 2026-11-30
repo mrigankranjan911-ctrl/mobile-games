@@ -63,17 +63,14 @@ local function rnd(a, b) return a + math.random() * (b - a) end
 
 -- Highcrown's streets and every town's waters (traced on the paintings, 720x1280)
 local EXTRA = {
-	hc_plaza = { { 300, 452 }, { 365, 432 }, { 430, 455 }, { 440, 520 }, { 365, 545 }, { 290, 520 }, { 300, 452 } },
-	hc_palace = { { 365, 545 }, { 365, 470 }, { 368, 420 }, { 378, 382 }, { 380, 330 } },
-	hc_cross = { { 40, 565 }, { 150, 565 }, { 240, 560 }, { 365, 566 }, { 470, 560 }, { 600, 560 }, { 690, 566 } },
-	hc_cross2 = { { 60, 742 }, { 160, 740 }, { 250, 740 }, { 360, 746 }, { 470, 742 } },
-	hc_west = { { 240, 392 }, { 240, 480 }, { 240, 560 }, { 246, 660 }, { 252, 740 }, { 270, 800 }, { 282, 880 }, { 318, 950 }, { 345, 1000 } },
-	hc_east = { { 470, 392 }, { 470, 480 }, { 470, 560 }, { 470, 660 }, { 470, 742 } },
-	hc_quay = { { 296, 848 }, { 340, 838 }, { 400, 834 }, { 458, 830 } },
-	hc_tilt = { { 62, 792 }, { 130, 802 }, { 196, 822 }, { 232, 860 } },
-	w_hc_ship = { { 700, 906 }, { 620, 914 }, { 530, 920 }, { 440, 916 } },
-	w_hc_row = { { 330, 884 }, { 400, 878 }, { 462, 892 } },
-	w_hc_river = { { 760, 1048 }, { 650, 1054 }, { 540, 1062 }, { 440, 1072 } },
+	hc_plaza = { { 300, 540 }, { 358, 522 }, { 420, 540 }, { 425, 575 }, { 358, 596 }, { 295, 575 }, { 300, 540 } },
+	hc_palace = { { 358, 524 }, { 342, 470 }, { 392, 420 }, { 408, 380 }, { 386, 346 } },
+	hc_cross = { { 180, 576 }, { 240, 576 }, { 300, 582 }, { 420, 582 }, { 480, 592 }, { 560, 572 } },
+	hc_west = { { 232, 440 }, { 232, 520 }, { 250, 580 }, { 268, 640 }, { 250, 700 }, { 222, 760 }, { 200, 790 } },
+	hc_east = { { 560, 562 }, { 540, 612 }, { 482, 642 }, { 472, 720 }, { 498, 762 }, { 510, 792 }, { 472, 832 } },
+	hc_gate = { { 360, 1002 }, { 350, 952 }, { 340, 900 }, { 322, 852 }, { 292, 822 } },
+	hc_yards = { { 440, 882 }, { 500, 892 }, { 560, 902 }, { 620, 906 } },
+	hc_tilt = { { 110, 892 }, { 160, 902 }, { 220, 912 }, { 272, 920 } },
 	w_vale_low = { { 315, 870 }, { 262, 950 }, { 285, 995 }, { 341, 1030 }, { 390, 1070 }, { 440, 1105 } },
 	w_vale_up = { { 100, 515 }, { 121, 470 }, { 183, 430 }, { 237, 392 }, { 193, 350 }, { 145, 312 } },
 	w_east = { { -60, 300 }, { 100, 298 }, { 240, 305 }, { 400, 300 }, { 560, 305 }, { 780, 300 } },
@@ -373,35 +370,28 @@ local function draw_east(slot, stage)
 	end
 end
 
--- Highcrown: a crowded plaza, carriages to the palace, knights at the tiltyard, ships in the harbour
-local HC_WALK = { "hc_plaza", "hc_plaza", "hc_cross", "hc_cross2", "hc_west", "hc_east", "hc_palace", "hc_quay" }
-local HC_WINDOWS = { { 330, 250 }, { 380, 240 }, { 430, 250 }, { 300, 282 }, { 460, 282 }, { 140, 312 }, { 110, 332 }, { 560, 470 },
-	{ 610, 470 }, { 650, 492 }, { 100, 640 }, { 160, 640 }, { 130, 672 }, { 310, 642 }, { 380, 642 }, { 560, 652 }, { 620, 662 },
-	{ 340, 772 }, { 450, 772 }, { 560, 772 } }
-local HC_CHIMNEYS = { { 555, 420 }, { 630, 420 }, { 620, 600 }, { 662, 612 }, { 372, 768 }, { 140, 598 } }
+-- Highcrown: a crowded plaza, carriages to the palace, knights at the tiltyard, wagons in the caravan yards
+local HC_WALK = { "hc_plaza", "hc_plaza", "hc_cross", "hc_gate", "hc_west", "hc_east", "hc_palace", "hc_yards" }
+local HC_WINDOWS = { { 330, 290 }, { 380, 288 }, { 430, 290 }, { 360, 320 }, { 405, 320 }, { 120, 332 }, { 150, 330 }, { 570, 520 },
+	{ 620, 520 }, { 660, 530 }, { 90, 640 }, { 130, 642 }, { 330, 692 }, { 400, 690 }, { 560, 692 }, { 620, 692 }, { 450, 862 },
+	{ 520, 862 }, { 260, 482 }, { 450, 482 }, { 500, 602 }, { 300, 622 }, { 200, 752 } }
+local HC_CHIMNEYS = { { 590, 470 }, { 640, 466 }, { 610, 610 }, { 640, 620 }, { 95, 600 }, { 600, 840 } }
 local function draw_capital(slot, opts)
 	opts = opts or {}
 	local night, deep = slot >= 4, slot >= 5
 	local t = 0
 	local crowd = opts.crowd or 1
-	local ships = opts.ships or 0
-	-- the harbour: more ships as the Crown builds it
-	local list = {}
-	if not deep then
-		table.insert(list, { "fx_boat_rowboat", 34, "w_hc_row", 7 })
-		table.insert(list, { "fx_boat_barge", 52, "w_hc_river", 6 })
-		if not night then table.insert(list, { "fx_boat_cog", 78, "w_hc_ship", 7 }) end
-		if ships >= 1 and not night then table.insert(list, { "fx_boat_galleon", 96, "w_hc_ship", 5 }) end
-		if ships >= 2 and not night then table.insert(list, { "fx_boat_warship", 96, "w_hc_ship", 6 }) end
-	end
-	local fleet = boats(list)
+	local wagons = opts.ships or 0
+	-- an inland city: no ships, only the river glinting under its bridges
+	local fleet = {}
 	local glints = {}
-	for i = 1, 10 do
+	for i = 1, 8 do
 		table.insert(glints, { n = sprite("fx_spark", 0, 0, 18, 18, vmath.vector4(1, 1, 1, 0), true), life = rnd(0, 1.6), dur = rnd(0.9, 1.8) })
 	end
 	local function water_pt()
-		if math.random() < 0.75 then return rnd(320, 680), rnd(860, 930) end
-		return rnd(430, 700), rnd(1040, 1075)
+		local x = rnd(10, 710)
+		if x < 175 then return x, rnd(760, 776) elseif x < 520 then return x, rnd(800, 828) end
+		return x, rnd(782, 800)
 	end
 	local puffs = {}
 	for ci, c in ipairs(HC_CHIMNEYS) do
@@ -419,13 +409,15 @@ local function draw_capital(slot, opts)
 	local carts = {}
 	if not night then
 		table.insert(carts, new_actor("cart", "fx_coach", 54, 54 * 116 / 200, "hc_palace", 14))
-		table.insert(carts, new_actor("cart", "fx_wagon", 50, 50 * 118 / 200, "hc_cross", 11))
+		table.insert(carts, new_actor("cart", "fx_wagon", 50, 50 * 118 / 200, "hc_gate", 11))
 		table.insert(carts, new_actor("cart", "fx_knight", 34, 34 * 229 / 200, "hc_tilt", 16))
+		-- the caravan yards: more wagons as the Crown builds them up
+		for k = 0, wagons do table.insert(carts, new_actor("cart", "fx_wagon", 44, 44 * 118 / 200, k % 2 == 0 and "hc_yards" or "hc_cross", 10)) end
 	end
-	-- gulls over the harbour by day
+	-- birds over the gardens by day
 	local birds = {}
 	if not night then
-		for i = 1, 4 do table.insert(birds, { n = sprite("fx_bird", -60, 0, 18, 9, vmath.vector4(1, 1, 1, 0.9)), ph = rnd(0, 6), r = rnd(40, 90), cx = rnd(420, 640), cy = rnd(820, 920), sp = rnd(0.25, 0.5) }) end
+		for i = 1, 4 do table.insert(birds, { n = sprite("fx_bird", -60, 0, 18, 9, vmath.vector4(1, 1, 1, 0.9)), ph = rnd(0, 6), r = rnd(40, 90), cx = rnd(300, 600), cy = rnd(300, 480), sp = rnd(0.25, 0.5) }) end
 	end
 	local tc = TINT[slot]
 	if tc[4] > 0 then ui.box(-200, -400, 1120, 2080, vmath.vector4(tc[1], tc[2], tc[3], tc[4])) end

@@ -434,7 +434,7 @@ SC.map = function()
 		local base = ui.bg_tex("capital_1")
 		ui.img(base, -120, -213, 960, 1706, vmath.vector4(0.35, 0.33, 0.3, 1))
 		ui.img(base, 0, 0, 720, 1280)
-		-- what the Crown has built shows: more ships for a bigger harbour, crowds when the realm prospers
+		-- what the Crown has built shows: more wagons for bigger caravan yards, crowds when the realm prospers
 		local G = st.realm and st.realm.reign
 		local crowd = G and (G.prosperity / 60) or 0.8
 		if G and G.crisis and G.crisis.id == "plague" then crowd = 0.2 end
@@ -494,7 +494,7 @@ SC.map = function()
 	local ow = math.min(690, ui.str_w(F.small, obj) + 70)
 	local oh = ui.text_height(obj, ow - 40, F.small) + 20
 	-- the Eastmarch has its river and bridge up top, so its banner sits above the bottom bar
-	local oy = (city == "vale") and 300 or (city == "capital" and 990 or (1128 - oh))
+	local oy = (city == "vale") and 300 or (1128 - oh)
 	ui.panel("dark", 360 - ow / 2, oy, ow, oh)
 	ui.text(obj, 360 - ow / 2 + 20, oy + 10, ow - 40, { font = F.small, color = C.gold, align = "center" })
 	-- travel: Act 2 between Thornmere and the Eastmarch; Act 3 anywhere in the realm and beyond
@@ -577,7 +577,7 @@ local ACTIVITIES_CAPITAL = {
 	tavern = { { "Play dice", "dice" }, { "Hear the gossip", "gossip" } },
 	chapel = { { "Pray", "pray" }, { "Give alms (5c)", "alms" } },
 	guild = { { "Joust", "joust" }, { "Spar", "spar" } },
-	forest = { { "Watch the ships", "ships" }, { "Sail abroad", "travel", free = true } },
+	forest = { { "Watch the caravans", "ships" }, { "Ride abroad", "travel", free = true } },
 	gardens = { { "Walk the rose paths", "stroll" }, { "Cut roses (a gift)", "roses" } },
 	arena = { { "Fight in the pit", "pit" }, { "Bet on a bout (10c)", "bet" } },
 	baths = { { "Soak in the hot pools", "bathe" }, { "Hear the gossip", "gossip" } },
@@ -709,7 +709,7 @@ local function do_activity(loc, id)
 		end
 	elseif id == "ships" then
 		done(); st.player.condition = math.min(100, st.player.condition + 20)
-		app.msg("You watch the tall ships come in on the evening tide: Goldhaven spice, Saltcoast salt, Varrow iron. A kingdom's wealth, floating. (Condition +20)", "good", "The harbour")
+		app.msg("You watch the caravans roll in at dusk: Goldhaven spice, Saltcoast salt, Varrow iron, silk from the Amber Reach. Camels, mules, shouting drovers - a kingdom's wealth on wheels. (Condition +20)", "good", "The caravan yards")
 	elseif id == "joust" then
 		done()
 		sim.start_combat("mercenary", { kind = "spar", name = "A knight of the lists", tier = math.max(2, math.floor(st.player.level / 3)) })

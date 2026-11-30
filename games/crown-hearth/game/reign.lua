@@ -198,7 +198,7 @@ end
 ------------------------------------------------------------------------------
 M.CITY = {
 	{ id = "market", name = "The market halls", base = 40, text = "Covered halls for the grand market. Trade." },
-	{ id = "harbour", name = "The harbour quays", base = 50, text = "Quays for the tall ships. Sea trade - and more ships on the water." },
+	{ id = "harbour", name = "The caravan yards", base = 50, text = "Yards, stables and bonded sheds for the caravans. Trade from every road - and more wagons in the streets." },
 	{ id = "warehouses", name = "Bonded warehouses", base = 25, text = "Goods stored under the Crown's seal. Trade." },
 	{ id = "guildhall", name = "The guildhall", base = 25, text = "The guilds meet, fix prices and pay the Crown for the privilege. Trade." },
 	{ id = "farms", name = "The Crown farms", text = "Fields and orchards around the city. Grain and rents." },
