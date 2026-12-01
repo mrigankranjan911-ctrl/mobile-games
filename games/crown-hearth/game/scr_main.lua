@@ -742,7 +742,7 @@ local function do_activity(loc, id)
 		done()
 		local f = sim.reign.fete(st.city)
 		if f then f.done = true end
-		sim.start_combat("mercenary", { kind = "tourney", house = st.city, name = "The champion of " .. sim.city_name(st.city), tier = math.max(3, math.floor(st.player.level / 3)) })
+		sim.start_combat("mercenary", { kind = "tourney", house = st.city, name = "The champion of " .. sim.city_name(st.city), tier = math.max(3, math.floor(st.player.level / 3)), power = st.player.level + 1 })
 		app.go("combat", {})
 	elseif id == "roses" then
 		done(); table.insert(st.inventory.gifts, "flowers"); table.insert(st.inventory.gifts, "flowers")
@@ -750,7 +750,7 @@ local function do_activity(loc, id)
 	elseif id == "pit" then
 		done()
 		local tier = math.max(2, math.floor(st.player.level / 3) + 1)
-		sim.start_combat(sim.pick({ "bruiser", "mercenary", "deserter" }), { kind = "pit", name = sim.pick({ "The Butcher of Saltgate", "Red Ulla", "Gorm the Ox", "A masked champion", "Two-Axe Hal" }), tier = tier })
+		sim.start_combat(sim.pick({ "bruiser", "mercenary", "deserter" }), { kind = "pit", name = sim.pick({ "The Butcher of Saltgate", "Red Ulla", "Gorm the Ox", "A masked champion", "Two-Axe Hal" }), tier = tier, power = st.player.level })
 		app.go("combat", {})
 	elseif id == "bet" then
 		if st.coin < 10 then app.msg("You haven't ten coin to wager.", "bad") return end

@@ -63,18 +63,41 @@ local function rnd(a, b) return a + math.random() * (b - a) end
 
 -- Highcrown's streets and every town's waters (traced on the paintings, 720x1280)
 local EXTRA = {
-	hc_plaza = { { 300, 540 }, { 358, 522 }, { 420, 540 }, { 425, 575 }, { 358, 596 }, { 295, 575 }, { 300, 540 } },
-	hc_palace = { { 358, 524 }, { 342, 470 }, { 392, 420 }, { 408, 380 }, { 386, 346 } },
-	hc_cross = { { 180, 576 }, { 240, 576 }, { 300, 582 }, { 420, 582 }, { 480, 592 }, { 560, 572 } },
-	hc_west = { { 232, 440 }, { 232, 520 }, { 250, 580 }, { 268, 640 }, { 250, 700 }, { 222, 760 }, { 200, 790 } },
-	hc_east = { { 560, 562 }, { 540, 612 }, { 482, 642 }, { 472, 720 }, { 498, 762 }, { 510, 792 }, { 472, 832 } },
-	hc_gate = { { 360, 1002 }, { 350, 952 }, { 340, 900 }, { 322, 852 }, { 292, 822 } },
-	hc_yards = { { 440, 882 }, { 500, 892 }, { 560, 902 }, { 620, 906 } },
-	hc_tilt = { { 110, 892 }, { 160, 902 }, { 220, 912 }, { 272, 920 } },
-	w_vale_low = { { 315, 870 }, { 262, 950 }, { 285, 995 }, { 341, 1030 }, { 390, 1070 }, { 440, 1105 } },
+-- Highcrown streets: traced along the paving by tools/roadpath.py (A* on the cobble mask), hand-checked
+	hc_gate = { { 358, 1000 }, { 360, 932 }, { 332, 904 }, { 330, 860 } },
+	hc_west = { { 300, 560 }, { 274, 562 }, { 220, 616 }, { 210, 616 }, { 192, 598 }, { 170, 600 }, { 164, 578 }, { 148, 564 }, { 150, 520 } },
+	hc_cathedral = { { 300, 548 }, { 300, 532 }, { 288, 524 }, { 288, 514 }, { 258, 484 }, { 230, 470 }, { 224, 452 }, { 214, 444 }, { 214, 432 }, { 168, 386 }, { 160, 370 } },
+	hc_east = { { 412, 560 }, { 492, 558 }, { 530, 520 } },
+	hc_palace = { { 358, 540 }, { 354, 478 }, { 430, 398 }, { 424, 382 }, { 394, 350 } },
+	hc_bath = { { 414, 582 }, { 426, 586 }, { 440, 578 }, { 448, 586 }, { 448, 602 }, { 500, 660 }, { 528, 660 }, { 544, 676 }, { 562, 678 }, { 580, 690 } },
+	hc_theatre = { { 354, 600 }, { 354, 640 }, { 364, 650 } },
+	hc_lbridge = { { 170, 600 }, { 170, 686 }, { 184, 704 }, { 184, 784 }, { 190, 790 }, { 182, 796 }, { 182, 824 }, { 150, 860 } },
+	hc_rbridge = { { 500, 660 }, { 498, 788 }, { 504, 794 }, { 516, 782 }, { 550, 798 }, { 554, 874 }, { 560, 880 } },
+	hc_gardens = { { 470, 444 }, { 488, 444 }, { 518, 414 }, { 534, 408 }, { 600, 410 } },
+	hc_plaza = { { 300, 545 }, { 328, 532 }, { 355, 528 }, { 385, 533 }, { 412, 545 }, { 422, 565 }, { 412, 588 }, { 385, 600 }, { 355, 604 }, { 325, 598 }, { 298, 582 }, { 292, 562 }, { 300, 545 } },
+	hc_tilt = { { 70, 905 }, { 150, 893 }, { 225, 880 } },
+	hc_yards = { { 420, 900 }, { 500, 912 }, { 600, 905 } },
+	-- Thornmere's lower river: out from under the old bridge, under the new one (hidden there), down to the falls
+	w_vale_low = { { 345, 828 }, { 318, 848 }, { 290, 872 }, { 262, 900 }, { 254, 945 }, { 285, 990 }, { 341, 1030 }, { 390, 1070 }, { 440, 1105 } },
 	w_vale_up = { { 100, 515 }, { 121, 470 }, { 183, 430 }, { 237, 392 }, { 193, 350 }, { 145, 312 } },
-	w_east = { { -60, 300 }, { 100, 298 }, { 240, 305 }, { 400, 300 }, { 560, 305 }, { 780, 300 } },
+	-- the Eastmarch river: boats keep to the near side of the water, passing in front of the bridge piers
+	w_east = { { -60, 316 }, { 100, 314 }, { 240, 320 }, { 400, 322 }, { 560, 318 }, { 780, 314 } },
 }
+
+-- where a boat slips under a bridge, it is hidden: { x0, y0, x1, y1 }
+local HIDE = {
+	w_vale_low = { { 206, 868, 302, 926 } },
+}
+local function hidden(route, x, y)
+	local H = HIDE[route]
+	if not H then return 1 end
+	local f = 1
+	for _, r in ipairs(H) do
+		local d = math.min(x - r[1], r[3] - x, y - r[2], r[4] - y)
+		if d > -14 then f = math.min(f, math.max(0, math.min(1, -d / 14))) end
+	end
+	return f
+end
 
 -- precompute route lengths
 local function measure(r)
@@ -161,6 +184,27 @@ local function dust_update(pool, dt)
 	end
 end
 
+local links, joined
+-- street junctions: which streets meet the start or end of this one
+local function near(p, q) return math.abs(p[1] - q[1]) + math.abs(p[2] - q[2]) < 34 end
+local LINKS = {}
+links = function(pool, route, at_end)
+	local key = tostring(pool) .. route .. (at_end and "e" or "s")
+	if LINKS[key] then return LINKS[key] end
+	local r = ROUTES[route]
+	local p = at_end and r[#r] or r[1]
+	local out = {}
+	for _, k in ipairs(pool) do
+		local q = ROUTES[k]
+		if k ~= route or q[1][1] == q[#q][1] then
+			if near(p, q[1]) then table.insert(out, { k, 1 }) elseif near(p, q[#q]) then table.insert(out, { k, -1 }) end
+		end
+	end
+	LINKS[key] = out
+	return out
+end
+joined = function(pool, route) return #links(pool, route, false) > 0, #links(pool, route, true) > 0 end
+
 local function actor_update(a, dt, t, dust, night)
 	local L = LEN[a.route].total
 	if a.kind == "walker" and a.pause > 0 then
@@ -174,11 +218,20 @@ local function actor_update(a, dt, t, dust, night)
 	end
 	if a.d > L or a.d < 0 then
 		if a.pool then
-			-- off the end of the road: someone new comes along another one
-			a.route = a.pool[math.random(#a.pool)]
-			L = LEN[a.route].total
-			a.dir = (math.random() < 0.5) and 1 or -1
-			a.d = a.dir > 0 and 0 or L
+			-- at a junction, carry on down a street that meets this one; at a dead end, someone new comes along
+			local nxt = links(a.pool, a.route, a.d > L)
+			if #nxt > 0 and math.random() < 0.9 then
+				local pickd = nxt[math.random(#nxt)]
+				a.route = pickd[1]
+				L = LEN[a.route].total
+				a.dir = pickd[2]
+				a.d = a.dir > 0 and 0 or L
+			else
+				a.route = a.pool[math.random(#a.pool)]
+				L = LEN[a.route].total
+				a.dir = (math.random() < 0.5) and 1 or -1
+				a.d = a.dir > 0 and 0 or L
+			end
 		else
 			a.dir = -a.dir
 			a.d = clamp(a.d, 0, L)
@@ -190,7 +243,18 @@ local function actor_update(a, dt, t, dust, night)
 	a.face = a.face + (want - a.face) * math.min(1, dt * 9)
 	local fx = a.face
 	if math.abs(fx) < 0.12 then fx = (fx < 0) and -0.12 or 0.12 end
-	local alpha = fade_alpha(a.d, L, a.kind == "boat" and 40 or 22)
+	-- fade only where a road really ends (not at a junction), and under bridges
+	local edge = a.kind == "boat" and 40 or 22
+	local alpha = 1
+	if a.pool then
+		local js, je = joined(a.pool, a.route)
+		if not js then alpha = math.min(alpha, a.d / edge) end
+		if not je then alpha = math.min(alpha, (L - a.d) / edge) end
+		alpha = clamp(alpha, 0, 1)
+	else
+		alpha = fade_alpha(a.d, L, edge)
+	end
+	alpha = alpha * hidden(a.route, x, y)
 	if a.kind == "walker" then
 		local moving = a.pause <= 0
 		a.ph = a.ph + (moving and a.speed * dt * 0.55 or 0)
@@ -371,7 +435,7 @@ local function draw_east(slot, stage)
 end
 
 -- Highcrown: a crowded plaza, carriages to the palace, knights at the tiltyard, wagons in the caravan yards
-local HC_WALK = { "hc_plaza", "hc_plaza", "hc_cross", "hc_gate", "hc_west", "hc_east", "hc_palace", "hc_yards" }
+local HC_WALK = { "hc_plaza", "hc_plaza", "hc_west", "hc_cathedral", "hc_east", "hc_palace", "hc_bath", "hc_theatre", "hc_lbridge", "hc_rbridge", "hc_gardens", "hc_gate" }
 local HC_WINDOWS = { { 330, 290 }, { 380, 288 }, { 430, 290 }, { 360, 320 }, { 405, 320 }, { 120, 332 }, { 150, 330 }, { 570, 520 },
 	{ 620, 520 }, { 660, 530 }, { 90, 640 }, { 130, 642 }, { 330, 692 }, { 400, 690 }, { 560, 692 }, { 620, 692 }, { 450, 862 },
 	{ 520, 862 }, { 260, 482 }, { 450, 482 }, { 500, 602 }, { 300, 622 }, { 200, 752 } }
@@ -409,10 +473,10 @@ local function draw_capital(slot, opts)
 	local carts = {}
 	if not night then
 		table.insert(carts, new_actor("cart", "fx_coach", 54, 54 * 116 / 200, "hc_palace", 14))
-		table.insert(carts, new_actor("cart", "fx_wagon", 50, 50 * 118 / 200, "hc_gate", 11))
+		table.insert(carts, new_actor("cart", "fx_wagon", 50, 50 * 118 / 200, "hc_rbridge", 11))
 		table.insert(carts, new_actor("cart", "fx_knight", 34, 34 * 229 / 200, "hc_tilt", 16))
 		-- the caravan yards: more wagons as the Crown builds them up
-		for k = 0, wagons do table.insert(carts, new_actor("cart", "fx_wagon", 44, 44 * 118 / 200, k % 2 == 0 and "hc_yards" or "hc_cross", 10)) end
+		for k = 0, wagons do table.insert(carts, new_actor("cart", "fx_wagon", 44, 44 * 118 / 200, k % 2 == 0 and "hc_yards" or "hc_rbridge", 10)) end
 	end
 	-- birds over the gardens by day
 	local birds = {}

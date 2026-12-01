@@ -610,7 +610,9 @@ function M.ride_out(i)
 	local L = def[t.sex]
 	SIM.spend_slot()
 	local tier = math.max(3, math.floor(S.player.level / 3)) + t.sev - 1
-	SIM.start_combat(def.foe, { kind = "trouble", trouble = i, name = L.first .. ", " .. L.prof:lower(), tier = tier, portrait = L.p })
+	-- a trouble's leader is a match for you, and more as the trouble grows
+	local power = S.player.level + (t.sev - 1) * math.max(2, math.floor(S.player.level / 4))
+	SIM.start_combat(def.foe, { kind = "trouble", trouble = i, name = L.first .. ", " .. L.prof:lower(), tier = tier, power = power, portrait = L.p })
 	return true
 end
 -- the combat's outcome (from sim's combat code)

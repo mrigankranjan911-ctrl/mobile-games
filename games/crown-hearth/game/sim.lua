@@ -712,7 +712,8 @@ function M.people_at(loc)
 		if a.rank ~= b.rank then return a.rank > b.rank end
 		return a.id < b.id
 	end)
-	while #out > 6 do table.remove(out) end
+	-- the gallery scrolls, so a busy court or a full house can show everyone (within reason)
+	while #out > 18 do table.remove(out) end
 	return out
 end
 
@@ -861,39 +862,72 @@ function M.veteran(tier)
 	return clamp((S.player.level or 1) - (tier or 1) * 2 - 1, 0, 10)
 end
 
-function M.roll_quests()
-	S.quests = {}
+-- the guild board: three contracts a week, graded against how strong you are now.
+-- Routine pays little and leaves a bruise; Dangerous is a real fight; Deadly can put you on your back.
+M.GRADES = {
+	{ id = "routine", name = "Routine", stars = 1, bump = -2, pay = 1, prefix = "" },
+	{ id = "dangerous", name = "Dangerous", stars = 2, bump = 0, pay = 1.6, prefix = "Hardened " },
+	{ id = "deadly", name = "Deadly", stars = 3, bump = 2, pay = 2.6, prefix = "Dread " },
+}
+function M.contract_offers(level)
+	level = level or S.player.level
+	local out = {}
 	local pool = {}
-	for _, q in ipairs(D.QUESTS) do if q.min_rank <= S.rank then table.insert(pool, q) end end
+	for _, q in ipairs(D.QUESTS) do if q.min_rank <= math.max(S.rank or 1, 1 + math.floor(level / 3)) then table.insert(pool, q) end end
 	shuffle(pool)
-	for i = 1, math.min(2, #pool) do
-		local q = pool[i]
-		local tier = D.ENEMIES[q.foe].tier
-		local v = M.veteran(tier)
-		table.insert(S.quests, {
-			id = q.id, name = q.name, foe = q.foe, tier = tier, loot = q.loot,
-			coin = math.floor((tier * 10 + rnd(0, 6)) * (1 + 0.08 * v)), renown = math.floor((tier * 2 + rnd(0, 1)) * (1 + 0.08 * v)),
-			xp = 15 + tier * 10 + v * 5,
-		})
+	for gi, g in ipairs(M.GRADES) do
+		if gi < 3 or level >= 3 then
+			local q = pool[(gi - 1) % #pool + 1]
+			-- the gap between grades widens as you grow
+			local P = math.max(1, level + (g.bump < 0 and -math.max(2, math.floor(level / 3)) or (g.bump > 0 and math.max(2, math.floor(level / 4)) or 0)))
+			local foe = D.ENEMIES[q.foe]
+			local nm = g.prefix ~= "" and (g.prefix .. foe.name:sub(1, 1):lower() .. foe.name:sub(2)) or foe.name
+			table.insert(out, {
+				id = q.id, name = q.name, foe = q.foe, tier = foe.tier, loot = gi == 3 and q.loot or nil, grade = g.id, stars = g.stars, power = P, foe_name = nm,
+				coin = math.floor((10 + P * 7 + rnd(0, 6)) * g.pay), renown = math.floor((1 + P * 0.8) * g.pay), xp = math.floor((15 + P * 9) * g.pay),
+			})
+		end
 	end
+	return out
+end
+function M.roll_quests()
+	S.quests = M.contract_offers(S.player.level)
 end
 
 local INTENTS = { "attack", "attack", "heavy", "guard" }
+-- foe strength by power (tuned with tests/combat_curve.lua)
+local T = { hp0 = 26, hp1 = 16, hp2 = 0.45, atk0 = 6, atk1 = 2.7, armour = 15 }
+M.TUNE = T
 M.INTENT_TEXT = { attack = "readies an attack", heavy = "winds up a HEAVY blow", guard = "raises a guard" }
 
-function M.enemy_stats(foe, tier_override)
-	local tier = tier_override or D.ENEMIES[foe].tier
-	return { hp = 16 + tier * 16 + (tier >= 5 and 40 or 0), atk = 3 + tier * 3, def = tier - 1 }
+-- a foe's strength is its power: roughly the level of fighter it would be an even match for
+function M.enemy_stats(foe, power)
+	local P = math.max(1, power or (D.ENEMIES[foe].tier * 2 - 1))
+	return { hp = math.floor(T.hp0 + P * T.hp1 + P * P * T.hp2), atk = math.floor(T.atk0 + P * T.atk1), def = math.floor(P * 0.5), power = P }
+end
+function M.combat_power(foe, ctx)
+	if ctx.power then return ctx.power end
+	if ctx.quest then
+		local q = ctx.quest
+		return q.power or math.max((q.tier or 1) * 2 - 1, S.player.level - 2)
+	end
+	local tier = ctx.tier or D.ENEMIES[foe].tier
+	local base = tier * 2 - 1
+	-- a sparring partner is a lesson; a war champion is what the war made him; anything else keeps up with you
+	if ctx.kind == "spar" then return base end
+	if ctx.kind == "duel" then return math.max(base, S.player.level) end
+	return math.max(base, S.player.level - 2)
 end
 
 function M.start_combat(foe, ctx)
 	ctx = ctx or {}
-	local es = M.enemy_stats(foe, ctx.tier)
-	local v = (ctx.kind == "spar" or ctx.kind == "duel") and 0 or M.veteran(ctx.tier or D.ENEMIES[foe].tier)
-	ctx.vet = v
-	es.hp = math.floor(es.hp * (1 + 0.07 * v)); es.atk = math.floor(es.atk * (1 + 0.045 * v) + 0.5); es.def = es.def + math.floor(v / 4)
+	local P = M.combat_power(foe, ctx)
+	local es = M.enemy_stats(foe, P)
+	ctx.vet = math.max(0, P - (S.player.level or 1))
+	ctx.power = P
+	local name = ctx.name or (ctx.quest and ctx.quest.foe_name) or D.ENEMIES[foe].name
 	S.combat = {
-		foe = foe, name = ctx.name or D.ENEMIES[foe].name, vet = v,
+		foe = foe, name = name, vet = ctx.vet, power = P,
 		ehp = es.hp, emax = es.hp, atk = es.atk, def = es.def,
 		intent = pick(INTENTS), turn = 1, ctx = ctx,
 	}
@@ -957,7 +991,9 @@ function M.combat_move(move, crit)
 		S.combat = nil
 		return ev
 	end
-	local taken = (c.atk + rnd(0, 3) - defence()) * inc
+	-- armour turns blows aside but never makes you untouchable
+	local d = defence()
+	local taken = (c.atk + rnd(0, 2 + math.floor((c.power or 1) / 2))) * (1 - d / (d + T.armour)) * inc
 	if M.has_perk("thick_skin") then taken = taken * 0.8 end
 	taken = math.max(0, math.floor(taken))
 	p.hp = p.hp - taken

@@ -599,7 +599,7 @@ SC.throne = function(a)
 				app.msg(t, m, e.name, function()
 					if e.id == "tourney" then
 						app.popup({ title = "Ride in the joust?", scene = "ev_tourney", text = "The lists are ready. A king who jousts is loved - or carried off on a shield.", buttons = {
-							{ "Ride!", function() sim.start_combat("mercenary", { kind = "tourney", name = "A champion of the lists", tier = 3 }); app.go("combat", {}) end },
+							{ "Ride!", function() sim.start_combat("mercenary", { kind = "tourney", name = "A champion of the lists", tier = 3, power = sim.state().player.level + 1 }); app.go("combat", {}) end },
 							{ "Watch from the stand" } } })
 					else app.refresh() end
 				end, e.scene)
