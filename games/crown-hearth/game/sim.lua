@@ -592,9 +592,10 @@ end
 ------------------------------------------------------------------------------
 function M.slot_name() return S.slot > 5 and "Late night" or D.SLOTS[S.slot] end
 function M.is_night() return S.slot >= 4 end
--- dates from the afternoon on; the bedroom from the evening on
-function M.date_time() return S.slot >= 3 end
-function M.bed_time() return S.slot >= 4 end
+-- 1.2.1: romance keeps no hours - dates and stolen hours at any time of day
+function M.date_time() return true end
+function M.bed_time() return true end
+function M.daypart() return ({ "morning", "morning", "afternoon", "evening", "night" })[math.min(S.slot, 5)] or "night" end
 
 function M.date_text()
 	local w = S.week
@@ -1208,7 +1209,7 @@ function M.romance_options(n)
 		if n.status == "spouse" or n.status == "lover" then
 			add("date", "Take them out", dt, "Dates are for the afternoon, evening or night")
 		end
-		add("night", "Spend the night", bed, "Evening or night")
+		add("night", S.slot >= 4 and "Spend the night" or ("Steal away together this " .. M.daypart()), bed, "")
 		-- a commoner doesn't risk his head over a princess's belly; a governor might
 		local royal_risk = n.role == "princess" and n.status ~= "spouse" and S.act < 2
 		if n.sex ~= S.player.sex and not royal_risk then
@@ -1267,12 +1268,14 @@ function M.romance(n, kind)
 				if n.group == "royal" then
 					affair = "\n\nThis is the most dangerous secret in the realm. Keep the court from whispering: cunning, charm, friends at court and the King's own goodwill all help."
 				end
-				return "A walk by the river turns into a long evening, and the evening into a night spent together.\n\n[ the scene fades ]\n\n" .. n.first .. " is now your lover." .. affair, "love", "ev_romance"
+				local opening = S.slot >= 4 and "A walk by the river turns into a long evening, and the evening into a night spent together."
+					or ("A " .. M.daypart() .. " walk by the river ends behind a closed door, the shutters drawn against the light.")
+				return opening .. "\n\n[ the scene fades ]\n\n" .. n.first .. " is now your lover." .. affair, "love", "ev_romance"
 			end
-			return "The evening goes beautifully. " .. n.first .. " wants to see you again.", "love"
+			return "The " .. M.daypart() .. " goes beautifully. " .. n.first .. " wants to see you again.", "love"
 		end
 		M.add_affection(n, -3)
-		return "The evening is awkward. " .. n.first .. " leaves early.", "bad"
+		return "The " .. M.daypart() .. " is awkward. " .. n.first .. " leaves early.", "bad"
 	elseif kind == "propose" then
 		local others = M.spouses()
 		if n.partner and n.married then return n.first .. " is still married. They won't leave their spouse - not yet.", "bad" end
@@ -1320,7 +1323,7 @@ function M.romance(n, kind)
 		M.add_affection(n, 5)
 		n.attraction = clamp(n.attraction + 2, 0, 100)
 		S.player.condition = clamp(S.player.condition + 15, 0, 100)
-		return "You spend the night together.\n\n[ the scene fades ]", "love"
+		return (S.slot >= 4 and "You spend the night together." or ("You steal an hour together this " .. M.daypart() .. ", the shutters drawn.")) .. "\n\n[ the scene fades ]", "love"
 	elseif kind == "child" then
 		M.add_affection(n, 4)
 		n.tried_week = S.week
