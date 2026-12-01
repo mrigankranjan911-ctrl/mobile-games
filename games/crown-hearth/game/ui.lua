@@ -168,6 +168,9 @@ end
 -- The GUI holds at most 128 textures (max_dynamic_textures in main.gui). Keep well under it:
 -- drop the oldest textures the current screen isn't using, paintings first, then UI icons.
 local SOFT_CAP, HARD_CAP = 70, 110
+-- and a memory budget: a full-screen painting is 3.5 MB of texture, so count bytes as well as textures
+local BUDGET = 110 * 1024 * 1024
+local tex_bytes, bytes_total = {}, 0
 local CHROME = { ui_parchment = true, ui_dark = true, ui_wood = true, ui_frame = true, ui_round = true, ui_circle = true, ui_vignette = true }
 local function evict(cap, include_ui)
 	local i = 1
@@ -176,12 +179,27 @@ local function evict(cap, include_ui)
 		local is_ui = old:sub(1, 3) == "ui_"
 		if not frame_used[old] and not CHROME[old] and (include_ui or not is_ui) then
 			gui.delete_texture(old); textures[old] = nil; table.remove(tex_order, i)
+			bytes_total = bytes_total - (tex_bytes[old] or 0); tex_bytes[old] = nil
 		else
 			i = i + 1
 		end
 	end
 end
 M.texture_count = function() return #tex_order end
+M.texture_bytes = function() return bytes_total end
+-- free the oldest textures this screen doesn't use until a new one of this size fits the budget
+local function evict_bytes(need)
+	local i = 1
+	while bytes_total + need > BUDGET and i <= #tex_order do
+		local old = tex_order[i]
+		if not frame_used[old] and not CHROME[old] then
+			gui.delete_texture(old); textures[old] = nil; table.remove(tex_order, i)
+			bytes_total = bytes_total - (tex_bytes[old] or 0); tex_bytes[old] = nil
+		else
+			i = i + 1
+		end
+	end
+end
 function M.texture(id, path)
 	frame_used[id] = true
 	if textures[id] then return id end
@@ -191,6 +209,8 @@ function M.texture(id, path)
 	if not img then return nil end
 	evict(SOFT_CAP, false)
 	evict(HARD_CAP - 1, true)
+	local need = (img.width or 0) * (img.height or 0) * 4
+	evict_bytes(need)
 	local made = gui.new_texture(id, img.width, img.height, img.type, img.buffer, false)
 	if not made then
 		-- full anyway: free everything this screen doesn't need and try once more
@@ -200,6 +220,7 @@ function M.texture(id, path)
 	end
 	textures[id] = true
 	table.insert(tex_order, id)
+	tex_bytes[id] = need; bytes_total = bytes_total + need
 	return id
 end
 local function ui_tex(name) return M.texture("ui_" .. name, "/assets/ui/" .. name .. ".png") end

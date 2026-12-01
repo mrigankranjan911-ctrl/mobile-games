@@ -44,3 +44,4 @@
 - Creator outfits (art pack v6 A14–A25) arrived but are not used: the creator portrait is cropped at the chin, so a change of clothes would show only as a sliver. Clothing is shown through equipment instead.
 - Duchy castles share the throne-room painting; their markets use the city painting.
 - Eyes, brows, nose and mouth are painted on the single head per sex, not separate choices.
+| App icon (`res/android/icon_*`, `bundle/android/res/mipmap-*`) | Cropped from our title painting (`assets/bg/title.jpg`) by script | Ours (generated) |

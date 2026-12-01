@@ -25,8 +25,14 @@ function init(self)
 		if ui.settings.vibrate and vibrate and vibrate.vibrate then pcall(vibrate.vibrate, ms or 40) end
 	end
 	if ui.settings.music then msg.post("main:/audio#music", "play_sound") end
+	-- a phone call, the home button or a locked screen: save, and fall silent until we're back
 	window.set_listener(function(_, event)
-		if event == window.WINDOW_EVENT_FOCUS_LOST then app.save() end
+		if event == window.WINDOW_EVENT_FOCUS_LOST or event == window.WINDOW_EVENT_ICONFIED then
+			app.save()
+			sound.set_group_gain(hash("master"), 0)
+		elseif event == window.WINDOW_EVENT_FOCUS_GAINED or event == window.WINDOW_EVENT_DEICONIFIED then
+			sound.set_group_gain(hash("master"), 1)
+		end
 	end)
 	app.go("title")
 end
