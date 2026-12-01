@@ -858,37 +858,59 @@ end
 ------------------------------------------------------------------------------
 -- quests (guild) & combat
 ------------------------------------------------------------------------------
--- foes keep a little pace with you: a level well past a foe's tier makes it tougher (and better paid)
-function M.veteran(tier)
-	return clamp((S.player.level or 1) - (tier or 1) * 2 - 1, 0, 10)
-end
-
--- the guild board: three contracts a week, graded against how strong you are now.
--- Routine pays little and leaves a bruise; Dangerous is a real fight; Deadly can put you on your back.
+-- the guild board: three contracts a week. 1.3: foes have fixed levels, so the board picks the foes to
+-- suit you - Routine from below your level, Dangerous at it, Deadly above it - and never pumps a wolf up.
 M.GRADES = {
-	{ id = "routine", name = "Routine", stars = 1, bump = -2, pay = 1, prefix = "" },
-	{ id = "dangerous", name = "Dangerous", stars = 2, bump = 0, pay = 1.6, prefix = "Hardened " },
-	{ id = "deadly", name = "Deadly", stars = 3, bump = 2, pay = 2.6, prefix = "Dread " },
+	{ id = "routine", name = "Routine", stars = 1, pay = 1 },
+	{ id = "dangerous", name = "Dangerous", stars = 2, pay = 1.25 },
+	{ id = "deadly", name = "Deadly", stars = 3, pay = 1.6 },
 }
+local GRADE_IX = { routine = 1, dangerous = 2, deadly = 3 }
+-- how a foe of this level reads against a fighter of that one
+function M.grade_for(foe_level, level)
+	local d = foe_level - level
+	if d <= -1 or foe_level <= 1 then return "routine" elseif d <= 1 then return "dangerous" end
+	return "deadly"
+end
+-- the level band each grade looks in
+local function band(gid, L)
+	if gid == "routine" then return math.max(1, L - math.max(3, math.floor(L / 3))), L - 1 end
+	if gid == "dangerous" then return L, L + 1 end
+	return L + 2, L + 2 + math.max(1, math.floor(L / 6))
+end
 function M.contract_offers(level)
 	level = level or S.player.level
-	local out = {}
-	local pool = {}
-	for _, q in ipairs(D.QUESTS) do if q.min_rank <= math.max(S.rank or 1, 1 + math.floor(level / 3)) then table.insert(pool, q) end end
-	shuffle(pool)
+	local out, used = {}, {}
 	for gi, g in ipairs(M.GRADES) do
 		if gi < 3 or level >= 3 then
-			local q = pool[(gi - 1) % #pool + 1]
-			-- the gap between grades widens as you grow
-			local P = math.max(1, level + (g.bump < 0 and -math.max(2, math.floor(level / 3)) or (g.bump > 0 and math.max(2, math.floor(level / 4)) or 0)))
-			local foe = D.ENEMIES[q.foe]
-			local nm = g.prefix ~= "" and (g.prefix .. foe.name:sub(1, 1):lower() .. foe.name:sub(2)) or foe.name
-			table.insert(out, {
-				id = q.id, name = q.name, foe = q.foe, tier = foe.tier, loot = gi == 3 and q.loot or nil, grade = g.id, stars = g.stars, power = P, foe_name = nm,
-				coin = math.floor((10 + P * 7 + rnd(0, 6)) * g.pay), renown = math.floor((1 + P * 0.8) * g.pay), xp = math.floor((15 + P * 9) * g.pay),
-			})
+			local lo, hi = band(g.id, level)
+			local pool, best, bestd = {}, {}, 999
+			for _, q in ipairs(D.QUESTS) do
+				local fl = D.ENEMIES[q.foe].level
+				if not used[q.id] then
+					if fl >= lo and fl <= hi then table.insert(pool, q) end
+					-- nothing in the band: the nearest foes to it
+					local dd = fl < lo and lo - fl or (fl > hi and fl - hi or 0)
+					if dd < bestd then bestd = dd; best = { q } elseif dd == bestd then table.insert(best, q) end
+				end
+			end
+			if #pool == 0 then pool = best end
+			local q = pool[math.random(#pool)]
+			if q then
+				used[q.id] = true
+				local foe = D.ENEMIES[q.foe]
+				local P = foe.level
+				-- the grade is honest: it says how this foe reads against you, whatever band it came from
+				local gid = M.grade_for(P, level)
+				local gg = M.GRADES[GRADE_IX[gid]]
+				table.insert(out, {
+					id = q.id, name = q.name, foe = q.foe, tier = foe.tier, loot = gid == "deadly" and q.loot or nil, grade = gid, stars = gg.stars, power = P, foe_name = foe.name,
+					coin = math.floor((10 + P * 7 + rnd(0, 6)) * gg.pay), renown = math.floor((1 + P * 0.8) * gg.pay), xp = math.floor((15 + P * 9) * gg.pay),
+				})
+			end
 		end
 	end
+	table.sort(out, function(x, y) return x.power < y.power end)
 	return out
 end
 function M.roll_quests()
@@ -908,16 +930,14 @@ function M.enemy_stats(foe, power)
 end
 function M.combat_power(foe, ctx)
 	if ctx.power then return ctx.power end
-	if ctx.quest then
-		local q = ctx.quest
-		return q.power or math.max((q.tier or 1) * 2 - 1, S.player.level - 2)
-	end
+	-- 1.3: a foe is as strong as it is. Contracts and favours meet the beast's own level; only the
+	-- matched fights (the pit, the lists, a rival who trains as you do) set their own power.
+	if ctx.quest then return ctx.quest.power or D.ENEMIES[foe].level end
 	local tier = ctx.tier or D.ENEMIES[foe].tier
 	local base = tier * 2 - 1
-	-- a sparring partner is a lesson; a war champion is what the war made him; anything else keeps up with you
-	if ctx.kind == "spar" then return base end
-	if ctx.kind == "duel" then return math.max(base, S.player.level) end
-	return math.max(base, S.player.level - 2)
+	if ctx.kind == "spar" or ctx.kind == "duel" or ctx.kind == "story" then return base end
+	if ctx.kind == "rival" then return math.max(base, S.player.level - 2) end
+	return math.max(base, D.ENEMIES[foe].level or 1)
 end
 
 function M.start_combat(foe, ctx)

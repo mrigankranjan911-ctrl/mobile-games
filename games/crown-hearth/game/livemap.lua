@@ -4,8 +4,11 @@
 -- 1.0: people walk with a real gait (a step bob, a sway, a little squash), cast shadows, stop
 -- to chat, turn round instead of flipping, and grow smaller up the map; carts jolt over ruts
 -- and raise dust; boats bob, roll and leave a wake. Highcrown and the lighter cities too.
+-- 1.3: cut-out puppets (art pack v9): arms and legs swing from the shoulder and hip, horses and oxen
+-- trot, wheels roll with the road, oars row and sails fill; nearer figures stand in front.
 local ui = require("game.ui")
 local PTS = require("game.mapfx_pts")
+local PUP = require("game.puppet")
 
 local M = {}
 
@@ -19,16 +22,16 @@ local ROUTES = {
 	tavern = { { 300, 742 }, { 250, 722 }, { 215, 712 } },
 	cottage = { { 150, 833 }, { 135, 880 }, { 150, 960 }, { 178, 1012 } },
 }
--- painted sprites (art pack batch D), all facing right: name, width/height ratio, height on the map
-local PEOPLE = {
-	{ "fx_p1", 38 / 72, 30 }, { "fx_p2", 40 / 72, 30 }, { "fx_p3", 42 / 72, 30 }, { "fx_p4", 36 / 72, 31 },
-	{ "fx_p5", 39 / 72, 30 }, { "fx_p6", 41 / 72, 30 }, { "fx_p7", 50 / 72, 22 }, { "fx_p8", 47 / 72, 30 },
-}
+-- puppets (art pack v9): townsfolk by how often you meet them; a city has more ladies and guards
+local FOLK = { "farmer", "farmer", "goodwife", "goodwife", "woodsman", "monk", "guard", "halfling", "pilgrim", "lady" }
+local CITY_FOLK = { "lady", "lady", "guard", "guard", "monk", "goodwife", "farmer", "pilgrim", "halfling", "woodsman" }
+local function folk(list) return list[math.random(#list)] end
+-- rig, scale, route, speed
 local VEHICLES = {
-	{ "fx_coach", 64, 116 / 200, "castle", 16 },
-	{ "fx_knight", 40, 229 / 200, "castle", 22 },
-	{ "fx_wagon", 62, 118 / 200, "south", 13 },
-	{ "fx_oxcart", 58, 107 / 200, "cottage", 9 },
+	{ "coach", 0.85, "castle", 16 },
+	{ "rider", 0.9, "castle", 22 },
+	{ "wagon", 0.8, "south", 13 },
+	{ "haycart", 0.75, "cottage", 9 },
 }
 local WALK_ROUTES = { "castle", "chapel", "guild", "south", "south", "bridge", "tavern", "cottage", "chapel", "guild" }
 
@@ -145,16 +148,19 @@ local SHADOW = vmath.vector4(0, 0, 0, 0.22)
 -- further up the painting is further away
 local function depth(y) return 0.84 + 0.28 * (clamp(y, 0, 1280) / 1280) end
 
-local function new_actor(kind, name, w, h, route, speed, opts)
+local function new_actor(kind, rig, route, speed, opts)
 	opts = opts or {}
 	local a = { kind = kind, route = route, d = rnd(0, LEN[route].total), dir = (math.random() < 0.5) and 1 or -1, speed = speed,
-		w = w, h = h, face = 1, ph = rnd(0, 6), pause = 0, next_pause = rnd(4, 12), pool = opts.pool, scale = opts.scale or 1, dust_t = rnd(0, 0.5) }
-	if kind ~= "boat" then a.sh = sprite("circle", 0, -40, w * 0.85, math.max(5, h * 0.16), vmath.vector4(0, 0, 0, 0)) end
+		face = 1, ph = rnd(0, 6), pause = 0, next_pause = rnd(4, 12), pool = opts.pool, scale = opts.scale or 1, dust_t = rnd(0, 0.5), y = 0 }
+	if opts.d then a.d, a.dir = opts.d, opts.dir or 1 end
+	local R = PUP.RIGS[rig]
+	a.w, a.h = R.w * a.scale, R.h * a.scale
 	if kind == "boat" then
 		a.wake = {}
-		for i = 1, 4 do a.wake[i] = { n = sprite("fx_streak", -80, 0, w * 0.45, 7, vmath.vector4(1, 1, 1, 0), true), life = (i - 1) * 0.45, x = 0, y = 0 } end
+		for i = 1, 4 do a.wake[i] = { n = sprite("fx_streak", -80, 0, a.w * 0.45, 7, vmath.vector4(1, 1, 1, 0), true), life = (i - 1) * 0.45, x = 0, y = 0 } end
 	end
-	a.n = sprite(name, 0, -40, w, h, vmath.vector4(1, 1, 1, 0))
+	a.pp = PUP.new(rig)
+	PUP.place(a.pp, -200, 0, 1, 1, 0, 0)
 	a.face = a.dir
 	return a
 end
@@ -255,41 +261,14 @@ local function actor_update(a, dt, t, dust, night)
 		alpha = fade_alpha(a.d, L, edge)
 	end
 	alpha = alpha * hidden(a.route, x, y)
-	if a.kind == "walker" then
-		local moving = a.pause <= 0
-		a.ph = a.ph + (moving and a.speed * dt * 0.55 or 0)
-		local step = math.sin(a.ph)
-		local bob = moving and math.abs(step) * 2.4 or math.abs(math.sin(t * 1.5 + a.ph)) * 0.5
-		local tilt = moving and step * 4.5 or math.sin(t * 1.3 + a.ph) * 1.4
-		local sq = moving and (1 + math.abs(step) * 0.04) or (1 + math.sin(t * 2 + a.ph) * 0.01)
-		gui.set_position(a.n, v3(x, y - a.h * sc / 2 - bob))
-		gui.set_scale(a.n, vmath.vector3(fx * sc * (2 - sq), sc * sq, 1))
-		gui.set_rotation(a.n, vmath.vector3(0, 0, tilt * (a.face >= 0 and -1 or 1)))
-		gui.set_color(a.n, vmath.vector4(1, 1, 1, alpha))
-		gui.set_position(a.sh, v3(x, y))
-		gui.set_scale(a.sh, vmath.vector3(sc * (1 - bob * 0.05), sc, 1))
-		gui.set_color(a.sh, vmath.vector4(0, 0, 0, (night and 0.12 or 0.24) * alpha))
-	elseif a.kind == "cart" then
-		local bump = math.sin(a.d * 0.9) * 0.7 + math.sin(a.d * 2.3) * 0.4
-		local slope = math.atan2(dy, math.abs(dx) + 0.001) * 57.3 * 0.25
-		gui.set_position(a.n, v3(x, y - a.h * sc / 2 + 2 - math.abs(bump)))
-		gui.set_scale(a.n, vmath.vector3(fx * sc, sc, 1))
-		gui.set_rotation(a.n, vmath.vector3(0, 0, clamp(-slope * (want > 0 and 1 or -1), -7, 7) + bump * 0.9))
-		gui.set_color(a.n, vmath.vector4(1, 1, 1, alpha))
-		gui.set_position(a.sh, v3(x, y + 1))
-		gui.set_scale(a.sh, vmath.vector3(sc, sc, 1))
-		gui.set_color(a.sh, vmath.vector4(0, 0, 0, (night and 0.12 or 0.26) * alpha))
-		if dust and not night and alpha > 0.5 then
-			a.dust_t = a.dust_t - dt
-			if a.dust_t <= 0 then a.dust_t = rnd(0.22, 0.45); dust_emit(dust, x - want * a.w * sc * 0.45, y - 2) end
-		end
-	else
-		local bob = math.sin(t * 1.4 + a.ph) * 1.6
-		local roll = math.sin(t * 0.9 + a.ph) * 2.4
-		gui.set_position(a.n, v3(x, y - a.h * sc * 0.38 + bob))
-		gui.set_scale(a.n, vmath.vector3(fx * sc, sc, 1))
-		gui.set_rotation(a.n, vmath.vector3(0, 0, roll))
-		gui.set_color(a.n, vmath.vector4(1, 1, 1, alpha))
+	a.y = y
+	local still = a.kind == "walker" and a.pause > 0
+	PUP.step(a.pp, still and 0 or a.speed * dt, dt, still)
+	PUP.pose(a.pp, t + a.ph)
+	if a.kind == "boat" then
+		local bob = math.sin(t * 1.4 + a.ph) * 1.2
+		local roll = math.sin(t * 0.9 + a.ph) * 2.2
+		PUP.place(a.pp, x, y + bob, fx, sc, roll, alpha)
 		for _, wk in ipairs(a.wake) do
 			wk.life = wk.life + dt
 			if wk.life > 1.8 then wk.life = 0; wk.x, wk.y = x - want * a.w * sc * 0.42, y + 2 end
@@ -298,19 +277,34 @@ local function actor_update(a, dt, t, dust, night)
 			gui.set_scale(wk.n, vmath.vector3(0.5 + f, 1 - f * 0.4, 1))
 			gui.set_color(wk.n, vmath.vector4(1, 1, 1, (1 - f) * 0.5 * alpha * (night and 0.5 or 1)))
 		end
+		return
+	end
+	local tilt = 0
+	if a.kind == "cart" then
+		local slope = math.atan2(dy, math.abs(dx) + 0.001) * 57.3 * 0.25
+		tilt = clamp(-slope * (want > 0 and 1 or -1), -6, 6)
+		if dust and not night and alpha > 0.5 then
+			a.dust_t = a.dust_t - dt
+			if a.dust_t <= 0 then a.dust_t = rnd(0.22, 0.45); dust_emit(dust, x - want * a.w * sc * 0.45, y - 2) end
+		end
+	end
+	PUP.place(a.pp, x, y, fx, sc, tilt, alpha, (night and 0.12 or 0.24))
+end
+
+-- keep nearer figures in front, re-sorted a few times a second
+local function sorter(list)
+	local acc = 0
+	return function(dt)
+		acc = acc - dt
+		if acc <= 0 then acc = 0.3; PUP.sort(list) end
 	end
 end
 
 -- boats on a town's waters: { sprite, width on the map, route, speed }
-local BOAT_H = { fx_boat_rowboat = 0.55, fx_boat_fishing = 1.0, fx_boat_barge = 0.42, fx_boat_cog = 0.95, fx_boat_galleon = 1.05,
-	fx_boat_warship = 1.05, fx_boat_swan = 0.9, fx_boat_longship = 0.62 }
+-- boats on a town's waters: { rig, scale, route, speed }
 local function boats(list)
 	local out = {}
-	for _, b in ipairs(list) do
-		local name, w, route, speed = b[1], b[2], b[3], b[4]
-		local a = new_actor("boat", name, w, w * (BOAT_H[name] or 0.8), route, speed)
-		table.insert(out, a)
-	end
+	for _, b in ipairs(list) do table.insert(out, new_actor("boat", b[1], b[3], b[4], { scale = b[2] })) end
 	return out
 end
 
@@ -346,30 +340,29 @@ local function draw_east(slot, stage)
 	-- boats on the river: elven craft from Aelthir, and barges once the bridge is mended
 	local fleet = {}
 	if not deep then
-		local list = { { "fx_boat_swan", 62, "w_east", 8 } }
-		if stage("bridge") >= 2 then table.insert(list, { "fx_boat_barge", 66, "w_east", 6 }) end
-		if stage("bridge") >= 3 and not night then table.insert(list, { "fx_boat_fishing", 44, "w_east", 10 }) end
+		local list = { { "sailboat", 1.2, "w_east", 8 } }
+		if stage("bridge") >= 2 then table.insert(list, { "barge", 0.85, "w_east", 6 }) end
+		if stage("bridge") >= 3 and not night then table.insert(list, { "rowboat", 1.1, "w_east", 10 }) end
 		fleet = boats(list)
 	end
 	local dust = new_dust(8)
 	local walkers = {}
 	for i = 1, count do
 		local route = routes[(i - 1) % #routes + 1]
-		local P = PEOPLE[math.random(#PEOPLE)]
-		local h = P[3] * 0.9
-		table.insert(walkers, new_actor("walker", P[1], h * P[2], h, route, rnd(8, 13), { pool = routes }))
+		table.insert(walkers, new_actor("walker", folk(FOLK), route, rnd(8, 13), { pool = routes, scale = 0.92 }))
 	end
 	local carts = {}
 	if not night then
-		if stage("roads") >= 2 then table.insert(carts, { "fx_oxcart", 54, 107 / 200, "e_south", 9 }) end
-		if stage("hub") >= 2 then table.insert(carts, { "fx_wagon", 58, 118 / 200, "e_south", 12 }) end
-		if stage("bridge") >= 3 then table.insert(carts, { "fx_wagon", 56, 118 / 200, "e_bridge", 11 }) end
-		if stage("keep") >= 3 then table.insert(carts, { "fx_knight", 36, 229 / 200, "e_keep", 18 }) end
+		if stage("roads") >= 2 then table.insert(carts, { "haycart", 0.7, "e_south", 9 }) end
+		if stage("hub") >= 2 then table.insert(carts, { "wagon", 0.72, "e_south", 12 }) end
+		if stage("bridge") >= 3 then table.insert(carts, { "wagon", 0.7, "e_bridge", 11 }) end
+		if stage("keep") >= 3 then table.insert(carts, { "rider", 0.82, "e_keep", 18 }) end
 	end
-	for i, V in ipairs(carts) do
-		local w, h = V[2], V[2] * V[3]
-		carts[i] = new_actor("cart", V[1], w, h, V[4], V[5])
-	end
+	for i, V in ipairs(carts) do carts[i] = new_actor("cart", V[1], V[3], V[4], { scale = V[2] }) end
+	local crowd = {}
+	for _, w in ipairs(walkers) do table.insert(crowd, w) end
+	for _, c in ipairs(carts) do table.insert(crowd, c) end
+	local resort = sorter(crowd)
 	local birds = {}
 	if not night then
 		for i = 1, 5 do
@@ -416,6 +409,7 @@ local function draw_east(slot, stage)
 		for _, b in ipairs(fleet) do actor_update(b, dt, t, nil, night) end
 		for _, w in ipairs(walkers) do actor_update(w, dt, t, nil, night) end
 		for _, c in ipairs(carts) do actor_update(c, dt, t, dust, night) end
+		resort(dt)
 		dust_update(dust, dt)
 		if #birds > 0 then
 			if flock.wait > 0 then flock.wait = flock.wait - dt
@@ -466,18 +460,23 @@ local function draw_capital(slot, opts)
 	local walkers = {}
 	for i = 1, count do
 		local route = HC_WALK[(i - 1) % #HC_WALK + 1]
-		local P = PEOPLE[math.random(#PEOPLE)]
-		local h = P[3] * 0.85
-		table.insert(walkers, new_actor("walker", P[1], h * P[2], h, route, rnd(8, 13), { pool = HC_WALK }))
+		table.insert(walkers, new_actor("walker", folk(CITY_FOLK), route, rnd(8, 13), { pool = HC_WALK, scale = 0.88 }))
 	end
 	local carts = {}
 	if not night then
-		table.insert(carts, new_actor("cart", "fx_coach", 54, 54 * 116 / 200, "hc_palace", 14))
-		table.insert(carts, new_actor("cart", "fx_wagon", 50, 50 * 118 / 200, "hc_rbridge", 11))
-		table.insert(carts, new_actor("cart", "fx_knight", 34, 34 * 229 / 200, "hc_tilt", 16))
-		-- the caravan yards: more wagons as the Crown builds them up
-		for k = 0, wagons do table.insert(carts, new_actor("cart", "fx_wagon", 44, 44 * 118 / 200, k % 2 == 0 and "hc_yards" or "hc_rbridge", 10)) end
+		table.insert(carts, new_actor("cart", "coach", "hc_palace", 14, { scale = 0.7 }))
+		table.insert(carts, new_actor("cart", "wagon", "hc_rbridge", 11, { scale = 0.64 }))
+		table.insert(carts, new_actor("cart", "rider", "hc_tilt", 16, { scale = 0.76 }))
+		-- the caravan yards: a string of camels, and more wagons as the Crown builds them up
+		local L = LEN.hc_yards.total
+		local d0 = rnd(0, L * 0.4)
+		for k = 0, 2 do table.insert(carts, new_actor("beast", "camel", "hc_yards", 9, { scale = 0.6, d = d0 + k * 30, dir = 1, pool = { "hc_yards" } })) end
+		for k = 1, wagons do table.insert(carts, new_actor("cart", k % 2 == 0 and "haycart" or "wagon", k % 2 == 0 and "hc_yards" or "hc_rbridge", 10, { scale = 0.6 })) end
 	end
+	local crowd = {}
+	for _, w in ipairs(walkers) do table.insert(crowd, w) end
+	for _, c in ipairs(carts) do table.insert(crowd, c) end
+	local resort = sorter(crowd)
 	-- birds over the gardens by day
 	local birds = {}
 	if not night then
@@ -511,6 +510,7 @@ local function draw_capital(slot, opts)
 		for _, b in ipairs(fleet) do actor_update(b, dt, t, nil, night) end
 		for _, w in ipairs(walkers) do actor_update(w, dt, t, nil, night) end
 		for _, c in ipairs(carts) do actor_update(c, dt, t, dust, night) end
+		resort(dt)
 		dust_update(dust, dt)
 		for _, b in ipairs(birds) do
 			local a = t * b.sp + b.ph
@@ -595,24 +595,25 @@ function M.draw(slot, mode, stage, extra)
 
 	-- a rowing boat on the river below the bridges, a fisherman above
 	local fleet = {}
-	if not deep then fleet = boats({ { "fx_boat_rowboat", 38, "w_vale_low", 7 }, { "fx_boat_rowboat", 30, "w_vale_up", 6 } }) end
+	if not deep then fleet = boats({ { "rowboat", 1.0, "w_vale_low", 7 }, { "rowboat", 0.8, "w_vale_up", 6 } }) end
 	local dust = new_dust(8)
 	-- villagers and a carriage
 	local walkers = {}
 	local count = deep and 1 or (night and 4 or 10)
 	for i = 1, count do
 		local route = WALK_ROUTES[(i - 1) % #WALK_ROUTES + 1]
-		local P = PEOPLE[math.random(#PEOPLE)]
-		local h = P[3]
-		table.insert(walkers, new_actor("walker", P[1], h * P[2], h, route, rnd(9, 14), { pool = WALK_ROUTES }))
+		table.insert(walkers, new_actor("walker", folk(FOLK), route, rnd(9, 14), { pool = WALK_ROUTES }))
 	end
 	local carts = {}
 	if not night then
 		for _, V in ipairs(VEHICLES) do
-			local w, h = V[2], V[2] * V[3]
-			table.insert(carts, new_actor("cart", V[1], w, h, V[4], V[5]))
+			table.insert(carts, new_actor("cart", V[1], V[3], V[4], { scale = V[2] }))
 		end
 	end
+	local crowd = {}
+	for _, w in ipairs(walkers) do table.insert(crowd, w) end
+	for _, c in ipairs(carts) do table.insert(crowd, c) end
+	local resort = sorter(crowd)
 
 	-- birds over the hills by day
 	local birds = {}
@@ -702,6 +703,7 @@ function M.draw(slot, mode, stage, extra)
 		for _, b in ipairs(fleet) do actor_update(b, dt, t, nil, night) end
 		for _, w in ipairs(walkers) do actor_update(w, dt, t, nil, night) end
 		for _, c in ipairs(carts) do actor_update(c, dt, t, dust, night) end
+		resort(dt)
 		dust_update(dust, dt)
 		if #birds > 0 then
 			if flock.wait > 0 then flock.wait = flock.wait - dt

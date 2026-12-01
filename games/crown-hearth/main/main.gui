@@ -19,6 +19,10 @@ fonts {
   name: "small"
   font: "/main/fonts/small.font"
 }
+textures {
+  name: "pp"
+  texture: "/assets/pp/pp.atlas"
+}
 background_color {
   x: 0.08
   y: 0.06

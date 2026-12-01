@@ -39,7 +39,8 @@ SC.combat = function(a)
 	local bgname = (st.here == "castle" and "loc_castle") or (st.here == "guild" and "loc_guild") or "loc_forest"
 	ui.background(bgname, 0.35)
 	ui.panel("dark", -20, -20, 760, 120)
-	ui.text(c.name, 30, 30, 520, { font = F.head, color = C.gold })
+	ui.text(c.name, 30, 16, 580, { font = F.head, color = C.gold, fit = true })
+	if c.power then ui.text("Level " .. c.power .. ((c.power >= p.level + 2) and "  -  above you" or ""), 30, 58, 520, { font = F.small, color = C.dim }) end
 	app.help_button(640, 16)
 	-- foe
 	local art = (D.ENEMIES[c.foe] and D.ENEMIES[c.foe].art) or "e06"

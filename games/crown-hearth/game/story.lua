@@ -218,10 +218,8 @@ end
 function M.start_fight(s)
 	local tier = s.tier
 	if s.foe == "deserter" and S().story.flags.rallied then tier = 3 end
-	-- story foes are a real fight at any level (the rallied militia still softens the deserters)
-	local lvl = S().player.level
-	local power = math.max(tier * 2 - 1, lvl - ((S().story.flags.rallied and s.foe == "deserter") and 2 or 0))
-	sim.start_combat(s.foe, { kind = "story", name = s.name, tier = tier, power = power })
+	-- 1.3: story foes have a fixed strength like everything else (the rallied militia softens the deserters)
+	sim.start_combat(s.foe, { kind = "story", name = s.name, tier = tier, power = tier * 2 - 1 })
 end
 
 function M.fight_won()

@@ -633,13 +633,20 @@ SC.quests = function()
 	local y = 180
 	for i, q in ipairs(st.quests) do
 		ui.panel("parchment", 30, y, 660, 260)
-		ui.ink(q.name, 60, y + 30, 600, { font = F.head, color = vmath.vector4(0.45, 0.2, 0.05, 1) })
+		-- the foe's portrait, framed in the corner of the notice
+		local fe = D.ENEMIES[q.foe]
+		local ft = fe and ui.enemy_tex(fe.art)
+		if ft then
+			ui.box(546, y + 22, 122, 122, vmath.vector4(0.3, 0.18, 0.08, 1))
+			ui.img(ft, 550, y + 26, 114, 114)
+		end
+		ui.ink(q.name, 60, y + 30, 480, { font = F.head, color = vmath.vector4(0.45, 0.2, 0.05, 1), fit = true })
 		local g = q.grade and sim.GRADES[({ routine = 1, dangerous = 2, deadly = 3 })[q.grade]]
 		local GC = { routine = vmath.vector4(0.2, 0.42, 0.12, 1), dangerous = vmath.vector4(0.6, 0.38, 0.05, 1), deadly = vmath.vector4(0.62, 0.1, 0.06, 1) }
 		local WARN = { routine = "Honest work. Expect a bruise or two.", dangerous = "A real fight. You will bleed.", deadly = "It may well beat you. Bring healing draughts." }
-		ui.ink((g and (g.name .. "  " .. string.rep("*", g.stars) .. "   ") or "") .. "Foe: " .. (q.foe_name or D.ENEMIES[q.foe].name), 60, y + 82, 600,
+		ui.ink((g and (g.name .. "  " .. string.rep("*", g.stars) .. "   ") or "") .. "Foe: " .. (q.foe_name or D.ENEMIES[q.foe].name) .. (q.power and ("  (level " .. q.power .. ")") or ""), 60, y + 82, 480,
 			{ fit = true, font = F.small, color = g and GC[q.grade] or C.ink })
-		ui.ink("Reward: " .. q.coin .. " coin, " .. q.renown .. " renown, " .. q.xp .. " XP" .. (q.loot and ", and a rare find" or ""), 60, y + 116, 600, { fit = true, font = F.small, color = C.ink2 })
+		ui.ink("Reward: " .. q.coin .. " coin, " .. q.renown .. " renown, " .. q.xp .. " XP" .. (q.loot and ", and a rare find" or ""), 60, y + 116, 480, { fit = true, font = F.small, color = C.ink2 })
 		if g then ui.ink(WARN[q.grade], 60, y + 150, 330, { font = F.small, color = C.ink2 }) end
 		ui.button("Take the job", 400, y + 170, 270, 72, function()
 			table.remove(st.quests, i)
