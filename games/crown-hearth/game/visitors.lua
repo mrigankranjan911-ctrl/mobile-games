@@ -20,7 +20,7 @@ local function chance(p) return math.random() < p end
 
 -- how many visitors your seat draws at once
 function M.slots(city)
-	if city == "vale" then return 4 + (((S.rank or 1) >= 3) and 1 or 0) end
+	if city == "vale" then return 0 end   -- a small town keeps its own cast
 	if city == "east" then
 		if not (PV and PV.active and PV.active()) then return 2 end
 		local n = 1 + PV.stage("hub") + ((PV.stage("bridge") >= 2) and 1 or 0) + ((PV.stage("roads") >= 3) and 1 or 0)
@@ -50,7 +50,7 @@ function M.is_visitor(n) return n.visitor ~= nil end
 function M.away(n) return n.visitor ~= nil and n.city == "away" end
 
 local function settle(n, why)
-	n.visitor = nil; n.stay_left = nil; n.settled = true
+	n.visitor = nil; n.stay_left = nil; n.settled = true; n.circuit = nil
 	return why
 end
 
@@ -78,7 +78,9 @@ function M.tick(extra)
 	if not S or not S.npcs then return end
 	-- 1. departures
 	for _, n in ipairs(S.npcs) do
-		if n.visitor and n.alive and n.city ~= "away" then
+		if n.visitor and n.alive and n.circuit then
+			M.travel(n)
+		elseif n.visitor and n.alive and n.city ~= "away" then
 			n.stay_left = (n.stay_left or 1) - 1
 			if n.stay_left <= 0 then
 				if M.bound(n) then
@@ -97,9 +99,10 @@ function M.tick(extra)
 	end
 	-- 2. arrivals at your seat
 	local city = SIM.seat()
-	local want = M.slots(city) + (extra or 0)
+	local want = M.slots(city)
+	if want > 0 then want = want + (extra or 0) end
 	local here = 0
-	for _, n in ipairs(S.npcs) do if n.visitor and n.alive and n.city == city then here = here + 1 end end
+	for _, n in ipairs(S.npcs) do if n.visitor and n.alive and n.city == city and not n.circuit then here = here + 1 end end
 	local made = {}
 	for _, n in ipairs(S.npcs) do if n.p then made[n.p] = true end end
 	local arrivals = 0
@@ -107,12 +110,12 @@ function M.tick(extra)
 		local pool, tot = {}, 0
 		local function add(w, n, def) table.insert(pool, { w = w, n = n, def = def }); tot = tot + w end
 		for _, n in ipairs(S.npcs) do
-			if n.visitor and n.alive and n.city == "away" and S.week - (n.away_since or 0) >= 26 then
+			if n.visitor and n.alive and not n.circuit and n.city == "away" and S.week - (n.away_since or 0) >= 26 then
 				add((n.met and n.affection >= 25) and 4 or 1, n)
 			end
 		end
 		for _, def in ipairs(VD.LIST) do
-			if not def.pending and not made[def.p] then add(2, nil, def) end
+			if not def.pending and not made[def.p] and not VD.CIRCUITS[def.p] then add(2, nil, def) end
 		end
 		if tot == 0 then break end
 		local r = math.random() * tot
@@ -141,6 +144,84 @@ function M.migrate()
 	if (S.visitors_v or 0) < 2 then
 		S.visitors_v = 2
 		M.tick_arrivals_only(2)
+	end
+	-- 1.3.3: Thornmere keeps its own cast; the travellers take to the roads
+	if (S.visitors_v or 0) < 3 then
+		S.visitors_v = 3
+		for _, n in ipairs(S.npcs) do
+			if n.p and VD.SETTLED_AGAIN[n.p] and n.visitor then
+				n.visitor = nil; n.stay_left = nil; n.away_since = nil
+				if n.city == "away" or not n.city then n.city = "vale" end
+			elseif n.visitor and n.city == "vale" then
+				if M.bound(n) then settle(n) else n.city = "away"; n.away_since = S.week - 26 end
+			end
+		end
+	end
+	M.start_travellers()
+end
+
+-- the travellers: put each one on the road (once), or turn an old-style visitor into one
+function M.start_travellers()
+	local have = {}
+	for _, n in ipairs(S.npcs) do if n.p then have[n.p] = n end end
+	for p, route in pairs(VD.CIRCUITS) do
+		local def = by_p[p]
+		local n = have[p]
+		if def and not def.pending and not (n and (n.circuit or n.settled or not n.alive)) then
+			if not n then n = SIM.new_npc(def); n.visitor = def.from end
+			if not n.visitor then
+				-- already one of yours: she stays put
+			else
+				n.circuit = route
+				local at
+				for i, c in ipairs(route) do if c == n.city then at = i end end
+				n.leg = at or math.random(#route)
+				n.legdir = (math.random() < 0.5) and 1 or -1
+				n.city = route[n.leg]
+				n.stay_left = math.random(1, 2)
+				n.away_since = nil
+			end
+		end
+	end
+end
+
+-- which way the road runs from one city to the next, on the realm map
+local function heading(a, b)
+	local A, B = CT.REALM_POS[a], CT.REALM_POS[b]
+	if not (A and B) then return "on" end
+	local dx, dy = B[1] - A[1], B[2] - A[2]
+	if math.abs(dx) >= math.abs(dy) then return dx < 0 and "west" or "east" end
+	return dy < 0 and "north" or "south"
+end
+M.heading = heading
+
+local function next_leg(n)
+	local r = n.circuit
+	local i = n.leg + n.legdir
+	if i < 1 or i > #r then n.legdir = -n.legdir; i = n.leg + n.legdir end
+	return i
+end
+
+-- a traveller at the turn of a season: stay another, or move on to the next stop
+function M.travel(n)
+	if M.bound(n) then
+		local was = n.city
+		settle(n); n.circuit = nil
+		SIM.log(n.first .. " gives up the road and stays in " .. CT.name(was) .. " - for you.", "love")
+		return
+	end
+	n.stay_left = (n.stay_left or 1) - 1
+	if n.stay_left > 0 then return end
+	local from = n.city
+	n.leg = next_leg(n)
+	n.city = n.circuit[n.leg]
+	n.stay_left = math.random(1, 2)
+	local seat = SIM.seat()
+	if n.city == seat then
+		SIM.log(n.first .. "'s " .. (n.prof:lower():find("trader") and "caravan" or "party") .. " comes into " .. CT.name(seat) .. " from " .. CT.name(from) .. ", bound " .. heading(n.city, n.circuit[next_leg({ circuit = n.circuit, leg = n.leg, legdir = n.legdir })]) .. ".",
+			(n.met and n.affection >= 30) and "love" or "info")
+	elseif from == seat and n.met then
+		SIM.log(n.first .. " takes the road " .. heading(from, n.city) .. " to " .. CT.name(n.city) .. ".", "info")
 	end
 end
 
@@ -171,6 +252,13 @@ end
 function M.profile_line(n)
 	if not n.visitor then return nil end
 	local she = n.sex == "f" and "She" or "He"
+	if n.circuit then
+		local stops = {}
+		for _, c in ipairs(n.circuit) do table.insert(stops, CT.name(c)) end
+		local nx = n.circuit[next_leg({ circuit = n.circuit, leg = n.leg, legdir = n.legdir })]
+		return "Travels the road " .. table.concat(stops, " - ") .. ", there and back. Now in " .. CT.name(n.city) .. "; " ..
+			((n.stay_left or 1) <= 1 and "moving on " or "staying a while, then on ") .. heading(n.city, nx) .. " to " .. CT.name(nx) .. "."
+	end
 	if n.city == "away" then return "Gone home to " .. n.visitor .. ". " .. she .. " may come back another year." end
 	local left = n.stay_left or 1
 	return "Visiting " .. CT.name(n.city) .. " from " .. n.visitor .. (left <= 1 and " - leaving at the end of the season." or " - staying another season or so.")

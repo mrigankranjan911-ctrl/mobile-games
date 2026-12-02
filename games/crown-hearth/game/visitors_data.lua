@@ -99,12 +99,20 @@ M.LIST = {
 -- art pack v10 arrived 2 Dec 2026: everyone above is in
 
 -- cast members who now come and go (their portraits exist already)
+-- (Thornmere keeps its own small cast: 1.3.3 sent Osric, Kurg, Lark and Wren home for good)
 M.CAST_VISITORS = {
-	p14 = { from = "Goldhaven", sched = "trader" },          -- Osric, merchant
-	p16 = { from = "the Ashmaw hills", sched = "blade" },     -- Kurg, sellsword
-	p17 = { from = "the Hollow Hills", sched = "player" },    -- Lark, fae bard
-	p24 = { from = "the road", sched = "player" },            -- Wren, bard
 	p65 = { from = "Goldhaven", sched = "player" },           -- Odalys, bard
+}
+M.SETTLED_AGAIN = { p14 = true, p16 = true, p17 = true, p24 = true }
+
+-- a select few travel the realm on a circuit, a season or two at each stop, there and back again
+M.CIRCUITS = {
+	v26 = { "silverwood", "east", "capital", "goldhaven" },   -- Tavi, wood-elf pelts, east to west
+	v25 = { "saltcoast", "goldhaven", "capital", "silverwood" }, -- Eirlys, sea-elf navigator, west to east
+	v01 = { "amber", "southreach", "capital", "east" },       -- Zainab, spices up from the desert
+	v09 = { "goldhaven", "capital", "east" },                 -- Mei-Lin, silk from the western ports
+	v11 = { "east", "capital", "greenvale" },                 -- Altani, horses off the steppe
+	v29 = { "stonewatch", "capital", "southreach" },          -- Brunhild, gems from the Deep Holds
 }
 
 M.BIO = {
