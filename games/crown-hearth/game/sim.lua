@@ -1314,7 +1314,7 @@ function M.romance(n, kind)
 		if not lord then
 			local blocked = n.monogamous and #others > 0
 			for _, s in ipairs(others) do if s.monogamous then blocked = true end end
-			if blocked then M.add_affection(n, -8); return n.first .. " will not share a marriage." .. (#others > 0 and "\n\n(A lord may keep up to four wives. A farmer's son may not.)" or ""), "bad" end
+			if blocked then M.add_affection(n, -8); return n.first .. " will not share a marriage." .. (#others > 0 and "\n\n(A lord may keep up to four wives. A commoner may not.)" or ""), "bad" end
 		else
 			for _, s in ipairs(others) do if s.monogamous then M.add_affection(s, -8) end end
 		end

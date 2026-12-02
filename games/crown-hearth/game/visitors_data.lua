@@ -1,5 +1,5 @@
 -- The rotating cast (1.3.1): people who come to town for a season or two and then go home.
--- Portraits come from art pack v10 (assets/portraits/v01..v40.jpg); a visitor marked pending is
+-- Portraits from art pack v10 (assets/portraits/v01..v40.jpg); a visitor marked pending = true would be
 -- skipped until her portrait is in. sched: trader, farmer, player (entertainer), pilgrim, blade, scholar.
 -- look: what the portrait prompt asks for - real, varied faces, attractive in their own way.
 local M = {}
@@ -96,8 +96,7 @@ M.LIST = {
 	{ p = "v40", first = "Tobias", house = "Drover", race = "human", sex = "m", age = 29, rank = 1, prof = "Cattle drover", from = "Greenvale", sched = "farmer",
 		look = "lanky and sunburnt, a crooked nose, a battered straw hat, a red neckerchief" },
 }
--- everyone above waits for art pack v10
-for _, v in ipairs(M.LIST) do v.pending = true end
+-- art pack v10 arrived 2 Dec 2026: everyone above is in
 
 -- cast members who now come and go (their portraits exist already)
 M.CAST_VISITORS = {

@@ -20,7 +20,7 @@ local function chance(p) return math.random() < p end
 
 -- how many visitors your seat draws at once
 function M.slots(city)
-	if city == "vale" then return 3 + (((S.rank or 1) >= 3) and 1 or 0) end
+	if city == "vale" then return 4 + (((S.rank or 1) >= 3) and 1 or 0) end
 	if city == "east" then
 		if not (PV and PV.active and PV.active()) then return 2 end
 		local n = 1 + PV.stage("hub") + ((PV.stage("bridge") >= 2) and 1 or 0) + ((PV.stage("roads") >= 3) and 1 or 0)
@@ -74,7 +74,7 @@ local function arrive(city, n, def)
 end
 
 -- the turn of a season: some go home, others come
-function M.tick()
+function M.tick(extra)
 	if not S or not S.npcs then return end
 	-- 1. departures
 	for _, n in ipairs(S.npcs) do
@@ -97,7 +97,7 @@ function M.tick()
 	end
 	-- 2. arrivals at your seat
 	local city = SIM.seat()
-	local want = M.slots(city)
+	local want = M.slots(city) + (extra or 0)
 	local here = 0
 	for _, n in ipairs(S.npcs) do if n.visitor and n.alive and n.city == city then here = here + 1 end end
 	local made = {}
@@ -137,16 +137,17 @@ function M.migrate()
 			end
 		end
 	end
-	if not S.visitors_v then
-		S.visitors_v = 1
-		M.tick_arrivals_only()
+	-- art pack v10 is in: the first caravan of new faces arrives at once (a little over the usual number)
+	if (S.visitors_v or 0) < 2 then
+		S.visitors_v = 2
+		M.tick_arrivals_only(2)
 	end
 end
 
 -- fill the town without sending anyone home (a new game, or a save from before 1.3.1)
-function M.tick_arrivals_only()
+function M.tick_arrivals_only(extra)
 	for _, n in ipairs(S.npcs) do if n.visitor and n.city ~= "away" then n.stay_left = (n.stay_left or 1) + 1 end end
-	M.tick()
+	M.tick(extra)
 end
 
 -- "Stay on in town": a visitor you're fond of may agree to make it home
