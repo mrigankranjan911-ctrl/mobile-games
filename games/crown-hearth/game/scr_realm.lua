@@ -181,6 +181,7 @@ end
 function app.realm_sheet(a)
 	local st = S()
 	local R = st.realm
+	if not R then app.go("map") return end
 	local id = a.sel
 	local y0 = 700
 	ui.panel("parchment", 10, y0, 700, 1280 - y0 + 20)
@@ -280,6 +281,7 @@ end
 SC.houses = function()
 	local st = S()
 	local R = st.realm
+	if not R then app.go("map") return end
 	ui.background("throne_room", 0.6)
 	app.header("The great houses", function() app.go("realm") end)
 	local top = 150
@@ -324,6 +326,7 @@ end
 SC.paths = function()
 	local st = S()
 	local R = st.realm
+	if not R then app.go("map") return end
 	ui.background("throne_room", 0.62)
 	app.header("Paths to power", function() app.go("realm") end)
 	local top = 150
@@ -446,6 +449,7 @@ end
 SC.warroom = function()
 	local st = S()
 	local R = st.realm
+	if not R then app.go("map") return end
 	local W = R.war
 	if not W then app.go("realm") return end
 	ui.background("siege_lines", 0.45)
@@ -535,6 +539,73 @@ local function after_msg()
 	if G and G.pending_captive then app.captive_popup() else app.refresh() end
 end
 
+-- 1.4: the builder's plans for Greater Highcrown
+local function hcb_thumb(name)
+	local id = "hcb_" .. name
+	return ui.texture(id, "/assets/hcb/" .. name .. ".png"), id
+end
+SC.build = function(a)
+	local st = S()
+	local HB = sim.hcbuild
+	local G = RG.G()
+	ui.background("throne_room", 0.55)
+	app.header("Building Highcrown", function()
+		if a.back == "throne" then app.go("throne", { tab = "council" }) else app.go("map") end
+	end)
+	if not G then
+		ui.text("Only a king builds the capital.", 30, 200, 660, { color = C.dim })
+		return
+	end
+	local H = HB.H()
+	local n = HB.count()
+	local era = HB.era() == "marble" and "A city of marble." or ("The marble city at " .. HB.MARBLE_AT .. " builds, with a monument among them.")
+	ui.panel("dark", 10, 140, 700, 150)
+	ui.text("Exchequer " .. G.treasury .. " crowns.   Built " .. n .. " of " .. HB.TOTAL .. ".   Quarters " .. H.quarters .. " of " .. HB.QUARTERS .. ".", 30, 152, 660, { font = F.small, color = C.gold })
+	ui.text(era .. " A new quarter grows with every " .. HB.QUARTER_EVERY .. " builds. Improvements take " .. HB.IMPROVE_SEASONS .. " seasons, new buildings " .. HB.NEW_SEASONS .. ", monuments " .. HB.MONUMENT_SEASONS .. " (one at a time).", 30, 190, 660, { font = F.small })
+	local top = 300
+	local y = ui.scroll_begin("hc_build", 0, top, 720, 1120 - top)
+	local function row(id)
+		local d, what, cost, seasons, ok, why = HB.next(id)
+		local cur
+		if d.kind == "improve" then cur = d.names[HB.level(id)] else cur = d.name end
+		local spr = HB.sprite(id) or (d.kind == "improve" and (id .. "_" .. HB.level(id))) or id
+		if id == "golden_palace" then spr = "golden_palace" elseif id == "colosseum" then spr = "colosseum" end
+		local title, body
+		if what and (ok or (why and not why:find("Building") and why ~= "Finished" and why ~= "Built")) then
+			title = (d.kind == "improve" and (cur .. "  ->  " .. what) or what) .. "  (" .. cost .. ", " .. seasons .. " seasons)"
+			local g = d.kind == "improve" and d.gives[HB.level(id)] or d.gives
+			body = ok and g or (why .. ".  " .. g)
+		else
+			title = cur
+			body = why or ""
+		end
+		local th = ui.text_height(body, 470, F.small)
+		local h = math.max(150, th + 70)
+		ui.button("", 15, y, 690, h, function()
+			local t, m = HB.start(id); app.save(); app.msg(t, m, d.name or cur, function() app.refresh() end)
+		end, { style = "parchment", enabled = ok == true, name = "hb_" .. id })
+		local tex, tid = hcb_thumb(spr)
+		local tw, tth = ui.tex_dims(tid)
+		if tex and tw then
+			local bw = 170
+			local bh = math.min(130, bw * tth / tw)
+			bw = bh * tw / tth
+			ui.img(tex, 25 + (170 - bw) / 2, y + (h - bh) / 2, bw, bh)
+		end
+		ui.ink(title, 205, y + 12, 490, { font = F.bold, color = ok and C.ink or C.ink2, fit = true })
+		ui.ink(body, 205, y + 52, 480, { font = F.small, color = (why == "Built" or why == "Finished") and INK_GOOD or (ok and C.ink2 or INK_BAD) })
+		y = y + h + 10
+	end
+	y = section(y, "The city's own buildings")
+	for _, d in ipairs(HB.IMPROVE) do row(d.id) end
+	y = section(y, "New buildings")
+	for _, d in ipairs(HB.NEW) do row(d.id) end
+	y = section(y, "Monuments")
+	for _, d in ipairs(HB.MONUMENTS) do row(d.id) end
+	y = y + 20
+	ui.scroll_end(y - top)
+end
+
 SC.throne = function(a)
 	local st = S()
 	local G = RG.G()
@@ -563,16 +634,21 @@ SC.throne = function(a)
 		app.popup({ title = title, text = text, buttons = btns })
 	end
 	if a.tab == "council" then
-		ui.text("Decrees left this season: " .. G.decrees_left .. " / 3", 24, top, 680, { font = F.small, color = G.decrees_left > 0 and C.good or C.dim })
+		ui.text("Decrees left this season: " .. G.decrees_left .. " / " .. (3 + sim.hcbuild.decree_bonus()), 24, top, 680, { font = F.small, color = G.decrees_left > 0 and C.good or C.dim })
 		local y = ui.scroll_begin("throne_council", 0, top + 40, 720, 800)
 		y = section(y, "Highcrown")
+		y = row_button(y, "Build in Highcrown (" .. sim.hcbuild.count() .. " of " .. sim.hcbuild.TOTAL .. " built)", "The palace, the cathedral, the market, new buildings and great monuments: open the builder's plans.", true, nil, function()
+			app.go("build", { back = "throne" })
+		end, "city_build")
 		for _, c in ipairs(RG.CITY) do
+		if not (c.id == "market" or c.id == "harbour" or c.id == "guildhall") then
 			local lvl = G.city[c.id] or 0
 			local ok, why = RG.can_improve(c.id)
 			local title = c.name .. "  [" .. lvl .. "/" .. RG.CITY_MAX .. "]" .. (lvl < RG.CITY_MAX and ("  (" .. RG.city_cost(c.id) .. ")") or "")
 			y = row_button(y, title, c.text, ok, why == "Finished" and (c.text .. " Fully built.") or why, function()
 				local t, m = RG.improve(c.id); app.save(); app.msg(t, m, c.name, after_msg)
 			end, "city_" .. c.id)
+		end
 		end
 		y = section(y, "Royal decrees")
 		local function decree_row(d)
@@ -757,6 +833,7 @@ function app.captive_popup()
 			{ "Spare " .. (c.sex == "f" and "her" or "him") .. ": keep " .. (c.sex == "f" and "her" or "him") .. " at court", function() done(RG.keep_captive()) end },
 			{ "Ransom (+200 to the exchequer)", function() done(RG.ransom_captive()) end },
 			{ "Execute in the market square", function() done(RG.execute_captive()) end },
+			{ "Send " .. (c.sex == "f" and "her" or "him") .. " to fight in the arena", function() done(sim.hcbuild.captive_to_arena()) end },
 		} })
 end
 

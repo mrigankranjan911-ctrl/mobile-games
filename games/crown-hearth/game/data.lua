@@ -77,29 +77,34 @@ M.LOCATIONS_EAST = {
 M.EAST_BY_ID = {}
 for i, l in ipairs(M.LOCATIONS_EAST) do M.EAST_BY_ID[l.id] = l; l.index = i end
 
--- Act 3: Highcrown, the royal capital (owner's art pack v7). Same ids as the other towns, plus four new places.
+-- Act 3: Highcrown, the royal capital. 1.4: Greater Highcrown (art pack v11), a map you drag about
+-- (1440x2240 map units); the places sit on their building sites (game/hcsites.lua). The tiltyard is gone
+-- (tourneys are held in the arena); the guild is the guildhall again; the playhouse, the bathhouse and the
+-- Queen's Court open when they are built.
 M.LOCATIONS_CAPITAL = {
-	{ id = "castle", name = "The royal palace", x = 380, y = 300, bg = "throne_room",
+	{ id = "castle", name = "The royal palace", x = 680, y = 392, bg = "throne_room",
 	  verb = "Court", desc = "The throne, the council of the realm and the King's ear." },
-	{ id = "chapel", name = "The cathedral", x = 135, y = 322, bg = "loc_hc_cathedral",
+	{ id = "queens", name = "The Queen's Court", x = 880, y = 540, bg = "loc_hc_gardens",
+	  verb = "Visit", desc = "The palace of the royal household: your wives and concubines gather here each evening." },
+	{ id = "chapel", name = "The cathedral", x = 288, y = 582, bg = "loc_hc_cathedral",
 	  verb = "Pray", desc = "The great cathedral of the Dawn. Royal weddings are held here." },
-	{ id = "gardens", name = "The royal gardens", x = 592, y = 376, bg = "loc_hc_gardens",
+	{ id = "gardens", name = "The royal gardens", x = 1225, y = 890, bg = "loc_hc_gardens",
 	  verb = "Walk", desc = "Roses, fountains and quiet arbours. Where the court flirts." },
-	{ id = "arena", name = "The arena", x = 115, y = 500, bg = "loc_hc_arena",
-	  verb = "Fight", desc = "Pit fights and beast bouts before a roaring crowd." },
-	{ id = "market", name = "Grand market", x = 358, y = 556, bg = "loc_hc_market",
-	  verb = "Trade", desc = "The richest market in the realm. Goods from every duchy and beyond." },
-	{ id = "tavern", name = "The Crown & Anchor", x = 615, y = 516, bg = "loc_hc_inn",
+	{ id = "tavern", name = "The Crown & Anchor", x = 568, y = 838, bg = "loc_hc_inn",
 	  verb = "Dice", desc = "Sailors, envoys, spies and gamblers. Everyone passes through." },
-	{ id = "home", name = "Your townhouse", x = 112, y = 642, bg = "loc_hc_townhouse",
+	{ id = "guild", name = "The guildhall", x = 810, y = 838, bg = "loc_guild",
+	  verb = "Contracts", desc = "The guilds' hall: contracts, sparring, and the realm's sellswords looking for work." },
+	{ id = "market", name = "Grand market", x = 680, y = 972, bg = "loc_hc_market",
+	  verb = "Trade", desc = "The richest market in the realm. Goods from every duchy and beyond." },
+	{ id = "home", name = "Your townhouse", x = 380, y = 1040, bg = "loc_hc_townhouse",
 	  verb = "Rest", desc = "Your house in the capital. Rest, see your household, receive callers." },
-	{ id = "theatre", name = "The playhouse", x = 366, y = 686, bg = "loc_hc_theatre",
+	{ id = "theatre", name = "The playhouse", x = 1150, y = 1100, bg = "loc_hc_theatre",
 	  verb = "Watch", desc = "Comedies, tragedies and boxes where nobody watches the stage." },
-	{ id = "baths", name = "The bathhouse", x = 596, y = 680, bg = "loc_hc_baths",
+	{ id = "baths", name = "The bathhouse", x = 1295, y = 1172, bg = "loc_hc_baths",
 	  verb = "Bathe", desc = "Hot pools under painted domes. Gossip, rest and discreet meetings." },
-	{ id = "guild", name = "The tiltyard", x = 176, y = 880, bg = "loc_hc_tiltyard",
-	  verb = "Joust", desc = "The royal guard drills here. Joust, spar, recruit." },
-	{ id = "forest", name = "The caravan yards", x = 530, y = 880, bg = "loc_hc_caravans",
+	{ id = "arena", name = "The arena", x = 565, y = 1355, bg = "loc_hc_arena",
+	  verb = "Games", desc = "Beasts, gladiators, war games and tourneys before a roaring crowd, a different show every season." },
+	{ id = "forest", name = "The caravan yards", x = 430, y = 1855, bg = "loc_hc_caravans",
 	  verb = "Caravans", desc = "Wagons from every duchy and beyond: silk, salt, iron and news. The road out of the city." },
 }
 M.CAPITAL_BY_ID = {}

@@ -66,20 +66,6 @@ local function rnd(a, b) return a + math.random() * (b - a) end
 
 -- Highcrown's streets and every town's waters (traced on the paintings, 720x1280)
 local EXTRA = {
--- Highcrown streets: traced along the paving by tools/roadpath.py (A* on the cobble mask), hand-checked
-	hc_gate = { { 358, 1000 }, { 360, 932 }, { 332, 904 }, { 330, 860 } },
-	hc_west = { { 300, 560 }, { 274, 562 }, { 220, 616 }, { 210, 616 }, { 192, 598 }, { 170, 600 }, { 164, 578 }, { 148, 564 }, { 150, 520 } },
-	hc_cathedral = { { 300, 548 }, { 300, 532 }, { 288, 524 }, { 288, 514 }, { 258, 484 }, { 230, 470 }, { 224, 452 }, { 214, 444 }, { 214, 432 }, { 168, 386 }, { 160, 370 } },
-	hc_east = { { 412, 560 }, { 492, 558 }, { 530, 520 } },
-	hc_palace = { { 358, 540 }, { 354, 478 }, { 430, 398 }, { 424, 382 }, { 394, 350 } },
-	hc_bath = { { 414, 582 }, { 426, 586 }, { 440, 578 }, { 448, 586 }, { 448, 602 }, { 500, 660 }, { 528, 660 }, { 544, 676 }, { 562, 678 }, { 580, 690 } },
-	hc_theatre = { { 354, 600 }, { 354, 640 }, { 364, 650 } },
-	hc_lbridge = { { 170, 600 }, { 170, 686 }, { 184, 704 }, { 184, 784 }, { 190, 790 }, { 182, 796 }, { 182, 824 }, { 150, 860 } },
-	hc_rbridge = { { 500, 660 }, { 498, 788 }, { 504, 794 }, { 516, 782 }, { 550, 798 }, { 554, 874 }, { 560, 880 } },
-	hc_gardens = { { 470, 444 }, { 488, 444 }, { 518, 414 }, { 534, 408 }, { 600, 410 } },
-	hc_plaza = { { 300, 545 }, { 328, 532 }, { 355, 528 }, { 385, 533 }, { 412, 545 }, { 422, 565 }, { 412, 588 }, { 385, 600 }, { 355, 604 }, { 325, 598 }, { 298, 582 }, { 292, 562 }, { 300, 545 } },
-	hc_tilt = { { 70, 905 }, { 150, 893 }, { 225, 880 } },
-	hc_yards = { { 420, 900 }, { 500, 912 }, { 600, 905 } },
 	-- Thornmere's lower river: out from under the old bridge, under the new one (hidden there), down to the falls
 	w_vale_low = { { 345, 828 }, { 318, 848 }, { 290, 872 }, { 262, 900 }, { 254, 945 }, { 285, 990 }, { 341, 1030 }, { 390, 1070 }, { 440, 1105 } },
 	w_vale_up = { { 100, 515 }, { 121, 470 }, { 183, 430 }, { 237, 392 }, { 193, 350 }, { 145, 312 } },
@@ -87,9 +73,13 @@ local EXTRA = {
 	w_east = { { -60, 316 }, { 100, 314 }, { 240, 320 }, { 400, 322 }, { 560, 318 }, { 780, 314 } },
 }
 
+-- Greater Highcrown (1.4): its streets and river come with the sites, on the 1440x2240 map
+local HS = require("game.hcsites")
+for k, r in pairs(HS.ROUTES) do EXTRA[k] = r end
 -- where a boat slips under a bridge, it is hidden: { x0, y0, x1, y1 }
 local HIDE = {
 	w_vale_low = { { 206, 868, 302, 926 } },
+	hc_river = HS.HIDE.hc_river,
 }
 local function hidden(route, x, y)
 	local H = HIDE[route]
@@ -428,66 +418,82 @@ local function draw_east(slot, stage)
 	end
 end
 
--- Highcrown: a crowded plaza, carriages to the palace, knights at the tiltyard, wagons in the caravan yards
-local HC_WALK = { "hc_plaza", "hc_plaza", "hc_west", "hc_cathedral", "hc_east", "hc_palace", "hc_bath", "hc_theatre", "hc_lbridge", "hc_rbridge", "hc_gardens", "hc_gate" }
-local HC_WINDOWS = { { 330, 290 }, { 380, 288 }, { 430, 290 }, { 360, 320 }, { 405, 320 }, { 120, 332 }, { 150, 330 }, { 570, 520 },
-	{ 620, 520 }, { 660, 530 }, { 90, 640 }, { 130, 642 }, { 330, 692 }, { 400, 690 }, { 560, 692 }, { 620, 692 }, { 450, 862 },
-	{ 520, 862 }, { 260, 482 }, { 450, 482 }, { 500, 602 }, { 300, 622 }, { 200, 752 } }
-local HC_CHIMNEYS = { { 590, 470 }, { 640, 466 }, { 610, 610 }, { 640, 620 }, { 95, 600 }, { 600, 840 } }
+-- Greater Highcrown (1.4): a crowd on every street (more with every new quarter), the coach up to the palace,
+-- wagons and camels down to the caravanserai, boats and barges on the river, lights in the windows at night
+local HC_WALK = { "hc_main", "hc_main", "hc_palace", "hc_west", "hc_east", "hc_ringw", "hc_ringe", "hc_sw", "hc_se" }
 local function draw_capital(slot, opts)
 	opts = opts or {}
 	local night, deep = slot >= 4, slot >= 5
 	local t = 0
 	local crowd = opts.crowd or 1
 	local wagons = opts.ships or 0
-	-- an inland city: no ships, only the river glinting under its bridges
+	local quarters = opts.quarters or 0
 	local fleet = {}
+	if not deep then
+		table.insert(fleet, new_actor("boat", "barge", "hc_river", 6, { scale = 0.7 }))
+		if not night then
+			table.insert(fleet, new_actor("boat", "rowboat", "hc_river", 9, { scale = 0.8 }))
+			if wagons >= 1 then table.insert(fleet, new_actor("boat", "barge", "hc_river", 5, { scale = 0.65 })) end
+		end
+	end
 	local glints = {}
-	for i = 1, 8 do
-		table.insert(glints, { n = sprite("fx_spark", 0, 0, 18, 18, vmath.vector4(1, 1, 1, 0), true), life = rnd(0, 1.6), dur = rnd(0.9, 1.8) })
+	for i = 1, 12 do
+		table.insert(glints, { n = sprite("fx_spark", -80, 0, 18, 18, vmath.vector4(1, 1, 1, 0), true), life = rnd(0, 1.6), dur = rnd(0.9, 1.8) })
 	end
 	local function water_pt()
-		local x = rnd(10, 710)
-		if x < 175 then return x, rnd(760, 776) elseif x < 520 then return x, rnd(800, 828) end
-		return x, rnd(782, 800)
+		local x = rnd(0, 1440)
+		-- along the river's middle line, a little either side
+		local r = HS.ROUTES.hc_river
+		for i = 1, #r - 1 do
+			if x >= r[i][1] and x <= r[i + 1][1] then
+				local f = (x - r[i][1]) / (r[i + 1][1] - r[i][1])
+				return x, r[i][2] + (r[i + 1][2] - r[i][2]) * f + rnd(-34, 34)
+			end
+		end
+		return x, 1600
 	end
 	local puffs = {}
-	for ci, c in ipairs(HC_CHIMNEYS) do
-		for k = 1, 3 do table.insert(puffs, { n = sprite("fx_puff", c[1], c[2], 20, 20, vmath.vector4(1, 1, 1, 0)), c = c, life = (k - 1) * 1.2 + ci * 0.3, dur = 3.6 }) end
+	if not night then
+		for ci = 1, 8 do
+			local c = HS.HOUSES[ci * 5]
+			for k = 1, 3 do table.insert(puffs, { n = sprite("fx_puff", c[1], c[2], 20, 20, vmath.vector4(1, 1, 1, 0)), c = c, life = (k - 1) * 1.2 + ci * 0.3, dur = 3.6 }) end
+		end
 	end
 	local dust = new_dust(8)
-	local count = deep and 2 or (night and 5 or math.floor(9 + 5 * crowd))
+	local count = deep and 3 or (night and 6 or math.floor(10 + 5 * crowd + quarters * 2))
 	local walkers = {}
 	for i = 1, count do
 		local route = HC_WALK[(i - 1) % #HC_WALK + 1]
-		table.insert(walkers, new_actor("walker", folk(CITY_FOLK), route, rnd(8, 13), { pool = HC_WALK, scale = 0.88 }))
+		table.insert(walkers, new_actor("walker", folk(CITY_FOLK), route, rnd(8, 13), { pool = HC_WALK, scale = 0.72 }))
 	end
 	local carts = {}
 	if not night then
-		table.insert(carts, new_actor("cart", "coach", "hc_palace", 14, { scale = 0.7 }))
-		table.insert(carts, new_actor("cart", "wagon", "hc_rbridge", 11, { scale = 0.64 }))
-		table.insert(carts, new_actor("cart", "rider", "hc_tilt", 16, { scale = 0.76 }))
-		-- the caravan yards: a string of camels, and more wagons as the Crown builds them up
-		local L = LEN.hc_yards.total
+		table.insert(carts, new_actor("cart", "coach", "hc_palace", 12, { scale = 0.55 }))
+		table.insert(carts, new_actor("cart", "wagon", "hc_main", 11, { scale = 0.52 }))
+		table.insert(carts, new_actor("cart", "rider", "hc_east", 14, { scale = 0.6 }))
+		-- camels to the caravanserai, and more wagons as it grows
+		local L = LEN.hc_sw.total
 		local d0 = rnd(0, L * 0.4)
-		for k = 0, 2 do table.insert(carts, new_actor("beast", "camel", "hc_yards", 9, { scale = 0.6, d = d0 + k * 30, dir = 1, pool = { "hc_yards" } })) end
-		for k = 1, wagons do table.insert(carts, new_actor("cart", k % 2 == 0 and "haycart" or "wagon", k % 2 == 0 and "hc_yards" or "hc_rbridge", 10, { scale = 0.6 })) end
+		for k = 0, 2 do table.insert(carts, new_actor("beast", "camel", "hc_sw", 9, { scale = 0.48, d = d0 + k * 26, dir = 1, pool = { "hc_sw" } })) end
+		for k = 1, wagons do table.insert(carts, new_actor("cart", k % 2 == 0 and "haycart" or "wagon", k % 2 == 0 and "hc_se" or "hc_west", 10, { scale = 0.5 })) end
 	end
-	local crowd = {}
-	for _, w in ipairs(walkers) do table.insert(crowd, w) end
-	for _, c in ipairs(carts) do table.insert(crowd, c) end
-	local resort = sorter(crowd)
-	-- birds over the gardens by day
+	local all = {}
+	for _, w in ipairs(walkers) do table.insert(all, w) end
+	for _, c in ipairs(carts) do table.insert(all, c) end
+	local resort = sorter(all)
 	local birds = {}
 	if not night then
-		for i = 1, 4 do table.insert(birds, { n = sprite("fx_bird", -60, 0, 18, 9, vmath.vector4(1, 1, 1, 0.9)), ph = rnd(0, 6), r = rnd(40, 90), cx = rnd(300, 600), cy = rnd(300, 480), sp = rnd(0.25, 0.5) }) end
+		for i = 1, 5 do table.insert(birds, { n = sprite("fx_bird", -60, 0, 18, 9, vmath.vector4(1, 1, 1, 0.9)), ph = rnd(0, 6), r = rnd(50, 110), cx = rnd(400, 1200), cy = rnd(300, 900), sp = rnd(0.25, 0.5) }) end
 	end
 	local tc = TINT[slot]
-	if tc[4] > 0 then ui.box(-200, -400, 1120, 2080, vmath.vector4(tc[1], tc[2], tc[3], tc[4])) end
+	if tc[4] > 0 then ui.box(-300, -300, 2040, 2840, vmath.vector4(tc[1], tc[2], tc[3], tc[4])) end
 	local windows = {}
 	if night then
-		for _, w in ipairs(HC_WINDOWS) do
-			table.insert(windows, { n = sprite("fx_glow", w[1], w[2], deep and 24 or 18, deep and 24 or 18, vmath.vector4(1, 0.72, 0.3, 0.8), true), ph = rnd(0, 6), sp = rnd(1.5, 3.5) })
+		for i, w in ipairs(HS.HOUSES) do
+			if i <= 44 then table.insert(windows, { n = sprite("fx_glow", w[1], w[2] + 8, deep and 24 or 18, deep and 24 or 18, vmath.vector4(1, 0.72, 0.3, 0.8), true), ph = rnd(0, 6), sp = rnd(1.5, 3.5) }) end
+		end
+		for _, g in ipairs(opts.lights or {}) do
+			table.insert(windows, { n = sprite("fx_glow", g[1], g[2], 30, 30, vmath.vector4(1, 0.72, 0.3, 0.8), true), ph = rnd(0, 6), sp = rnd(1.5, 3.5) })
 		end
 	end
 	return function(dt)

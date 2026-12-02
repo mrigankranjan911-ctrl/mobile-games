@@ -37,7 +37,7 @@ M.LIGHT_LOCS = {
 M.FULL = {
 	vale = { name = "Thornmere", map = "map", locs = D.LOCATIONS, by_id = D.LOC_BY_ID, home = "Your cottage" },
 	east = { name = "The Eastmarch", map = "east_1", locs = D.LOCATIONS_EAST, by_id = D.EAST_BY_ID, home = "Greywatch Keep" },
-	capital = { name = "Highcrown", map = "capital_1", locs = D.LOCATIONS_CAPITAL, by_id = D.CAPITAL_BY_ID, home = "Your townhouse" },
+	capital = { name = "Highcrown", map = "hc_stone", locs = D.LOCATIONS_CAPITAL, by_id = D.CAPITAL_BY_ID, home = "Your townhouse" },
 }
 
 function M.is_full(city) return M.FULL[city] ~= nil end
@@ -70,7 +70,18 @@ local function light_locs(city)
 	return light_cache[city]
 end
 
+-- Highcrown's places that stand today (the playhouse, the bathhouse and the Queen's Court must be built)
+local function hc_open(locs)
+	local HB = require("game.hcbuild")
+	local out = {}
+	for _, l in ipairs(locs) do
+		if l.id == "arena" then l.name = HB.built("colosseum") and "The Colosseum" or "The arena" end
+		if HB.loc_open(l.id) then table.insert(out, l) end
+	end
+	return out
+end
 function M.locations(city)
+	if city == "capital" then return hc_open(M.FULL.capital.locs) end
 	if M.FULL[city] then return M.FULL[city].locs end
 	if M.LIGHT[city] then return light_locs(city).locs end
 	return D.LOCATIONS
@@ -94,16 +105,20 @@ function M.remap(city, where, sl, id)
 		return where
 	end
 	if city == "capital" then
+		-- 1.4: places not yet built send their crowd elsewhere
+		local HB = require("game.hcbuild")
+		if not HB.loc_open(where) then where = ({ theatre = "tavern", baths = "gardens", queens = "castle" })[where] or "market" end
 		-- the new places of Highcrown take some of the crowd: ladies walk in the gardens, the bold bathe,
 		-- everyone goes to the playhouse of an evening, fighters drift to the arena
 		local k = (id or 0) % 6
 		if where == "chapel" and k % 2 == 0 then return "gardens" end
 		if where == "castle" and sl == 3 and k == 1 then return "gardens" end
-		if where == "tavern" and k == 1 then return "baths" end
-		if where == "tavern" and sl >= 3 and (k == 2 or k == 4) then return "theatre" end
-		if where == "market" and sl == 3 and k == 5 then return "theatre" end
+		local th, ba = HB.loc_open("theatre"), HB.loc_open("baths")
+		if where == "tavern" and k == 1 and ba then return "baths" end
+		if where == "tavern" and sl >= 3 and (k == 2 or k == 4) and th then return "theatre" end
+		if where == "market" and sl == 3 and k == 5 and th then return "theatre" end
 		if where == "guild" and k % 2 == 1 then return "arena" end
-		if where == "forest" and k == 3 and sl <= 2 then return "baths" end
+		if where == "forest" and k == 3 and sl <= 2 and ba then return "baths" end
 		return where
 	end
 	if city == "vale" then return where end

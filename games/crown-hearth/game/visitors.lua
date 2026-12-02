@@ -29,9 +29,9 @@ function M.slots(city)
 	if city == "capital" then
 		local n = 4
 		if S.realm and S.realm.reign and RG and RG.G and RG.G() then
-			n = n + RG.ships() + math.floor(RG.trade_bonus() * 10 / 3)
+			n = n + RG.ships() + math.floor(RG.trade_bonus() * 10 / 3) + require("game.hcbuild").visitor_bonus()
 		end
-		return math.min(10, n)
+		return math.min(14, n)
 	end
 	return 0
 end

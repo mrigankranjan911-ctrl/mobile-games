@@ -123,6 +123,65 @@ function M.scroll_end(content_h)
 end
 function M.scroll_reset(id) M.scrolls[id] = nil end
 
+------------------------------------------------------------------------------
+-- 1.4: a pan region - a map bigger than the screen, dragged in any direction (Greater Highcrown).
+-- Draw the map in its own units between pan_begin and pan_end: (0,0) is its top-left corner.
+-- The viewport (vx, vy, vw, vh, screen units) is where drags start and where its buttons can be pressed.
+------------------------------------------------------------------------------
+-- how much of the 720x1280 layout the window really shows (tall phones show more above and below)
+function M.view_extra()
+	local ok, w, h = pcall(function() return window.get_size() end)
+	if not ok or not w or w <= 0 or not h or h <= 0 then return 0, 0 end
+	local sc = math.min(w / 720, h / M.H)
+	return math.max(0, (w / sc - 720) / 2), math.max(0, (h / sc - M.H) / 2)
+end
+local function pan_limits(st)
+	local ex, ey = M.view_extra()
+	st.minx, st.maxx = ex, math.max(ex, st.mw - 720 - ex)
+	-- a little past the map's edges, so its top clears the header and its foot clears the bottom bar
+	st.miny, st.maxy = ey - 150, math.max(ey - 150, st.mh - M.H - ey + 140)
+end
+function M.pan_begin(id, mw, mh, cx, cy, vx, vy, vw, vh)
+	local st = M.scrolls[id]
+	if not st then
+		st = { pan = true, offx = (cx or mw / 2) - 360, offy = (cy or mh / 2) - M.H / 2, velx = 0, vely = 0, off = 0, max = 0, vel = 0, bar_a = 0 }
+		M.scrolls[id] = st
+	end
+	st.mw, st.mh = mw, mh
+	pan_limits(st)
+	st.offx = math.max(st.minx, math.min(st.maxx, st.offx))
+	st.offy = math.max(st.miny, math.min(st.maxy, st.offy))
+	local pick = gui.new_box_node(vmath.vector3(vx + vw / 2, Y(vy + vh / 2), 0), vmath.vector3(vw, vh, 0))
+	gui.set_color(pick, M.COL.clear)
+	track(pick)
+	local content = gui.new_box_node(vmath.vector3(0, 0, 0), vmath.vector3(0, 0, 0))
+	gui.set_color(content, M.COL.clear)
+	gui.set_parent(content, M.root)
+	table.insert(nodes, content)
+	local r = { id = id, pan = true, clip = pick, content = content, st = st }
+	table.insert(M.regions, r)
+	cur_parent, cur_clip = content, r
+	return r
+end
+local function set_pan(r, x, y)
+	local st = r.st
+	st.offx, st.offy = x, y
+	gui.set_position(r.content, vmath.vector3(-x, y, 0))
+end
+function M.pan_end()
+	local r = cur_clip
+	cur_parent, cur_clip = nil, nil
+	if r and r.pan then set_pan(r, r.st.offx, r.st.offy) end
+end
+-- jump the view so a map point is centred (keeps within the map)
+function M.pan_to(id, x, y)
+	local st = M.scrolls[id]
+	if not st then return end
+	st.offx = math.max(st.minx or 0, math.min(st.maxx or 0, x - 360))
+	st.offy = math.max(st.miny or 0, math.min(st.maxy or 0, y - M.H / 2))
+	st.velx, st.vely = 0, 0
+end
+
 local function set_off(r, off, free)
 	local st = r.st
 	if not free then off = math.max(0, math.min(st.max, off)) end
@@ -136,7 +195,28 @@ local dragging_region
 function M.update(dt)
 	for _, r in ipairs(M.regions) do
 		local st = r.st
-		if r ~= dragging_region then
+		if r.pan then
+			if r ~= dragging_region then
+				local x, y, moved = st.offx, st.offy, false
+				if st.velx ~= 0 or st.vely ~= 0 then
+					x = x + st.velx * dt; y = y + st.vely * dt
+					local k = math.exp(-FRICTION * dt)
+					st.velx, st.vely = st.velx * k, st.vely * k
+					if math.abs(st.velx) < 8 then st.velx = 0 end
+					if math.abs(st.vely) < 8 then st.vely = 0 end
+					moved = true
+				end
+				local tx = math.max(st.minx, math.min(st.maxx, x))
+				local ty = math.max(st.miny, math.min(st.maxy, y))
+				if tx ~= x or ty ~= y then
+					x = x + (tx - x) * math.min(1, SPRING * dt); y = y + (ty - y) * math.min(1, SPRING * dt)
+					if math.abs(x - tx) < 0.6 then x = tx; st.velx = 0 end
+					if math.abs(y - ty) < 0.6 then y = ty; st.vely = 0 end
+					moved = true
+				end
+				if moved then set_pan(r, x, y) end
+			end
+		elseif r ~= dragging_region then
 			local moved = false
 			if st.vel ~= 0 then
 				st.off = st.off + st.vel * dt
@@ -171,6 +251,8 @@ local SOFT_CAP, HARD_CAP = 70, 110
 -- and a memory budget: a full-screen painting is 3.5 MB of texture, so count bytes as well as textures
 local BUDGET = 110 * 1024 * 1024
 local tex_bytes, bytes_total = {}, 0
+local tex_dims = {}
+function M.tex_dims(id) local d = tex_dims[id]; if d then return d[1], d[2] end end
 local CHROME = { ui_parchment = true, ui_dark = true, ui_wood = true, ui_frame = true, ui_round = true, ui_circle = true, ui_vignette = true }
 local function evict(cap, include_ui)
 	local i = 1
@@ -219,6 +301,7 @@ function M.texture(id, path)
 		if not made then return nil end
 	end
 	textures[id] = true
+	tex_dims[id] = { img.width, img.height }
 	table.insert(tex_order, id)
 	tex_bytes[id] = need; bytes_total = bytes_total + need
 	return id
@@ -437,7 +520,12 @@ function M.on_input(action)
 		local caught = false
 		-- under a pop-up, only the pop-up's own regions scroll
 		for i, r in ipairs(M.regions) do
-			if i >= (M.modal_from or 1) and r.st.max > 0 and gui.pick_node(r.clip, action.x, action.y) then
+			if i >= (M.modal_from or 1) and r.pan and gui.pick_node(r.clip, action.x, action.y) then
+				if math.abs(r.st.velx) + math.abs(r.st.vely) > 80 then caught = true end
+				r.st.velx, r.st.vely = 0, 0
+				drag = { r = r, x0 = action.x, y0 = action.y, ox0 = r.st.offx, oy0 = r.st.offy, moving = false, samples = { { now(), action.x, action.y } } }
+				dragging_region = r
+			elseif i >= (M.modal_from or 1) and not r.pan and r.st.max > 0 and gui.pick_node(r.clip, action.x, action.y) then
 				-- a touch on a gliding list stops it, and is not a tap
 				if math.abs(r.st.vel) > 60 then caught = true end
 				r.st.vel = 0
@@ -460,6 +548,23 @@ function M.on_input(action)
 		local d = drag
 		drag = nil
 		dragging_region = nil
+		if d and d.moving and d.r.pan then
+			local smp = d.samples
+			local t1, x1, y1 = now(), action.x, action.y
+			local t0, x0, y0 = t1, x1, y1
+			for i = #smp, 1, -1 do
+				t0, x0, y0 = smp[i][1], smp[i][2], smp[i][3]
+				if t1 - t0 > 0.09 then break end
+			end
+			local vx, vy = 0, 0
+			if (t1 - t0) > 0.005 and t1 - smp[#smp][1] <= 0.16 then
+				vx = -(x1 - x0) / (t1 - t0) * 1.1; vy = (y1 - y0) / (t1 - t0) * 1.1
+			end
+			d.r.st.velx = math.max(-5000, math.min(5000, vx)); d.r.st.vely = math.max(-5000, math.min(5000, vy))
+			if pressed then pcall(function() gui.animate(pressed.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end) end
+			pressed = nil
+			return true
+		end
 		if d and d.moving then
 			-- fling: the finger's speed over its last ~90 ms carries on
 			local smp = d.samples
@@ -483,6 +588,27 @@ function M.on_input(action)
 			if b.enabled and b.cb then M.sfx("tap"); b.cb() else M.sfx("deny") end
 		end
 		pcall(function() gui.animate(b.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end)
+		return true
+	elseif drag and drag.r.pan and action.x then
+		local dx, dy = action.x - drag.x0, action.y - drag.y0
+		if not drag.moving and (dx * dx + dy * dy) > DRAG_START * DRAG_START * 2 then
+			drag.moving = true
+			drag.x0, drag.y0 = action.x, action.y
+			drag.ox0, drag.oy0 = drag.r.st.offx, drag.r.st.offy
+			dx, dy = 0, 0
+			if pressed then pcall(function() gui.animate(pressed.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end) end
+		end
+		if drag.moving then
+			local smp = drag.samples
+			table.insert(smp, { now(), action.x, action.y })
+			if #smp > 12 then table.remove(smp, 1) end
+			local st = drag.r.st
+			local x, y = drag.ox0 - dx, drag.oy0 + dy
+			-- past the map's edges it stretches with resistance
+			if x < st.minx then x = st.minx + (x - st.minx) * STRETCH elseif x > st.maxx then x = st.maxx + (x - st.maxx) * STRETCH end
+			if y < st.miny then y = st.miny + (y - st.miny) * STRETCH elseif y > st.maxy then y = st.maxy + (y - st.maxy) * STRETCH end
+			set_pan(drag.r, x, y)
+		end
 		return true
 	elseif drag and action.y then
 		-- finger moving: past a small threshold it's a scroll, not a tap

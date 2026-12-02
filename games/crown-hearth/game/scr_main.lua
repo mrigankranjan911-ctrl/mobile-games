@@ -423,6 +423,58 @@ function app.objective()
 	return story.title() .. ": " .. story.objective()
 end
 
+-- 1.4: Greater Highcrown - a map to drag about, every great building on its own site, the city growing
+-- from stone to marble as the King builds. Returns the living map's updater.
+local HS = require("game.hcsites")
+local HC_SITE_ORDER = {}
+for id, s_ in pairs(HS) do if type(s_) == "table" and s_.w then table.insert(HC_SITE_ORDER, id) end end
+table.sort(HC_SITE_ORDER, function(a, b) return HS[a].y < HS[b].y end)
+local function hc_img(name, x, y, w, anchor_bottom)
+	local tid = "hcb_" .. name
+	local t = ui.texture(tid, "/assets/hcb/" .. name .. ".png")
+	local tw, th = ui.tex_dims(tid)
+	if not (t and tw) then return nil end
+	local h = w * th / tw
+	ui.img(t, x - w / 2, anchor_bottom and (y - h) or y, w, h)
+	return h
+end
+local function draw_hc_map(st)
+	local HB = sim.hcbuild
+	local G = st.realm and st.realm.reign
+	ui.box(-200, -400, 1120, 2080, vmath.vector4(0.16, 0.14, 0.11, 1))
+	-- start the view on the palace and the market
+	ui.pan_begin("hc_map", HS.W, HS.H, 690, 700, 0, 200, 720, 930)
+	ui.img(ui.bg_tex(HB.era() == "marble" and "hc_marble" or "hc_stone"), 0, 0, HS.W, HS.H)
+	local lights = {}
+	for _, id in ipairs(HC_SITE_ORDER) do
+		local s_ = HS[id]
+		local spr, over = HB.sprite(id)
+		local by = s_.y + HS.OY
+		if spr then
+			local h = hc_img(spr, s_.x, by, s_.w, true)
+			if h then
+				table.insert(lights, { s_.x - s_.w * 0.18, by - h * 0.35 }); table.insert(lights, { s_.x + s_.w * 0.2, by - h * 0.3 })
+			end
+		end
+		if over then hc_img(over, s_.x + s_.w * 0.32, by + 8, math.min(s_.w * 0.45, 140), true) end
+		-- an empty site the King may build on: the builder's mark
+		if G and not spr and HB.BY[id] then
+			local d, what, cost, seasons, ok = HB.next(id)
+			if what then
+				ui.button("", s_.x - 50, by - 110, 100, 100, function() app.go("build", { site = id }) end, { style = "ghost", name = "site_" .. id })
+				local ring = ui.icon("circle", s_.x, by - 60, 56, ok and vmath.vector4(0.95, 0.8, 0.35, 0.9) or vmath.vector4(0.4, 0.36, 0.3, 0.85))
+				if ok then gui.animate(ring, "scale", vmath.vector3(1.2, 1.2, 1), gui.EASING_INOUTSINE, 1.1, 0, nil, gui.PLAYBACK_LOOP_PINGPONG) end
+				ui.img(ui.ui_tex("np_crane"), s_.x - 20, by - 80, 40, 40)
+			end
+		end
+	end
+	-- what the Crown has built shows: more wagons for a bigger caravanserai, crowds when the realm prospers
+	local crowd = G and (G.prosperity / 60) or 0.8
+	if G and G.crisis and G.crisis.id == "plague" then crowd = 0.2 end
+	local H = HB.H()
+	return livemap.draw(st.slot, "capital", nil, { crowd = crowd, ships = G and sim.reign.ships() or 0, quarters = H and H.quarters or 0, lights = lights })
+end
+
 SC.map = function()
 	local st = S()
 	if st.slot > st.slots_max then app.end_week() return end
@@ -431,14 +483,7 @@ SC.map = function()
 	local city = app.city()
 	local live
 	if city == "capital" then
-		local base = ui.bg_tex("capital_1")
-		ui.img(base, -120, -213, 960, 1706, vmath.vector4(0.35, 0.33, 0.3, 1))
-		ui.img(base, 0, 0, 720, 1280)
-		-- what the Crown has built shows: more wagons for bigger caravan yards, crowds when the realm prospers
-		local G = st.realm and st.realm.reign
-		local crowd = G and (G.prosperity / 60) or 0.8
-		if G and G.crisis and G.crisis.id == "plague" then crowd = 0.2 end
-		live = livemap.draw(st.slot, "capital", nil, { crowd = crowd, ships = G and sim.reign.ships() or 0 })
+		live = draw_hc_map(st)
 	elseif app.on_light() then
 		local L = sim.cities.LIGHT[city]
 		local base = ui.bg_tex(L.bg)
@@ -461,7 +506,7 @@ SC.map = function()
 		ui.img(ui.bg_tex("map"), 0, 0, 720, 1280)
 		live = livemap.draw(st.slot)
 	end
-	hud()
+	if city ~= "capital" then hud() end
 	local s = story.step()
 	for _, l in ipairs(app.locations()) do
 		local ok = sim.can_enter(l.id)
@@ -501,6 +546,18 @@ SC.map = function()
 		if is_obj then
 			local st_ = ui.icon("i_star", l.x, l.y - 46, 44, C.gold)
 			gui.animate(st_, "position.y", gui.get_position(st_).y + 14, gui.EASING_INOUTSINE, 0.7, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+		end
+	end
+	if city == "capital" then
+		ui.pan_end()
+		hud()
+		-- the King's builder, beside the throne
+		if st.realm and st.realm.reign then
+			ui.button("", 12, 276, 108, 96, function() app.go("build", {}) end, { style = "ghost", name = "map_build" })
+			ui.icon("circle", 66, 314, 70, vmath.vector4(0.12, 0.09, 0.06, 0.85))
+			ui.img(ui.ui_tex("np_crane"), 38, 286, 56, 56)
+			ui.panel("dark", 8, 346, 116, 34)
+			ui.text("Build", 8, 349, 116, { font = F.small, align = "center", color = C.gold })
 		end
 	end
 	-- objective banner (under the HUD, clear of the castle)
@@ -590,10 +647,11 @@ local ACTIVITIES_CAPITAL = {
 	market = { { "Trade (haggle)", "trade" }, { "Shop", "shop", free = true }, { "The workshops", "commission", free = true } },
 	tavern = { { "Play dice", "dice" }, { "Hear the gossip", "gossip" } },
 	chapel = { { "Pray", "pray" }, { "Give alms (5c)", "alms" } },
-	guild = { { "Joust", "joust" }, { "Spar", "spar" } },
+	guild = { { "Quest board", "quests" }, { "Spar", "spar" } },
 	forest = { { "Watch the caravans", "ships" }, { "Ride abroad", "travel", free = true } },
+	queens = { { "Sit with the ladies", "ladies" }, { "Household", "household", free = true } },
 	gardens = { { "Walk the rose paths", "stroll" }, { "Cut roses (a gift)", "roses" } },
-	arena = { { "Fight in the pit", "pit" }, { "Bet on a bout (10c)", "bet" } },
+	arena = { { "Fight in the pit", "pit" }, { "Bet on a bout (10c)", "bet" } },     -- (1.4: replaced by the season's programme)
 	baths = { { "Soak in the hot pools", "bathe" }, { "Hear the gossip", "gossip" } },
 	theatre = { { "See the play", "play" }, { "Take a private box (20c)", "box" } },
 }
@@ -611,6 +669,21 @@ local ACTIVITIES = {
 	castle = { { "Pay respects", "respects" }, { "Petition the King", "petition", free = true } },
 	forest = { { "Hunt", "hunt" }, { "Explore", "explore" } },
 }
+
+-- 1.4: the arena (the Colosseum, once built) has a programme for each season
+local ARENA_BEASTS = { "wolf", "boar", "bear", "spider", "harpy", "ogre", "manticore", "basilisk", "wyvern", "minotaur" }
+local function arena_acts()
+	local HB = sim.hcbuild
+	local p = HB.programme() or HB.PROGRAMME.summer
+	local acts
+	if p.id == "beasts" then acts = { { "Hunt a beast on the sand", "beast" }, { "Bet on the hunters (10c)", "bet" } }
+	elseif p.id == "sea" then acts = { { "Watch the sea-fight", "seafight" }, { "Bet on a galley (10c)", "bet" } }
+	elseif p.id == "war" then acts = { { "Lead a side in the war games", "wargames" }, { "Bet on a bout (10c)", "bet" } }
+	elseif p.id == "champions" then acts = { { "Ride in the tourney", "joust" }, { "Bet on a knight (10c)", "bet" } }
+	else acts = { { "Fight in the games", "pit" }, { "Bet on a bout (10c)", "bet" } } end
+	if HB.active() then table.insert(acts, { "Hold the games (" .. (HB.built("colosseum") and 300 or 150) .. " crowns)", "host", free = true }) end
+	return acts
+end
 
 local function do_activity(loc, id)
 	local st = S()
@@ -726,8 +799,42 @@ local function do_activity(loc, id)
 		app.msg("You watch the caravans roll in at dusk: Goldhaven spice, Saltcoast salt, Varrow iron, silk from the Amber Reach. Camels, mules, shouting drovers - a kingdom's wealth on wheels. (Condition +20)", "good", "The caravan yards")
 	elseif id == "joust" then
 		done()
-		sim.start_combat("mercenary", { kind = "spar", name = "A knight of the lists", tier = math.max(2, math.floor(st.player.level / 3)) })
+		if app.on_capital() then
+			sim.start_combat("mercenary", { kind = "tourney", name = "A champion of the lists", tier = 3, power = st.player.level + 1 })
+		else
+			sim.start_combat("mercenary", { kind = "spar", name = "A knight of the lists", tier = math.max(2, math.floor(st.player.level / 3)) })
+		end
 		app.go("combat", {})
+	elseif id == "beast" then
+		-- a beast about your own match, from the bestiary
+		done()
+		local best, bd
+		for _, f in ipairs(ARENA_BEASTS) do
+			local d = math.abs(D.ENEMIES[f].level - st.player.level)
+			if not bd or d < bd or (d == bd and math.random() < 0.5) then best, bd = f, d end
+		end
+		sim.start_combat(best, { kind = "pit", name = "The " .. D.ENEMIES[best].name:lower() .. " of the games", power = D.ENEMIES[best].level })
+		app.go("combat", {})
+	elseif id == "wargames" then
+		done()
+		sim.start_combat(sim.pick({ "mercenary", "deserter", "orc", "robber_knight" }), { kind = "pit", name = "The other side's captain", tier = 3, power = st.player.level })
+		app.go("combat", {})
+	elseif id == "seafight" then
+		done()
+		st.player.condition = math.min(100, st.player.condition + 10)
+		if st.realm and st.realm.reign then st.realm.reign.stress = math.max(0, st.realm.reign.stress - 6) end
+		sim.gain_renown(3); sim.gain_xp(6)
+		app.msg("The river roars through the sluices and the arena becomes a lake. Two galleys ram, grapple and burn while fifty thousand people scream themselves hoarse. Nobody will talk of anything else for a month.\n\n(Condition +10, renown +3" .. (st.realm and st.realm.reign and ", stress -6" or "") .. ")", "good", "A sea-fight")
+	elseif id == "host" then
+		local t, m = sim.hcbuild.host(); app.save(); app.msg(t, m, "The games")
+	elseif id == "ladies" then
+		done()
+		local warmed = {}
+		for _, n in ipairs(sim.people_at(loc)) do
+			if n.status == "spouse" or n.concubine then sim.add_affection(n, 3); table.insert(warmed, n.first) end
+		end
+		if st.realm and st.realm.reign then st.realm.reign.stress = math.max(0, st.realm.reign.stress - 5) end
+		app.msg("An evening of music, wine and quarrels gently settled. " .. (#warmed > 0 and (table.concat(warmed, ", ") .. " glow" .. (#warmed == 1 and "s" or "") .. " at the attention.") or "The court is quiet tonight.") .. "\n\n(Affection +3" .. (st.realm and st.realm.reign and ", stress -5" or "") .. ")", "love", "The Queen's Court")
 	elseif id == "stroll" or id == "play" or id == "box" then
 		-- the gardens and the playhouse: everyone here who might fancy you warms to you a little
 		if id == "box" then
@@ -831,7 +938,9 @@ SC.location = function(a)
 	end
 	-- activities
 	local acts
-	if app.on_capital() then acts = ACTIVITIES_CAPITAL[a.loc] or {}
+	if app.on_capital() then
+		acts = ACTIVITIES_CAPITAL[a.loc] or {}
+		if a.loc == "arena" then acts = arena_acts() end
 	elseif app.on_light() then
 		acts = ACTIVITIES_LIGHT[a.loc] or {}
 		-- the house's own feast or tourney, if you came for it

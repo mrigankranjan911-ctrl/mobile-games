@@ -8,6 +8,7 @@ local RM = require("game.realm")
 local RG = require("game.reign")
 local IT = require("game.items")
 local VI = require("game.visitors")
+local HB = require("game.hcbuild")
 PV.war = WAR
 
 local M = {}
@@ -182,6 +183,7 @@ end
 
 M.new_npc = new_npc
 M.visitors = VI
+M.hcbuild = HB
 local function compatible_pair(a, b) return a.likes[b.sex] and b.likes[a.sex] end
 local function link_couple(a, b, married)
 	a.partner = b.id; b.partner = a.id; a.married = married; b.married = married
@@ -672,6 +674,21 @@ function M.call_home(n)
 	return "You send word. " .. pro .. " will be waiting at your home for the rest of the " .. (S.act >= 2 and "season" or "week") .. "." .. extra, "love"
 end
 
+-- 1.4: the royal household's day in Highcrown. By day each goes where her tastes take her; at evening the
+-- wives and concubines gather at the Queen's Court (the palace, until it is built) and lovers come to your townhouse.
+local HAUNT_VALUE = { wealth = "market", honour = "castle", faith = "chapel", freedom = "gardens", family = "gardens", power = "castle", learning = "chapel", courage = "arena" }
+local HAUNT_TEMPER = { warm = "market", proud = "castle", shy = "gardens", fiery = "arena", calculating = "market", cheerful = "theatre", stern = "chapel", curious = "baths" }
+function M.hc_routine(n, sl)
+	if sl >= 4 then
+		if n.status == "spouse" or n.concubine then return HB.built("queens") and "queens" or "castle" end
+		return "home"
+	end
+	local a = HAUNT_VALUE[n.value or ""] or "market"
+	local b = HAUNT_TEMPER[n.temper or ""] or "gardens"
+	local where = (sl == 1) and a or (sl == 3 and b or ((n.id % 2 == 0) and "market" or b))
+	return CT.remap("capital", where, sl, n.id)
+end
+
 function M.people_at(loc)
 	local out = {}
 	local sl = math.min(S.slot, 5)
@@ -690,6 +707,8 @@ function M.people_at(loc)
 			elseif visiting then where = (n.role == "queen" or sl >= 4) and "home" or ({ "chapel", "market", "forest" })[sl]
 			elseif touring then
 				if n.visit_city == city then where = CT.remap(city, n.sched[sl] == "home" and "castle" or n.sched[sl], sl, n.id) end
+			elseif city == "capital" and n.city == "capital" and S.realm and (n.status == "spouse" or n.concubine or (n.status == "lover" and not n.partner)) then
+				where = M.hc_routine(n, sl)
 			elseif (n.city or "vale") == city then
 				if home_here and M.household_present(n, sl) and (n.status == "spouse" or n.status == "lover" or n.concubine or n.role == "steward") then
 					where = "home"
@@ -908,7 +927,7 @@ function M.contract_offers(level)
 				local gg = M.GRADES[GRADE_IX[gid]]
 				table.insert(out, {
 					id = q.id, name = q.name, foe = q.foe, tier = foe.tier, loot = gid == "deadly" and q.loot or nil, grade = gid, stars = gg.stars, power = P, foe_name = foe.name,
-					coin = math.floor((10 + P * 7 + rnd(0, 6)) * gg.pay), renown = math.floor((1 + P * 0.8) * gg.pay), xp = math.floor((15 + P * 9) * gg.pay),
+					coin = math.floor((10 + P * 7 + rnd(0, 6)) * gg.pay * (S.realm and S.realm.reign and HB.contract_mult() or 1)), renown = math.floor((1 + P * 0.8) * gg.pay), xp = math.floor((15 + P * 9) * gg.pay),
 				})
 			end
 		end

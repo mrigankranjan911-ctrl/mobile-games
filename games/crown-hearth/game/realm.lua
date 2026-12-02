@@ -892,6 +892,7 @@ function M.fight(mine, theirs, tactic, duel_won)
 	local foe_t = M.foe_tactic(mine, theirs)
 	local odds = M.battle_odds(mine, theirs, tactic, foe_t) + (duel_won and 0.1 or 0)
 	local won = chance(odds)
+	if won then S.realm.victories = (S.realm.victories or 0) + 1 end   -- 1.4: a victory worth an arch
 	local loss_w = won and rnd(0.08, 0.18) or rnd(0.25, 0.4)
 	local loss_l = won and rnd(0.3, 0.5) or rnd(0.1, 0.2)
 	local m0, t0 = mine.men, theirs.men

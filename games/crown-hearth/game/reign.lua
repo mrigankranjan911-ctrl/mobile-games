@@ -6,7 +6,8 @@
 local M = {}
 local S, SIM, RM, IN
 
-function M.bind(state, simmod, realm, inmod) S, SIM, RM, IN = state, simmod, realm, inmod end
+local HB = require("game.hcbuild")
+function M.bind(state, simmod, realm, inmod) S, SIM, RM, IN = state, simmod, realm, inmod; HB.bind(state, simmod, M, realm) end
 
 local function clamp(v, lo, hi) if v < lo then return lo elseif v > hi then return hi end return v end
 local function chance(p) return math.random() < p end
@@ -119,7 +120,8 @@ function M.fill(G)
 	G.salary = G.salary or 2
 	G.personal = G.personal or {}
 	G.solved = G.solved or 0
-	if G.decrees_left > 3 then G.decrees_left = 3 end
+	if G.decrees_left > 3 + HB.decree_bonus() then G.decrees_left = 3 + HB.decree_bonus() end
+	HB.H()
 	return G
 end
 
@@ -134,9 +136,7 @@ M.WORKS = {
 	{ id = "lighthouses", name = "Lighthouses on the coast", icon = "np_lighthouse", cost = 450, gives = "Pirates and sea raiders half as often. Sea trade +10%.", houses = { goldhaven = 6, greymere = 4 } },
 	{ id = "granary", name = "Royal granaries", icon = "np_granary", cost = 400, gives = "The grain store doubles. Famine cannot break the realm. The people +4.", houses = { greenvale = 6 } },
 	{ id = "post", name = "Royal post riders", icon = "np_post", cost = 300, gives = "Word of trouble travels fast: forces you send +10% to win. Stability +3." },
-	{ id = "mint", name = "The royal mint", icon = "np_mint", cost = 600, gives = "Good coin, honestly struck: all exchequer income +8%.", houses = { goldhaven = 4 } },
-	{ id = "hospitals", name = "Houses of healing", icon = "np_hospital", cost = 450, gives = "Plague is far less deadly. The people +5. You heal faster.", houses = { greenvale = 4 } },
-	{ id = "university", name = "A royal university", icon = "np_university", cost = 550, gives = "Scholars from four kingdoms. Prosperity +6, legitimacy +4.", houses = { silverwood = 6 } },
+	-- (1.4: the mint, the houses of healing and the university are Highcrown's own buildings now - see hcbuild)
 	{ id = "barracks", name = "Royal barracks", icon = "np_barracks", cost = 500, gives = "Levies cost 20% less to keep. Forces you send +5% to win.", houses = { stonewatch = 6 } },
 	{ id = "walls", name = "New walls for Highcrown", icon = "np_walls", cost = 600, gives = "Stability +5. Rebels need far more men to beat you." },
 }
@@ -297,10 +297,13 @@ function M.ledger()
 	local upkeep = 0
 	for _ in pairs(G.np) do upkeep = upkeep + 10 end
 	for _, c in ipairs(M.CITY) do upkeep = upkeep + (G.city[c.id] or 0) * 10 end
+	upkeep = upkeep + HB.count() * 8
 	if upkeep > 0 then table.insert(out, { "Upkeep of the city and the great works", upkeep }) end
 	local pens = 0
 	for _ in pairs(G.offices) do pens = pens + 40 end
 	if pens > 0 then table.insert(out, { "Offices and pensions", pens }) end
+	local rents = HB.rents()
+	if rents > 0 then table.insert(inc, #inc, { "Rents of the new quarters", rents }) end
 	local net = 0
 	for _, x in ipairs(inc) do net = net + x[2] end
 	for _, x in ipairs(out) do net = net - x[2] end
@@ -1024,7 +1027,7 @@ function M.season()
 	if not G then return lines end
 	M.fill(G)
 	G.seasons = G.seasons + 1
-	G.decrees_left = 3
+	G.decrees_left = 3 + HB.decree_bonus()
 	local R = S.realm
 	-- the exchequer
 	local inc, out, net, food = M.ledger()
@@ -1058,6 +1061,7 @@ function M.season()
 		table.insert(lines, { t = "The Crown is in debt. Unpaid soldiers grumble; creditors circle.", k = "bad" })
 	end
 	works_tick(lines)
+	HB.tick(lines)
 	-- the crisis in hand, the troubles in the duchies, and the long anger of the houses
 	crisis_resolve(lines)
 	troubles_tick(lines)
@@ -1066,6 +1070,7 @@ function M.season()
 	if not G.crisis and chance(0.16 + (100 - G.stability) / 500) then
 		local id = pick(M.CRISIS_ORDER)
 		if id == "famine" and M.built("granary") and chance(0.5) then id = "flood" end
+		if id == "plague" and HB.built("fountains") and chance(0.5) then id = "feud" end
 		G.crisis = { id = id }
 		table.insert(lines, { t = "A crisis: " .. M.CRISES[id].title .. ".", k = "bad" })
 	end
@@ -1087,18 +1092,24 @@ function M.season()
 	local years = math.floor(G.seasons / 4)
 	local legit_base = math.min(95, (LEGIT[G.how] or 50) + years * 3 + ((G.projects.cathedral or 0) * 6) + (M.built("university") and 4 or 0) + math.min(10, (G.solved or 0)))
 	local pros_base = math.min(95, 38 + math.floor(built * 4) + math.floor(G.stability / 8))
+	local hb = HB.dial_bonus()
+	legit_base, pros_base = math.min(97, legit_base + hb.legit), math.min(97, pros_base + hb.pros)
 	local function drift(key, target, rate) G[key] = clamp(G[key] + math.floor((target - G[key]) * rate + (target > G[key] and 0.5 or -0.5)), 0, 100) end
 	-- stability: the houses' mood, the troubles on the roads and the walls you have built
 	local stab_base = clamp(48 + math.floor(avg / 4) - restless * 4 - #G.troubles * 3 + (G.people > 65 and 4 or (G.people < 30 and -8 or 0)) +
-		(M.built("walls") and 5 or 0) + (M.built("post") and 3 or 0), 5, 92)
+		(M.built("walls") and 5 or 0) + (M.built("post") and 3 or 0) + hb.stab, 5, 95)
 	drift("stability", stab_base, 0.2)
 	drift("legitimacy", legit_base, 0.12)
 	drift("prosperity", pros_base, 0.15)
-	drift("people", 48 + (M.built("granary") and 4 or 0) + (M.built("hospitals") and 5 or 0) + (M.built("resthouses") and 3 or 0), 0.12)
+	drift("people", math.min(95, 48 + (M.built("granary") and 4 or 0) + (M.built("hospitals") and 5 or 0) + (M.built("resthouses") and 3 or 0) + hb.people), 0.12)
 	G.prosperity = clamp(G.prosperity - (G.crisis and 2 or 0) - #G.troubles, 0, 100)
 	-- ruling wears on you every season; crises, troubles and debt wear faster
 	G.stress = clamp(G.stress + 4 + (G.crisis and 6 or 0) + #G.troubles + (G.treasury < 0 and 4 or 0) + #SIM.spouses() + math.floor(#RM.concubines() / 2), 0, 100)
 	if M.built("hospitals") then S.player.hp = SIM.maxhp() end
+	if HB.built("queens") then
+		for _, n in ipairs(SIM.spouses()) do SIM.add_affection(n, 3) end
+		for _, n in ipairs(RM.concubines()) do SIM.add_affection(n, 3) end
+	end
 	if G.stress >= 80 then
 		local p = S.player
 		p.condition = clamp(p.condition - 25, 0, 100)
