@@ -412,9 +412,9 @@ function M.visiting(id)
 end
 
 ------------------------------------------------------------------------------
--- marriage: up to three wives, five concubines
+-- marriage: up to four wives, five concubines (1.3.1: four, and concubines from Act 2)
 ------------------------------------------------------------------------------
-M.MAX_WIVES, M.MAX_CONCUBINES = 3, 5
+M.MAX_WIVES, M.MAX_CONCUBINES = 4, 5
 function M.concubines()
 	local out = {}
 	for _, n in ipairs(S.npcs) do if n.alive and n.concubine then table.insert(out, n) end end
@@ -428,6 +428,8 @@ function M.old_king_gone()
 end
 -- whose consent a woman of high birth needs to live under your roof, and whether she has it
 function M.family_consent(n)
+	-- before the realm opens (Act 2) there is no one to ask but the King
+	if not S.realm and n.group ~= "royal" then return false, "Her family will not hear of it - not while you are only a governor" end
 	if n.duchy then
 		local h = S.realm.houses[n.duchy]
 		if h.redline then return false, M.HOUSES[n.duchy].name .. " will never consent" end
@@ -447,7 +449,7 @@ function M.family_consent(n)
 	return true
 end
 function M.can_concubine(n)
-	if not S.realm or n.status ~= "lover" or n.concubine then return false, nil end
+	if (S.act or 1) < 2 or n.status ~= "lover" or n.concubine then return false, nil end
 	-- a reigning duke or a foreign queen keeps her own court
 	if n.role == "duke" or n.role == "foreign_ruler" or n.role == "elf_queen" or n.role == "king" then return false, "She rules in her own right" end
 	if #M.concubines() >= M.MAX_CONCUBINES then return false, "You keep five already" end
@@ -465,7 +467,7 @@ function M.can_concubine(n)
 	return true
 end
 function M.take_concubine(n)
-	if not S.realm then return "", "info" end
+	if (S.act or 1) < 2 then return "", "info" end
 	local ok, why = M.can_concubine(n)
 	if not ok then return why or "No.", "bad" end
 	n.concubine = true
@@ -485,7 +487,7 @@ end
 function M.match_needs(n)
 	local id = n.duchy
 	local needs = {}
-	if #SIM.spouses() >= M.MAX_WIVES then table.insert(needs, "you already have three wives") return needs end
+	if #SIM.spouses() >= M.MAX_WIVES then table.insert(needs, "you already have four wives") return needs end
 	if n.affection < 55 then table.insert(needs, n.first .. "'s affection 55 (now " .. math.floor(n.affection) .. ")") end
 	if id then
 		local h = S.realm.houses[id]

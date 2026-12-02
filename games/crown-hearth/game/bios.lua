@@ -146,7 +146,9 @@ M.BIO = {
 }
 
 function M.bio(n)
-	return n and n.p and M.BIO[n.p]
+	if not (n and n.p) then return nil end
+	-- visitors (1.3.1) keep their stories with the rest of their data
+	return M.BIO[n.p] or require("game.visitors_data").BIO[n.p]
 end
 
 return M

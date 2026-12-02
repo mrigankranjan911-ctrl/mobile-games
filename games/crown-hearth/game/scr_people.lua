@@ -238,7 +238,9 @@ SC.profile = function(a)
 			local def = r and sim.cities.loc_def(city, r)
 			table.insert(where, D.SLOTS[i]:sub(1, 3) .. ": " .. ((l == "home" or not def) and "at home" or def.name))
 		end
-		table.insert(lines, "Lives in " .. sim.city_name(city) .. (n.concubine and " (your concubine)" or "") .. ". Usually: " .. table.concat(where, ", "))
+		local vl = sim.visitors.profile_line(n)
+		if vl then table.insert(lines, vl .. (n.city ~= "away" and (" Usually: " .. table.concat(where, ", ")) or ""))
+		else table.insert(lines, "Lives in " .. sim.city_name(city) .. (n.concubine and " (your concubine)" or "") .. ". Usually: " .. table.concat(where, ", ")) end
 	end
 	-- their story first, then what you know: scrolls if it runs long
 	ui.panel("parchment", 24, y, 672, 1250 - y)
@@ -335,7 +337,7 @@ SC.people = function(a)
 		ui.button("", 24, y, 672, 110, function() app.go("profile", { id = n.id, back = { name = "people", args = a } }) end, { style = "parchment" })
 		ui.portrait(n.p, 40, y + 12, 86)
 		ui.ink(sim.full_name(n), 146, y + 14, 400, { fit = true, font = F.bold })
-		ui.ink(n.prof .. " - " .. status_text(n), 146, y + 54, 440, { fit = true, font = F.small, color = C.ink2 })
+		ui.ink(n.prof .. " - " .. (sim.visitors.away(n) and ("gone home to " .. n.visitor) or status_text(n)), 146, y + 54, 440, { fit = true, font = F.small, color = C.ink2 })
 		ui.ink(tostring(n.affection), 590, y + 30, 90, { font = F.head, align = "right", color = n.affection >= 0 and vmath.vector4(0.15, 0.4, 0.1, 1) or vmath.vector4(0.55, 0.12, 0.08, 1) })
 	end
 	if pages > 1 then

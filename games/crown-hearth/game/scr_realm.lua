@@ -384,7 +384,7 @@ SC.paths = function()
 	local votes, yes = RM.seal_vote("abdication")
 	local claim = (R.claim or 0) > 0
 	for _, n in ipairs(sim.spouses()) do if n.role == "princess" or n.royal_blood then claim = true end end
-	card("Marriage and the seals", "Wives " .. wives .. " / 3, concubines " .. conc .. " / 5. " ..
+	card("Marriage and the seals", "Wives " .. wives .. " / " .. RM.MAX_WIVES .. ", concubines " .. conc .. " / 5. " ..
 		(claim and "Through your wife you have a claim to the throne. " or "You have no claim yet: marry a princess, or Lady Evangeline of Greymere (royal blood). ") ..
 		"\n\nFive seals of seven and a valid claim can make the King lay down his crown without a drop of blood. Seals that would vote with you now: " .. yes .. " / 7.",
 		{ { "Call the seals", function()

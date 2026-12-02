@@ -88,6 +88,7 @@ end
 -- a person's day, mapped onto the places this city has
 function M.remap(city, where, sl, id)
 	if not where then return nil end
+	if where == "yards" then where = (city == "capital" or city == "east") and "forest" or "market" end
 	if city == "east" then
 		if where == "castle" then return (sl % 2 == 1) and "market" or "tavern" end
 		return where

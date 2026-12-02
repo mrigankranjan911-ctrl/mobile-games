@@ -465,7 +465,12 @@ SC.map = function()
 	local s = story.step()
 	for _, l in ipairs(app.locations()) do
 		local ok = sim.can_enter(l.id)
-		local here = #sim.people_at(l.id)
+		local folk = sim.people_at(l.id)
+		local here = #folk
+		local wives, concs = 0, 0
+		for _, n in ipairs(folk) do
+			if n.status == "spouse" then wives = wives + 1 elseif n.concubine then concs = concs + 1 end
+		end
 		local is_obj = s and ((s.loc == l.id) or (s.kind == "talk" and (function()
 			for _, n in ipairs(sim.people_at(l.id)) do if n.role == s.role then return true end end end)()))
 		local b = ui.button("", l.x - 60, l.y - 60, 120, 120, function()
@@ -483,6 +488,15 @@ SC.map = function()
 		if here > 0 then
 			ui.icon("i_person", l.x + lw / 2 - 2, l.y + 18, 26, C.text)
 			ui.text(tostring(here), l.x + lw / 2 + 10, l.y + 4, 40, { font = F.small })
+		end
+		-- your wives and concubines, on the left end of the label
+		local bx = l.x - lw / 2 - 18
+		for _, b in ipairs({ { concs, "C", C.love }, { wives, "W", C.gold } }) do
+			if b[1] > 0 then
+				ui.icon("circle", bx, l.y + 42, 34, b[3])
+				ui.text(b[2] .. (b[1] > 1 and b[1] or ""), bx - 22, l.y + 29, 44, { font = F.small, align = "center", color = C.ink, shadow = false, fit = true })
+				bx = bx - 36
+			end
 		end
 		if is_obj then
 			local st_ = ui.icon("i_star", l.x, l.y - 46, 44, C.gold)
@@ -771,8 +785,13 @@ end
 local function marker(n)
 	if story.wants(n) then return "!", C.gold end
 	if n.request and not n.request.accepted then return "?", C.info end
-	if n.status == "lover" or n.status == "spouse" then return "<3", C.love end
 	return nil
+end
+-- 1.3.1: who she is to you, in the other corner: W a wife, C a concubine, a heart a lover
+local function bond_badge(n)
+	if n.status == "spouse" then return "W", C.gold end
+	if n.concubine then return "C", C.love end
+	if n.status == "lover" then return "<3", C.love end
 end
 
 SC.location = function(a)
@@ -855,6 +874,11 @@ SC.location = function(a)
 		if m then
 			ui.icon("circle", x + 176, y + 24, 46, mc)
 			ui.text(m, x + 153, y + 7, 46, { font = F.bold, align = "center", color = C.ink, shadow = false })
+		end
+		local bb, bc = bond_badge(n)
+		if bb then
+			ui.icon("circle", x + 24, y + 24, 46, bc)
+			ui.text(bb, x + 1, y + 7, 46, { font = F.bold, align = "center", color = C.ink, shadow = false })
 		end
 	end
 	ui.scroll_end(math.ceil(#people / 3) * 300 + 10)

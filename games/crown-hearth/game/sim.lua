@@ -7,6 +7,7 @@ local CT = require("game.cities")
 local RM = require("game.realm")
 local RG = require("game.reign")
 local IT = require("game.items")
+local VI = require("game.visitors")
 PV.war = WAR
 
 local M = {}
@@ -22,7 +23,7 @@ local function shuffle(t) for i = #t, 2, -1 do local j = math.random(i); t[i], t
 M.clamp, M.chance, M.pick, M.rnd, M.shuffle = clamp, chance, pick, rnd, shuffle
 
 function M.state() return S end
-function M.set_state(st) S = st; PV.bind(st); WAR.bind(st, PV); IN.bind(st, M); RM.bind(st, M, IN, PV, WAR); RG.bind(st, M, RM, IN); IT.bind(st, M) end
+function M.set_state(st) S = st; PV.bind(st); WAR.bind(st, PV); IN.bind(st, M); RM.bind(st, M, IN, PV, WAR); RG.bind(st, M, RM, IN); IT.bind(st, M); VI.bind(st, M, PV, RG) end
 M.province = PV
 M.war = WAR
 M.intrigue = IN
@@ -157,7 +158,7 @@ local function new_npc(c)
 		temperament = c.temper or pick(D.TEMPERAMENT_LIST), value = c.value or pick(D.VALUES), desire = pick(D.DESIRE_LIST),
 		secret = pick(D.SECRETS), monogamous = chance(0.72), jealousy = rnd(20, 90), likes = likes,
 		gift_love = gifts[1], gift_like = gifts[2], gift_hate = gifts[3],
-		sched = D.SCHEDULES[sched_key(c.prof)],
+		sched = D.SCHEDULES[c.sched and ("~" .. c.sched) or sched_key(c.prof)],
 		alive = true, met = false, status = "stranger",
 		affection = 0, attraction = 0, trust = 10, respect = 10,
 		dates = 0, seen_week = 0, known = {}, secret_known = false, rival = false,
@@ -180,6 +181,7 @@ local function new_npc(c)
 end
 
 M.new_npc = new_npc
+M.visitors = VI
 local function compatible_pair(a, b) return a.likes[b.sex] and b.likes[a.sex] end
 local function link_couple(a, b, married)
 	a.partner = b.id; b.partner = a.id; a.married = married; b.married = married
@@ -282,7 +284,7 @@ function M.new_game(opts)
 	end
 	S.favour = (opts.bg and opts.bg.fx.favour and math.max(0, opts.bg.fx.favour)) or 0
 	S.city = "vale"
-	PV.bind(S); WAR.bind(S, PV); IN.bind(S, M); RM.bind(S, M, IN, PV, WAR); RG.bind(S, M, RM, IN); IT.bind(S, M)
+	PV.bind(S); WAR.bind(S, PV); IN.bind(S, M); RM.bind(S, M, IN, PV, WAR); RG.bind(S, M, RM, IN); IT.bind(S, M); VI.bind(S, M, PV, RG)
 	local king, queen
 	for _, n in ipairs(S.npcs) do
 		if n.role == "king" then king = n elseif n.role == "queen" then queen = n end
@@ -469,7 +471,7 @@ end
 function M.migrate()
 	S.act = S.act or 1
 	S.favour = S.favour or 0
-	PV.bind(S); WAR.bind(S, PV); IN.bind(S, M); IN.I(); RM.bind(S, M, IN, PV, WAR); RG.bind(S, M, RM, IN); IT.bind(S, M)
+	PV.bind(S); WAR.bind(S, PV); IN.bind(S, M); IN.I(); RM.bind(S, M, IN, PV, WAR); RG.bind(S, M, RM, IN); IT.bind(S, M); VI.bind(S, M, PV, RG)
 	if S.act >= 2 and not S.war then WAR.init(); WAR.sync() end
 	if S.act >= 2 then PV.migrate() end
 	-- anyone added to the cast since this save was made moves into the Vale
@@ -540,7 +542,8 @@ function M.migrate()
 	if king and queen and not king.partner then link_couple(king, queen, true) end
 	if keeper and not keeper.met then
 		M.meet(keeper); keeper.affection = 15; keeper.trust = 35; keeper.status = "acquaintance"
-	end
+	end	-- 1.3.1: the rotating cast
+	VI.migrate()
 end
 
 function M.meet(n)
@@ -1217,13 +1220,17 @@ function M.romance_options(n)
 			local needs = RM.match_needs(n)
 			add("match", "Ask her house for her hand", #needs == 0 and RM.actions_left() > 0, #needs > 0 and needs[1] or "No realm actions left this season")
 		else
-			local full = S.realm and #M.spouses() >= RM.MAX_WIVES
-			add("propose", "Propose marriage", n.affection >= 65 and n.trust >= 55 and not full, full and "You have three wives already" or "Needs affection 65+, trust 55+")
+			local full = #M.spouses() >= RM.MAX_WIVES
+			add("propose", "Propose marriage", n.affection >= 65 and n.trust >= 55 and not full, full and "You have four wives already" or "Needs affection 65+, trust 55+")
 		end
-		if S.realm and not n.concubine then
+		if (S.act or 1) >= 2 and not n.concubine then
 			local ok, why = RM.can_concubine(n)
 			if why ~= nil or ok then add("concubine", "Take her into your household as concubine", ok, why) end
 		end
+	end
+	-- a visitor you're fond of: ask her to make this town her home
+	if VI.can_ask_stay(n) then
+		add("stay", "Ask " .. (n.sex == "f" and "her" or "him") .. " to stay on in " .. CT.name(n.city), true)
 	end
 	if partner then
 		if n.status == "spouse" or n.status == "lover" then
@@ -1257,6 +1264,7 @@ end
 
 function M.romance(n, kind)
 	n.seen_week = S.week
+	if kind == "stay" then return VI.ask_stay(n) end
 	local hb = (M.has_perk("heartbreaker") and 0.2 or 0) + (S.act >= 2 and 0.25 or 0)
 	if kind == "flirt" then
 		local p = M.potential(n)
@@ -1299,12 +1307,17 @@ function M.romance(n, kind)
 	elseif kind == "propose" then
 		local others = M.spouses()
 		if n.partner and n.married then return n.first .. " is still married. They won't leave their spouse - not yet.", "bad" end
-		local political = M.political(n) and S.realm ~= nil
-		local blocked = n.monogamous and #others > 0 and not political
-		if not political then for _, s in ipairs(others) do if s.monogamous then blocked = true end end end
-		if blocked then M.add_affection(n, -8); return n.first .. " will not share a marriage.", "bad" end
-		if political then for _, s in ipairs(others) do if s.monogamous then M.add_affection(s, -8) end end end
-		if S.realm and #others >= RM.MAX_WIVES then return "You already have three wives.", "bad" end
+		if #others >= RM.MAX_WIVES then return "You already have four wives.", "bad" end
+		-- 1.3.1: a commoner's marriage is one man and one woman; a lord's house has room for four wives.
+		-- From Act 2 a woman marries into the house knowing that, and the wives who wanted you alone sulk.
+		local lord = (S.act or 1) >= 2 or (M.political(n) and S.realm ~= nil)
+		if not lord then
+			local blocked = n.monogamous and #others > 0
+			for _, s in ipairs(others) do if s.monogamous then blocked = true end end
+			if blocked then M.add_affection(n, -8); return n.first .. " will not share a marriage." .. (#others > 0 and "\n\n(A lord may keep up to four wives. A farmer's son may not.)" or ""), "bad" end
+		else
+			for _, s in ipairs(others) do if s.monogamous then M.add_affection(s, -8) end end
+		end
 		if chance(M.potential(n) / 100 + 0.1) then
 			n.status = "spouse"
 			if (S.act or 1) >= 2 and M.has_home(M.seat()) then n.city = M.seat(); n.moved_by_player = true end
@@ -1512,7 +1525,12 @@ local function jealousy()
 	local hide = M.eff("cun") * 0.02 + (M.has_perk("discreet") and 0.12 or 0)
 	for _, n in ipairs(partners) do
 		local others
-		if n.status == "spouse" then others = lovers + spouses - 1      -- a monogamous spouse minds anyone else
+		if n.status == "spouse" and (S.act or 1) >= 2 then
+			-- a lord's wives accept each other and the concubines; a mistress on the side is another matter
+			others = 0
+			for _, o in ipairs(partners) do if o.status == "lover" and not o.concubine then others = others + 1 end end
+		elseif n.status == "spouse" then others = lovers + spouses - 1  -- a monogamous spouse minds anyone else
+		elseif n.concubine then others = 0                               -- she knows the household she joined
 		elseif n.promised then others = lovers + spouses - 1             -- she was told she was the only one
 		else others = 0 end                                              -- lovers know they aren't exclusive
 		if n.monogamous and others > 0 and chance(0.07 * others - hide) then
@@ -1690,6 +1708,8 @@ function M.end_week()
 		RG.fetes_tick(summary)
 		if S.realm.reign then for _, l in ipairs(RG.season()) do table.insert(summary, l) end end
 	end
+	-- the turn of a season: visitors go home and others arrive (Act 1 turns a season every 13 weeks)
+	if (S.act or 1) >= 2 or S.week % 13 == 0 then VI.tick() end
 	-- your seat moved (the charter, the crown): bring the household
 	local seat = M.seat()
 	if S.seat_was and S.seat_was ~= seat then

@@ -450,6 +450,13 @@ M.CAST = {
 
 -- Where people spend each slot, by profession keyword: {morning, midday, afternoon, evening, night}
 M.SCHEDULES = {
+	-- visitors (1.3.1): "yards" is the caravan yards in Highcrown, the border bridge in the Eastmarch, the market elsewhere
+	["~trader"] = { "market", "market", "yards", "tavern", "home" },
+	["~farmer"] = { "market", "market", "market", "tavern", "home" },
+	["~player"] = { "home", "market", "tavern", "tavern", "tavern" },
+	["~pilgrim"] = { "chapel", "chapel", "market", "tavern", "home" },
+	["~blade"] = { "guild", "yards", "guild", "tavern", "home" },
+	["~scholar"] = { "chapel", "market", "chapel", "tavern", "home" },
 	King = { "castle", "castle", "castle", "castle", "castle" },
 	Queen = { "castle", "chapel", "castle", "castle", "castle" },
 	Princess = { "castle", "market", "chapel", "castle", "castle" },
