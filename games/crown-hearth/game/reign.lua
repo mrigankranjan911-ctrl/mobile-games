@@ -291,12 +291,17 @@ function M.ledger()
 		for _, x in ipairs(inc) do sum = sum + x[2] end
 		table.insert(inc, { "The royal mint", math.floor(sum * 0.08) })
 	end
-	table.insert(out, { "The palace and the royal household", 260 + (#SIM.spouses() + #RM.concubines()) * 25 + #S.player_children * 10 + #G.captives * 10 })
+	-- 1.4.1: the palace itself (it grows dearer as you rebuild it) and the people who live in it, apart
+	local pl = HB.level("palace")
+	table.insert(out, { "The palace, its guards and servants", 140 + (pl - 1) * 30 + (HB.built("golden_palace") and 60 or 0) })
+	local hh = (#SIM.spouses() + #RM.concubines()) * 20 + #S.player_children * 8 + #G.captives * 8
+	if hh > 0 then table.insert(out, { "Your household (wives, children)", hh }) end
 	table.insert(out, { "The royal army's pay", math.floor(G.army / 10 * M.levy_cost_mult()) })
 	table.insert(out, { "Your salary (to your own purse)", M.SALARY[G.salary].v })
 	local upkeep = 0
 	for _ in pairs(G.np) do upkeep = upkeep + 10 end
-	for _, c in ipairs(M.CITY) do upkeep = upkeep + (G.city[c.id] or 0) * 10 end
+	-- the market, the caravan yards and the guildhall are city buildings now (counted in HB.count)
+	upkeep = upkeep + ((G.city.warehouses or 0) + (G.city.farms or 0)) * 10
 	upkeep = upkeep + HB.count() * 8
 	if upkeep > 0 then table.insert(out, { "Upkeep of the city and the great works", upkeep }) end
 	local pens = 0
@@ -438,7 +443,7 @@ end
 -- out of your own purse: feasts, tourneys, hunts and public weddings (once a season each)
 ------------------------------------------------------------------------------
 M.PERSONAL = {
-	{ id = "feast", name = "Give a royal feast", cost = 150, scene = "ev_royal_ball", text = "Every house that is in the capital dines at your table.",
+	{ id = "feast", name = "Give a royal feast", cost = 150, scene = "ev_royal_ball", text = "The great houses and the friendly courts ride in and dine at your table.",
 		fx = { stress = -8, stability = 2, renown = 3 } },
 	{ id = "tourney", name = "Hold a royal tourney", cost = 250, scene = "ev_tourney", text = "Knights from every duchy, banners, a crowd of thousands. You may ride in it yourself.",
 		fx = { people = 6, stress = -6, renown = 8, houses = { stonewatch = 6, silverwood = 3 } } },
@@ -469,13 +474,26 @@ function M.personal(id)
 	S.coin = S.coin - e.cost
 	G.personal[id] = G.seasons
 	local fx, extra = e.fx, e.text
+	-- 1.4.1: the great houses and the friendly kingdoms ride in for it and stay a few weeks
+	local came = {}
+	if id == "feast" or id == "tourney" or id == "wedding" then came = RM.send_guests() end
+	local function guests()
+		if #came == 0 then return "" end
+		return "\n\nGuests at court for the rest of the season: " .. table.concat(came, ", ") .. "."
+	end
 	if id == "feast" then
 		local h = {}
 		for _, o in ipairs(RM.ORDER) do if RM.visiting(o) then h[o] = 8 end end
 		fx = { stress = -8, stability = 2, renown = 3, houses = h }
+		extra = extra .. guests()
 	elseif id == "tourney" then
 		G.tourneys = (G.tourneys or 0) + 1
 		M.chronicle("Held a royal tourney.")
+		local h = {}
+		for k, v in pairs(e.fx.houses) do h[k] = v end
+		for _, o in ipairs(RM.ORDER) do if RM.visiting(o) then h[o] = (h[o] or 0) + 3 end end
+		fx = { people = e.fx.people, stress = e.fx.stress, renown = e.fx.renown, houses = h }
+		extra = extra .. guests()
 	elseif id == "hunt" then
 		G.hunts = (G.hunts or 0) + 1
 		if chance(0.06) then
@@ -490,7 +508,7 @@ function M.personal(id)
 		local h = {}
 		if n.duchy then h[n.duchy] = 10 end
 		fx = { people = 8, legitimacy = 4, renown = 6, houses = h }
-		extra = "All Highcrown turns out for " .. n.first .. ". Rose petals from every window, wine in the fountains, and a kiss on the cathedral steps the city will talk about for a year."
+		extra = "All Highcrown turns out for " .. n.first .. ". Rose petals from every window, wine in the fountains, and a kiss on the cathedral steps the city will talk about for a year." .. guests()
 		M.chronicle("Wed " .. n.first .. " before the whole city.")
 	end
 	local lines = apply(fx, e.name)
@@ -507,7 +525,7 @@ function M.fetes_tick(lines)
 	for id, f in pairs(R.fetes) do if S.week > f["until"] then R.fetes[id] = nil end end
 	for _, id in ipairs(RM.ORDER) do
 		local h = R.houses[id]
-		if not R.fetes[id] and not h.rebel and not h.seceded and h.opinion > -10 and chance(0.12) then
+		if not R.fetes[id] and not h.rebel and not h.seceded and h.opinion > -10 and chance(0.08) then
 			local kind = chance(0.5) and "tourney" or "feast"
 			R.fetes[id] = { kind = kind, ["until"] = S.week + 12 }
 			table.insert(lines, { t = RM.HOUSES[id].name .. " holds a " .. (kind == "tourney" and "tourney" or "great feast") .. " this season. You are invited (travel there).", k = "info" })
@@ -685,29 +703,50 @@ local function troubles_tick(lines)
 			table.insert(lines, { t = RM.HOUSES[t.house].name .. " finally deals with the " .. def.short .. " alone. It will not forget who did not come.", k = "bad" })
 		end
 	end
-	-- new troubles: about one a season; a bad season brings two or three
-	local bad = chance(0.15)
-	if bad then table.insert(lines, { t = "A bad season: trouble on every road.", k = "bad" }) end
-	for _, id in ipairs(RM.ORDER) do
-		local h = R.houses[id]
-		if not h.rebel and not h.seceded then
-			for _, key in ipairs(M.TROUBLE_ORDER) do
-				local def = M.TROUBLES[key]
-				local open = false
-				for _, t in ipairs(G.troubles) do if t.house == id and t.id == key then open = true end end
-				if (not def.where or def.where[id]) and not open and #G.troubles < 6 then
-					local p = 0.03 + (bad and 0.04 or 0)
-					if h.opinion < 0 then p = p + 0.01 end
-					if G.stability < 40 then p = p + 0.01 end
-					if M.built("watchtowers") then p = p * 0.67 end
-					if (key == "pirates" or key == "invaders") and M.built("lighthouses") then p = p * 0.5 end
-					if key == "bandits" and M.built("roads") then p = p * 0.5 end
-					if chance(p) then
-						local t = { id = key, house = id, sev = 1, age = 0, sex = chance(0.5) and "f" or "m" }
-						table.insert(G.troubles, t)
-						table.insert(lines, { t = "Trouble in " .. RM.HOUSES[id].name .. ": " .. def.name:lower() .. ".", k = "bad" })
+	-- 1.4.1: new troubles - about one or two a year across the whole realm, not one per duchy per season.
+	-- Each season there is one roll for the realm; a bad season (rare) can bring a second. Unhappy houses,
+	-- an unsteady realm and open troubles shift the odds; watchtowers, lighthouses and roads lower them.
+	local p = 0.3
+	if G.stability < 40 then p = p + 0.08 end
+	if M.built("watchtowers") then p = p * 0.67 end
+	local rolls = chance(p) and 1 or 0
+	if rolls == 1 and chance(0.12) then
+		rolls = 2
+		table.insert(lines, { t = "A bad season: trouble on more than one road.", k = "bad" })
+	end
+	for _ = 1, rolls do
+		if #G.troubles >= 4 then break end
+		local pool, total = {}, 0
+		for _, id in ipairs(RM.ORDER) do
+			local h = R.houses[id]
+			if not h.rebel and not h.seceded then
+				for _, key in ipairs(M.TROUBLE_ORDER) do
+					local def = M.TROUBLES[key]
+					local open = false
+					for _, t in ipairs(G.troubles) do if t.house == id then open = true end end
+					if (not def.where or def.where[id]) and not open then
+						local w = 1
+						if h.opinion < 0 then w = w * 1.5 end
+						if (key == "pirates" or key == "invaders") and M.built("lighthouses") then w = w * 0.5 end
+						if key == "bandits" and M.built("roads") then w = w * 0.5 end
+						-- a kind that has just been beaten is less likely to come straight back
+						if G.last_trouble == key then w = w * 0.3 end
+						total = total + w
+						table.insert(pool, { id = id, key = key, w = w })
 					end
 				end
+			end
+		end
+		if total <= 0 then break end
+		local r = math.random() * total
+		for _, c in ipairs(pool) do
+			r = r - c.w
+			if r <= 0 then
+				local def = M.TROUBLES[c.key]
+				table.insert(G.troubles, { id = c.key, house = c.id, sev = 1, age = 0, sex = chance(0.5) and "f" or "m" })
+				G.last_trouble = c.key
+				table.insert(lines, { t = "Trouble in " .. RM.HOUSES[c.id].name .. ": " .. def.name:lower() .. ".", k = "bad" })
+				break
 			end
 		end
 	end

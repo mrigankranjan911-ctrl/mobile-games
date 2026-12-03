@@ -300,7 +300,10 @@ function M.host()
 	local big = M.built("colosseum")
 	local fx = RG.apply({ people = big and 5 or 3, stress = -4 }, "The games")
 	SIM.gain_renown(big and 12 or 6)
-	return "The crowd roars your name. " .. M.programme().text .. "\n\n(" .. table.concat(fx, ", ") .. ")", "good"
+	-- 1.4.1: games in the Colosseum draw the great houses and the neighbouring courts
+	local came = big and RM.send_guests() or {}
+	return "The crowd roars your name. " .. M.programme().text ..
+		(#came > 0 and ("\n\nIn the royal box with you: " .. table.concat(came, ", ") .. ".") or "") .. "\n\n(" .. table.concat(fx, ", ") .. ")", "good"
 end
 -- a captive sent to fight in the games
 function M.captive_to_arena()

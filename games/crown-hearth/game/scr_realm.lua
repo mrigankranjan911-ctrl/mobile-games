@@ -254,7 +254,7 @@ function app.realm_sheet(a)
 				app.popup({ title = o.label, text = o.text .. "\n\nAccept these terms?", buttons = { { "Accept", function() act(RM.take_aid(id, o.id)) end }, { "No" } } })
 			end, acts and RM.aid_ok(id) and not (f.aid and f.aid[o.id]) })
 		end
-		if id ~= "aelthir" then
+		if id ~= "aelthir" or R.reign then
 			table.insert(B, { "Travel there", function() local over = sim.travel(id); app.save(); if over then app.end_week() else app.go("map") end end, true })
 		end
 		for i, b in ipairs(B) do

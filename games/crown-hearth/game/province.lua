@@ -443,7 +443,7 @@ end
 -- what the Eastmarch pays the Crown once you are King (it shows in the exchequer's ledger)
 function M.steward_rents()
 	if not (S.prov and S.prov.steward) then return 0 end
-	return clamp(math.floor(M.ledger().net * 0.25), 120, 300)
+	return clamp(math.floor(M.ledger().net * 0.25), 180, 300)
 end
 
 -- Act 3: a steward runs the Eastmarch for you. No raids to answer, no council to hold:

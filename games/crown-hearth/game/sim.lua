@@ -1235,7 +1235,7 @@ function M.romance_options(n)
 	end
 	if n.status == "lover" then
 		if n.role == "princess" and not (S.realm and S.realm.reign) then add("royal_hand", "Ask the King for her hand", true)
-		elseif S.realm and (n.duchy or n.foreign) then
+		elseif S.realm and (n.duchy or n.foreign or n.role == "elf_princess") then
 			local needs = RM.match_needs(n)
 			add("match", "Ask her house for her hand", #needs == 0 and RM.actions_left() > 0, #needs > 0 and needs[1] or "No realm actions left this season")
 		else
@@ -1725,6 +1725,7 @@ function M.end_week()
 	if S.realm then
 		for _, l in ipairs(RM.season()) do table.insert(summary, l) end
 		RG.fetes_tick(summary)
+		RM.aelthir_tick(summary)
 		if S.realm.reign then for _, l in ipairs(RG.season()) do table.insert(summary, l) end end
 	end
 	-- the turn of a season: visitors go home and others arrive (Act 1 turns a season every 13 weeks)

@@ -26,6 +26,10 @@ M.LIGHT = {
 		desc = "The desert kingdom of the south: oasis palaces, caravans and fine horses.", goods = "amber" },
 	saltcoast = { name = "The Saltcoast", seat = "Lighthouse Keep", bg = "city_saltcoast", banner = "hb_saltcoast", inn = "The Drowned Bell", kind = "foreign",
 		desc = "Island fortresses and a navy that rules the western sea.", goods = "saltcoast" },
+	-- 1.4.1: the elven kingdom beyond the Eastmarch. A King may ride there; its royals come to Highcrown only now and then
+	aelthir = { name = "Aelthir", seat = "The Moonlit Court", bg = "aelthir_court", banner = "hb_aelthir", inn = "The Lantern Glade", kind = "foreign",
+		desc = "The elven kingdom under the silver trees. Queen Sylvaine's court, and her daughters.", goods = "silverwood",
+		bgs = { castle = "aelthir_court", tavern = "loc_forest", market = "city_silverwood" } },
 }
 -- the three places in a light city, on its painting (720x1280)
 M.LIGHT_LOCS = {
@@ -55,13 +59,13 @@ local function light_locs(city)
 	for i, b in ipairs(M.LIGHT_LOCS) do
 		local l = { id = b.id, x = b.x, y = b.y, verb = b.verb, index = i }
 		if b.id == "castle" then
-			l.name = L.seat; l.bg = "throne_room"
+			l.name = L.seat; l.bg = (L.bgs and L.bgs.castle) or "throne_room"
 			l.desc = L.kind == "foreign" and "The royal court. Envoys are received with ceremony." or "The ducal court. The family receives guests here."
 		elseif b.id == "tavern" then
-			l.name = L.inn; l.bg = (city == "goldhaven" or city == "saltcoast" or city == "varrow") and "loc_hc_inn" or "loc_tavern"
+			l.name = L.inn; l.bg = (L.bgs and L.bgs.tavern) or ((city == "goldhaven" or city == "saltcoast" or city == "varrow") and "loc_hc_inn" or "loc_tavern")
 			l.desc = "Rooms, ale and the local gossip."
 		else
-			l.name = L.name .. " market"; l.bg = L.bg
+			l.name = L.name .. " market"; l.bg = (L.bgs and L.bgs.market) or L.bg
 			l.desc = "Local goods you won't find anywhere else."
 		end
 		table.insert(out, l); by[l.id] = l
@@ -158,6 +162,8 @@ function M.destinations(S)
 		for _, id in ipairs({ "greenvale", "stonewatch", "goldhaven", "silverwood", "greymere", "southreach", "varrow", "amber", "saltcoast" }) do
 			table.insert(out, id)
 		end
+		-- a King may ride to the elven court (a governor waits to be invited)
+		if S.realm and S.realm.reign then table.insert(out, "aelthir") end
 	end
 	return out
 end

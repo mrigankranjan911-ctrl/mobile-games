@@ -397,14 +397,111 @@ function M.invite(id)
 	return "The household of " .. M.HOUSES[id].name .. " will be in Highcrown this season.", "good"
 end
 -- the family travels to the capital for the season (the duke, his spouse and his kin)
-function M.send_visit(id)
-	local until_w = S.week + 12
+function M.send_visit(id, weeks)
+	local until_w = S.week + (weeks or 12)
 	for _, n in ipairs(S.npcs) do
 		if n.alive and n.duchy == id and SIM.is_adult(n) and n.status ~= "spouse" and not n.concubine and n.city == id then
-			n.visit_city = "capital"; n.visit_until = until_w
+			n.visit_city = "capital"; n.visit_until = math.max(until_w, (n.visit_city == "capital" and n.visit_until) or 0)
 		end
 	end
 	S.realm.houses[id].visit_season = S.week
+end
+-- 1.4.1: a foreign court sends its princess (and sometimes its queen) to Highcrown
+function M.send_foreign_visit(fid, weeks, with_ruler)
+	local until_w = S.week + (weeks or 12)
+	local sent = false
+	for _, n in ipairs(S.npcs) do
+		if n.alive and n.foreign == fid and n.city == fid and n.status ~= "spouse" and not n.concubine and not n.moved_by_player
+			and (n.role ~= "foreign_ruler" or with_ruler) then
+			n.visit_city = "capital"; n.visit_until = math.max(until_w, n.visit_until or 0)
+			sent = true
+		end
+	end
+	return sent
+end
+-- 1.4.1: the elven royals keep to Aelthir once the realm opens. About one season a year an embassy - a
+-- princess or two, now and then the Queen herself - spends the season in Highcrown. A King can ride to
+-- Aelthir whenever he likes (it is on the travel list once you reign).
+local ELF_SCHED = {
+	elf_queen = { "castle", "castle", "market", "castle", "castle" },
+	elf_princess = { "market", "castle", "tavern", "castle", "castle" },
+}
+local EMBASSY_SCHED = {
+	elf_queen = { "castle", "castle", "gardens", "castle", "castle" },
+	elf_princess = { "gardens", "market", "castle", "theatre", "castle" },
+}
+local function elf_royals()
+	local out = {}
+	for _, n in ipairs(S.npcs) do
+		if n.alive and n.group == "aelthir" and ELF_SCHED[n.role or ""] and n.status ~= "spouse" and not n.concubine and not n.moved_by_player then
+			table.insert(out, n)
+		end
+	end
+	return out
+end
+function M.elves_in_capital()
+	for _, n in ipairs(elf_royals()) do
+		if n.visit_city == "capital" and n.visit_until and S.week <= n.visit_until then return true end
+	end
+	return false
+end
+function M.aelthir_tick(lines)
+	if (S.act or 1) < 3 or not S.realm then return end
+	local R = S.realm
+	local elves = elf_royals()
+	for _, n in ipairs(elves) do
+		if n.city ~= "aelthir" then n.city = "aelthir" end
+		n.sched = ELF_SCHED[n.role]
+	end
+	if #elves == 0 then return end
+	local f = R.foreign.aelthir
+	local p = 0.25
+	if f.rel >= 40 then p = 0.35 elseif f.rel < 0 then p = 0.12 end
+	if f.rel < -30 then p = 0 end
+	if R.elf_last and S.week - R.elf_last <= 13 then p = 0 end   -- never two seasons running
+	if math.random() >= p then return end
+	R.elf_last = S.week
+	local queen, princesses = nil, {}
+	for _, n in ipairs(elves) do if n.role == "elf_queen" then queen = n else table.insert(princesses, n) end end
+	local come = {}
+	if queen and math.random() < 0.34 then table.insert(come, queen) end
+	for i = #princesses, 2, -1 do local j = math.random(i); princesses[i], princesses[j] = princesses[j], princesses[i] end
+	local k = math.min(#princesses, math.random() < 0.5 and 1 or 2)
+	for i = 1, k do table.insert(come, princesses[i]) end
+	if #come == 0 and queen then table.insert(come, queen) end
+	local names = {}
+	for _, n in ipairs(come) do
+		-- this runs as the season ends: they are in Highcrown for the whole of the next one
+		n.visit_city = "capital"; n.visit_until = S.week + 25
+		n.sched = EMBASSY_SCHED[n.role]
+		table.insert(names, (n.role == "elf_queen" and "Queen " or "Princess ") .. n.first)
+	end
+	if lines then
+		table.insert(lines, { t = "An embassy from Aelthir comes to Highcrown for the season: " .. table.concat(names, " and ") .. ".", k = "love" })
+	end
+end
+
+-- a royal feast, tourney or wedding in Highcrown: the duchies and the friendly kingdoms come for it.
+-- Returns the names of the courts that came (for the event text).
+function M.send_guests(weeks)
+	if not S.realm then return {} end
+	local came = {}
+	for _, id in ipairs(M.ORDER) do
+		local h = S.realm.houses[id]
+		if not h.rebel and not h.seceded and not h.redline and h.opinion > -10 then
+			if M.visiting(id) or h.opinion >= 10 or math.random() < 0.6 then
+				M.send_visit(id, weeks)
+				table.insert(came, M.HOUSES[id].name)
+			end
+		end
+	end
+	for _, fid in ipairs({ "varrow", "amber", "saltcoast" }) do
+		local f = S.realm.foreign[fid]
+		if f and f.rel >= 0 and (f.rel >= 20 or math.random() < 0.5) then
+			if M.send_foreign_visit(fid, weeks, f.rel >= 40 or math.random() < 0.3) then table.insert(came, M.FOREIGN[fid].name) end
+		end
+	end
+	return came
 end
 function M.visiting(id)
 	local r = M.ruler(id)
@@ -494,9 +591,10 @@ function M.match_needs(n)
 		if h.opinion < 15 then table.insert(needs, M.HOUSES[id].name .. " opinion 15 (now " .. h.opinion .. ")") end
 		if h.redline then table.insert(needs, M.HOUSES[id].name .. " will never forgive you") end
 	end
-	if n.foreign then
-		local f = S.realm.foreign[n.foreign]
-		if f.rel < 25 then table.insert(needs, M.FOREIGN[n.foreign].name .. " relations 25 (now " .. f.rel .. ")") end
+	if n.foreign or n.role == "elf_princess" then
+		local fid = n.foreign or "aelthir"
+		local f = S.realm.foreign[fid]
+		if f.rel < 25 then table.insert(needs, M.FOREIGN[fid].name .. " relations 25 (now " .. f.rel .. ")") end
 	end
 	return needs
 end
@@ -519,10 +617,12 @@ function M.match(n)
 		if n.royal_blood then S.realm.claim = (S.realm.claim or 0) + 1; terms = terms .. " Her royal blood gives your children a claim to the throne." end
 		-- the others notice
 		M.deed({ courtship = 1 }, "Your marriage to " .. n.first)
-	elseif n.foreign then
-		local f = S.realm.foreign[n.foreign]
+	elseif n.foreign or n.role == "elf_princess" then
+		local fid = n.foreign or "aelthir"
+		local f = S.realm.foreign[fid]
 		f.rel = clamp(f.rel + 40, -100, 100); f.wed = n.id
-		terms = M.FOREIGN[n.foreign].name .. " is now your ally: their aid comes at half the price."
+		if fid == "aelthir" and S.war then S.war.aelthir = math.min(100, (S.war.aelthir or 0) + 15) end
+		terms = M.FOREIGN[fid].name .. " is now your ally: their aid comes at half the price."
 	end
 	SIM.gain_renown(10)
 	SIM.log("You married " .. SIM.full_name(n) .. ".", "love")
