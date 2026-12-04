@@ -11,6 +11,7 @@ signal match_finished(winner: int)
 signal serve_turn(human_serving: bool)
 signal tutorial_event(id: String)
 signal timing_feedback(grade: String)
+signal serve_speed(side: int, kmh: int)
 
 enum St { IDLE, SERVE_READY, TOSS, RALLY, POINT_OVER, MATCH_OVER }
 
@@ -45,6 +46,9 @@ var stats: Array = []
 var longest_rally := 0
 var match_time := 0.0
 var rng := RandomNumberGenerator.new()
+var opponent: Dictionary = {}
+var hst := {}            # your per-match tendencies (for your playing style)
+var _pt_net := [false, false]
 var debug_shots: Array = []   # filled only when debug is on (tests)
 var debug := false
 
@@ -144,7 +148,7 @@ func _build_visuals() -> void:
 	add_child(_cam)
 
 
-func setup(best_of: int, diff: int, surf: String, with_human: bool) -> void:
+func setup(best_of: int, diff: int, surf: String, with_human: bool, opp: Dictionary = {}) -> void:
 	surface = surf
 	difficulty = diff
 	demo = not with_human
@@ -162,9 +166,20 @@ func setup(best_of: int, diff: int, surf: String, with_human: bool) -> void:
 	longest_rally = 0
 	match_time = 0.0
 	faults = 0
+	if opp.is_empty():
+		opp = Styles.OPPONENTS[rng.randi() % Styles.OPPONENTS.size()]
+	opponent = opp
+	names = ["You", opp["short"]]
 	var cpu: Dictionary = TennisAI.LEVELS[diff]
-	players[1].configure(cpu["skill"], cpu["power"], cpu["speed"])
-	ais[1] = TennisAI.new(players[1], self, cpu)
+	var sty: Dictionary = Styles.STYLES[opp["style"]]
+	players[1].configure(cpu["skill"], cpu["power"] * sty["power"], cpu["speed"] * sty["speed"])
+	players[1].serve_pow = sty["pow"]
+	players[1].volley_mult = sty["volley"]
+	ais[1] = TennisAI.new(players[1], self, cpu, opp["style"])
+	hst = {"srv_pts": 0, "srv_won": 0, "ret_pts": 0, "ret_won": 0, "aces": 0, "sv_pts": 0, "net_pts": 0,
+		"ret_winners": 0, "shots": 0, "angles": 0, "winners": 0, "errors": 0, "rally_sum": 0, "pts": 0, "fastest": 0}
+	stats[0]["fastest"] = 0
+	stats[1]["fastest"] = 0
 	if with_human:
 		players[0].configure(HUMAN_LEVEL["skill"], HUMAN_LEVEL["power"], HUMAN_LEVEL["speed"])
 		ais[0] = null
@@ -179,9 +194,12 @@ func setup(best_of: int, diff: int, surf: String, with_human: bool) -> void:
 
 
 ## Test bot: the near player is controlled through the same button interface as a human.
-func enable_press_bot(level: int) -> void:
-	var lv: Dictionary = TennisAI.LEVELS[level]
-	ais[0] = TennisAI.new(players[0], self, lv)
+func enable_press_bot(level: int, style := "baseliner", timing_override := -1.0) -> void:
+	var lv: Dictionary = TennisAI.LEVELS[level].duplicate()
+	if timing_override > 0.0:
+		lv["timing"] = timing_override
+		lv["serve_t"] = timing_override * 0.5
+	ais[0] = TennisAI.new(players[0], self, lv, style)
 	ais[0].press_mode = true
 	human_side = 0
 
@@ -213,12 +231,15 @@ func start_point() -> void:
 			p.position = Vector3(sx * 0.9, 0, zs * (Court.HALF_LEN + 0.3))
 		else:
 			p.position = Vector3(sx * 2.4, 0, zs * (Court.HALF_LEN + 0.7))
+			if ais[s] != null and not ais[s].press_mode:
+				p.position = ais[s].return_spot(deuce, p.position)
 		p.reset_swing()
 	for a in ais:
 		if a:
 			a.on_point_start()
 	if assist_ai:
 		assist_ai.on_point_start()
+	_pt_net = [false, false]
 	_hold_ball()
 	timer = rng.randf_range(0.8, 1.2)
 	serve_turn.emit(srv == human_side and not _bot_human())
@@ -268,19 +289,21 @@ func _strike_serve(aim_x: float) -> void:
 	var err: float = 0.05 - since_apex          # positive = early (ball still rising)
 	if ai != null and not ai.press_mode:
 		err = ai.sample_serve_timing()
+		aim_x = ai.serve_aim(second)
 	# first serve: small sweet spot (pace and placement); second serve: much bigger
-	var sweet: float = (0.01 + 0.045 * p.skill) * (2.4 if second else 1.0)
+	# going for the lines shrinks the sweet spot: aces have to be earned
+	var sweet: float = (0.01 + 0.045 * p.skill) * (2.4 if second else 1.0) * (1.0 - 0.45 * absf(clampf(aim_x, -1.0, 1.0)))
 	var x: float = maxf(0.0, (absf(err) - sweet) / (0.06 if second else 0.035))
 	var grade: String = _timing_grade(err, sweet)
 	var opp_dir: float = -1.0 if s == 0 else 1.0
 	serve_box_x = -signf(p.position.x)
 	var tx: float = serve_box_x * 2.05 + clampf(aim_x, -1.0, 1.0) * (1.25 if second else 1.7)
 	var tz: float = opp_dir * (Court.SERVICE - (1.3 if second else 0.65))
-	var vmax: float = p.power * (1.05 if second else 1.45)
+	var vmax: float = p.power * (1.05 if second else 1.36) * p.serve_pow
 	var clr: float = 0.6 if second else 0.25
 	var g: float = 13.0 if second else 9.81
 	if grade == "PERFECT":
-		vmax *= 1.08
+		vmax *= 1.05
 	if x > 0.0:
 		vmax *= 1.0 - 0.1 * minf(x, 1.0)
 		if err > 0.0:
@@ -303,6 +326,15 @@ func _strike_serve(aim_x: float) -> void:
 		stats[s]["first"] += 1
 	_after_contact(s, ball.pos, true)
 	var spd: float = Vector2(ball.vel.x, ball.vel.z).length()
+	var kmh: int = int(round(ball.vel.length() * 3.6))
+	stats[s]["fastest"] = maxi(int(stats[s].get("fastest", 0)), kmh)
+	if not demo:
+		serve_speed.emit(s, kmh)
+	var recv_ai: TennisAI = ais[1 - s]
+	if recv_ai != null:
+		var land: Vector3 = ball.predict_landing()
+		if land != Vector3.INF:
+			recv_ai.observe_serve(score.is_deuce_side(), land.x, spd)
 	sfx.emit("hit", clampf(spd / 30.0, 0.5, 1.0) * (0.4 if demo else 1.0), rng.randf_range(0.95, 1.08))
 	if s == human_side and not _bot_human():
 		haptic.emit(25)
@@ -387,7 +419,9 @@ func step(dt: float) -> void:
 			var srv2: int = score.server
 			if ais[srv2] != null and -ball.vel.y / ball.g >= ais[srv2].strike_t:
 				if ais[srv2].press_mode:
+					joy = Vector2(ais[srv2].serve_aim(faults == 1), 0.0)
 					press("hit")
+					joy = Vector2.ZERO
 				else:
 					var aim: float = rng.randf_range(-1.0, 1.0)
 					_strike_serve(aim)
@@ -420,7 +454,8 @@ func _move_players(dt: float) -> void:
 			if assist and assist_ai and st == St.RALLY:
 				var help: Vector2 = assist_ai.move_intent(dt)
 				if assist_ai.incoming():
-					intent = (intent + help * 0.5)
+					# less help at the net: volleying should take real reactions
+					intent = (intent + help * (0.25 if absf(players[s].position.z) < 6.5 else 0.5))
 					if intent.length() > 1.0:
 						intent = intent.normalized()
 		if st == St.POINT_OVER:
@@ -472,7 +507,8 @@ func _zone(p: TennisPlayer) -> Dictionary:
 		return {}
 	if h >= 2.0 and h <= 3.3 and absf(lat) <= 1.1 and fwd >= -0.6 and fwd <= 1.2 and absf(p.position.z) < 9.0:
 		return {"fwd": fwd, "lat": lat, "h": h, "smash": true}
-	if h >= 0.12 and h <= 2.25 and absf(lat) <= 1.35 and fwd >= -0.45 and fwd <= 1.5:
+	var reach_lat: float = 1.6 if (is_serve and bounces == 1) else 1.35
+	if h >= 0.12 and h <= 2.25 and absf(lat) <= reach_lat and fwd >= -0.45 and fwd <= 1.5:
 		return {"fwd": fwd, "lat": lat, "h": h, "smash": false}
 	return {}
 
@@ -520,6 +556,15 @@ func _sweet_spot(p: TennisPlayer, info: Dictionary) -> float:
 		sw *= 0.85
 	if Vector2(p.vel.x, p.vel.z).length() > p.max_speed * 0.7:
 		sw *= 0.85
+	if bounces == 0 and not info["smash"]:
+		# volleys: less time, and a dipping ball at your feet is the hardest shot in tennis
+		sw *= 0.8 * p.volley_mult
+		if info["h"] < 0.6:
+			sw *= 0.7
+		if absf(p.position.z) > 4.5:
+			sw *= 0.8
+	if is_serve and bounces == 1:
+		sw *= 0.9       # the return of a serve
 	return sw
 
 
@@ -556,10 +601,14 @@ func _do_hit(s: int, kind: String, info: Dictionary) -> void:
 	var vmax: float
 	var g: float = 14.0
 	var aim := Vector2.ZERO
+	var ai_clr := -1.0
+	var ai_g := -1.0
 	if direct_ai:
-		var t: Vector2 = ai.shot_target(kind, volley, 0.0, absf(ball.pos.z))
-		tx = t.x
-		tz = t.y
+		var t: Dictionary = ai.shot_target(kind, volley, 0.0, absf(ball.pos.z), is_serve)
+		tx = t["tx"]
+		tz = t["tz"]
+		ai_clr = t.get("clr", -1.0)
+		ai_g = t.get("g", -1.0)
 	else:
 		aim = joy if ai == null else ai.bot_aim()
 		if absf(aim.x) > 0.2:
@@ -585,6 +634,12 @@ func _do_hit(s: int, kind: String, info: Dictionary) -> void:
 			clr += 0.25
 		if direct_ai and absf(ball.pos.z) < 9.0 and not volley:
 			vmax *= 1.1
+	if ai_clr > 0.0:
+		clr = ai_clr
+	if ai_g > 0.0:
+		g = ai_g
+	if volley and not direct_ai:
+		vmax = p.power * 0.8
 	if grade == "PERFECT":
 		vmax *= 1.08
 	elif x > 0.0:
@@ -603,6 +658,15 @@ func _do_hit(s: int, kind: String, info: Dictionary) -> void:
 	tx += rng.randfn(0.0, resid)
 	tz += rng.randfn(0.0, resid)
 	clr += rng.randfn(0.0, 0.05)
+	if s == human_side and not hst.is_empty():
+		hst["shots"] += 1
+		if absf(tx) > 2.8 and absf(tz) < 8.0:
+			hst["angles"] += 1
+		var opp_ai: TennisAI = ais[1 - s]
+		if opp_ai != null and not volley and absf(ball.pos.x) > 1.0:
+			opp_ai.observe_rally_shot(signf(tx) != signf(ball.pos.x))
+	if volley:
+		_pt_net[s] = true
 	ball.vel = Shot.solve(ball.pos, Vector3(tx, Court.BALL_R, tz), clr, vmax * 1.3, g)
 	ball.g = g
 	if debug:
@@ -715,6 +779,7 @@ func _end_point(w: int, reason: String) -> void:
 	timer = 1.6
 	longest_rally = maxi(longest_rally, rally_len)
 	stats[w]["points"] += 1
+	_track_point(w, reason)
 	match reason:
 		"ACE":
 			stats[w]["aces"] += 1
@@ -737,6 +802,100 @@ func _end_point(w: int, reason: String) -> void:
 	sfx.emit("applause", vol, 1.0)
 	if w == human_side:
 		haptic.emit(30)
+
+
+func _track_point(w: int, reason: String) -> void:
+	var srv: int = score.server
+	stats[srv]["srv_pts"] = int(stats[srv].get("srv_pts", 0)) + 1
+	if w == srv:
+		stats[srv]["srv_won"] = int(stats[srv].get("srv_won", 0)) + 1
+	var opp_ai: TennisAI = ais[1]
+	if opp_ai != null and human_side == 0:
+		opp_ai.observe_point(_pt_net[0], reason == "ACE" and w == 0)
+	if hst.is_empty() or human_side < 0:
+		return
+	var h: int = human_side
+	hst["pts"] += 1
+	hst["rally_sum"] += rally_len
+	if _pt_net[h]:
+		hst["net_pts"] += 1
+	if srv == h:
+		hst["srv_pts"] += 1
+		if w == h:
+			hst["srv_won"] += 1
+		if reason == "ACE" and w == h:
+			hst["aces"] += 1
+		if _pt_net[h]:
+			hst["sv_pts"] += 1
+	else:
+		hst["ret_pts"] += 1
+		if w == h:
+			hst["ret_won"] += 1
+			if reason == "WINNER" and rally_len <= 1:
+				hst["ret_winners"] += 1
+	if w == h and (reason == "WINNER" or reason == "ACE"):
+		hst["winners"] += 1
+	if w != h and reason in ["OUT", "NET", "ERROR", "DOUBLE FAULT"]:
+		hst["errors"] += 1
+
+
+## Your playing tendencies in this match, for the style profile.
+func style_features() -> Dictionary:
+	var f := {}
+	var sp: float = maxf(1.0, hst.get("srv_pts", 0))
+	var rp: float = maxf(1.0, hst.get("ret_pts", 0))
+	var pts: float = maxf(1.0, hst.get("pts", 0))
+	f["ace_rate"] = hst.get("aces", 0) / sp
+	f["serve_win"] = hst.get("srv_won", 0) / sp
+	f["sv_rate"] = hst.get("sv_pts", 0) / sp
+	f["net_rate"] = hst.get("net_pts", 0) / pts
+	f["ret_win_rate"] = hst.get("ret_winners", 0) / rp
+	f["return_win"] = hst.get("ret_won", 0) / rp
+	f["rally_avg"] = hst.get("rally_sum", 0) / pts
+	f["win_err"] = hst.get("winners", 0) / maxf(1.0, hst.get("errors", 0))
+	f["angle_rate"] = hst.get("angles", 0) / maxf(1.0, hst.get("shots", 0))
+	return f
+
+
+## Simulates points until the current game / set / match ends, using how each player
+## has actually been doing on serve in this match (blended with a prior).
+func skip(unit: String) -> String:
+	if st == St.MATCH_OVER or score == null:
+		return ""
+	ball.active = false
+	var prior := [0.62, 0.55 + 0.06 * difficulty]   # chance the server wins a point
+	var names_won := [0, 0]
+	var guard := 0
+	while guard < 2000:
+		guard += 1
+		var srv: int = score.server
+		var sp: float = float(stats[srv].get("srv_pts", 0))
+		var sw: float = float(stats[srv].get("srv_won", 0))
+		var p_srv: float = clampf((sw + prior[srv] * 10.0) / (sp + 10.0), 0.3, 0.85)
+		var w: int = srv if rng.randf() < p_srv else 1 - srv
+		stats[srv]["srv_pts"] = int(stats[srv].get("srv_pts", 0)) + 1
+		if w == srv:
+			stats[srv]["srv_won"] = int(stats[srv].get("srv_won", 0)) + 1
+		stats[w]["points"] += 1
+		var res: Dictionary = score.point_won(w)
+		if res["game"]:
+			names_won[w] += 1
+		if res["match"]:
+			break
+		if unit == "game" and res["game"]:
+			break
+		if unit == "set" and res["set"]:
+			break
+	score_changed.emit()
+	faults = 0
+	if score.winner >= 0:
+		st = St.MATCH_OVER
+		match_finished.emit(score.winner)
+		return "match"
+	start_point()
+	if unit == "game":
+		return "Game: " + ("you" if names_won[0] > 0 else str(names[1]))
+	return "Games won: you %d, %s %d" % [names_won[0], names[1], names_won[1]]
 
 
 func _after_point() -> void:

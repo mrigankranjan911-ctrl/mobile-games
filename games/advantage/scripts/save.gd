@@ -6,7 +6,7 @@ const PATH := "user://save.json"
 var data := {
 	"music": true, "sfx": true, "vibration": true, "assist": true,
 	"tutorial_done": false, "format": 1, "difficulty": 1, "surface": 0,
-	"wins": 0, "losses": 0,
+	"wins": 0, "losses": 0, "profile": {},
 }
 
 

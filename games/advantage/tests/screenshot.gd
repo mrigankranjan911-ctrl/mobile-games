@@ -16,11 +16,18 @@ func _process(_dt: float) -> bool:
 		main._start_match()
 		main.game.enable_press_bot(1)
 		main.game.ais[0].on_point_start()
+	if frame == 100:
+		_snap("/tmp/shot_intro.png")
 	if frame == 150:
 		_snap("/tmp/shot_match1.png")
 		print("controls ", main.controls.size, " active ", main.controls.active, " visible ", main.controls.is_visible_in_tree(), " root ", main.ui_root.size)
 	if frame == 260:
 		_snap("/tmp/shot_match2.png")
+	if frame == 330:
+		main._open_skip()
+	if frame == 334:
+		_snap("/tmp/shot_skip.png")
+		main._resume()
 	if frame == 380:
 		_snap("/tmp/shot_match3.png")
 		main._pause()

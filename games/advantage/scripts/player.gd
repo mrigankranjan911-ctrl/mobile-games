@@ -20,6 +20,8 @@ var max_speed := 6.0
 var accel := 32.0
 var skill := 0.6
 var power := 25.0
+var serve_pow := 1.0
+var volley_mult := 1.0
 
 # gameplay swing state
 var swing_t := -1.0

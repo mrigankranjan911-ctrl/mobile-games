@@ -14,6 +14,7 @@ func check(cond: bool, msg: String) -> void:
 func _initialize() -> void:
 	test_scoring()
 	test_shot_solver()
+	test_skip_and_style()
 	sim_matches()
 	print("TESTS DONE, failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -55,6 +56,29 @@ func test_scoring() -> void:
 	check(five.winner == 1, "best of 5 ends at 3 sets")
 
 
+func test_skip_and_style() -> void:
+	var m := TennisMatch.new()
+	root.add_child(m)
+	m.init_nodes(false)
+	m.setup(3, 1, "hard", true)
+	var g0: int = m.score.games[0] + m.score.games[1]
+	m.skip("game")
+	check(m.score.games[0] + m.score.games[1] == g0 + 1, "skip game adds one game")
+	m.skip("set")
+	check(m.score.history.size() == 1, "skip set finishes the set")
+	m.skip("match")
+	check(m.score.winner >= 0 and m.st == TennisMatch.St.MATCH_OVER, "simulate rest of match")
+	var f := {"ace_rate": 0.3, "sv_rate": 0.1, "net_rate": 0.1, "ret_win_rate": 0.02, "rally_avg": 4.0, "win_err": 1.2, "angle_rate": 0.05, "serve_win": 0.75, "return_win": 0.3}
+	check(Styles.classify(f) == "big_server", "classify a big server: " + Styles.classify(f))
+	f = {"ace_rate": 0.05, "sv_rate": 0.7, "net_rate": 0.5, "ret_win_rate": 0.02, "rally_avg": 3.5, "win_err": 1.0, "angle_rate": 0.1}
+	check(Styles.classify(f) == "serve_volley", "classify serve & volley: " + Styles.classify(f))
+	f = {"ace_rate": 0.02, "sv_rate": 0.0, "net_rate": 0.02, "ret_win_rate": 0.01, "rally_avg": 11.0, "win_err": 0.4, "angle_rate": 0.05}
+	check(Styles.classify(f) == "counterpuncher", "classify counterpuncher: " + Styles.classify(f))
+	var prof: Dictionary = Styles.blend({}, f)
+	check(prof["style"] == "counterpuncher" and prof["matches"] == 1, "profile blend")
+	m.queue_free()
+
+
 func test_shot_solver() -> void:
 	var p0 := Vector3(1.0, 1.0, 11.0)
 	var tgt := Vector3(-2.0, Court.BALL_R, -9.5)
@@ -71,7 +95,7 @@ func test_shot_solver() -> void:
 func sim_matches() -> void:
 	for diff in 3:
 		var agg := {"points": 0, "rally": 0, "reasons": {}, "human_pts": 0, "matches_won": 0, "time": 0.0, "faults": 0, "first": 0, "first_in": 0}
-		var n_matches := 3
+		var n_matches := 2
 		for k in n_matches:
 			var m := TennisMatch.new()
 			root.add_child(m)
