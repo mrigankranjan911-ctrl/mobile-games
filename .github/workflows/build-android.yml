@@ -58,3 +58,78 @@ jobs:
         run: |
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "Latest builds" --notes "Auto-built APKs. Download on your phone and install."
           gh release upload latest "${{ matrix.game }}.apk" --clobber
+
+  godot:
+    # Godot games (3D). Export templates are cached between runs.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [advantage]
+    env:
+      GODOT_VERSION: "4.5.1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Godot and Android export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-android
+
+      - name: Install Godot and export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          TPL=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p ~/godot "$TPL"
+          cd ~/godot
+          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          curl -sSL -o godot.zip $BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot && rm godot.zip
+          curl -sSL -o tpl.tpz $BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q tpl.tpz "templates/android*" "templates/version.txt"
+          mv templates/* "$TPL"/ && rm -rf templates tpl.tpz
+          ls -la "$TPL"
+
+      - name: Point Godot at the Android SDK and JDK
+        run: |
+          mkdir -p ~/.config/godot
+          for f in editor_settings-4.5.tres editor_settings-4.tres; do
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_SDK_ROOT" "$JAVA_HOME" > ~/.config/godot/$f
+          done
+          cat ~/.config/godot/editor_settings-4.5.tres
+
+      - name: Export APK
+        working-directory: games/${{ matrix.game }}
+        run: |
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$PWD/signing/release.keystore
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER=$(cat signing/release.alias)
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$(cat signing/release.pass)
+          mkdir -p build
+          # first import can race on preloads; the second one settles it
+          ~/godot/godot --headless --path . --import || true
+          ~/godot/godot --headless --path . --import
+          ~/godot/godot --headless --path . --export-release "Android" build/${{ matrix.game }}.apk
+          ls -la build
+          test -f build/${{ matrix.game }}.apk
+          cp build/${{ matrix.game }}.apk "$GITHUB_WORKSPACE/${{ matrix.game }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.game }}-apk
+          path: ${{ matrix.game }}.apk
+
+      - name: Publish to the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Latest builds" --notes "Auto-built APKs. Download on your phone and install." || true
+          gh release upload latest "${{ matrix.game }}.apk" --clobber

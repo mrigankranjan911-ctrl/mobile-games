@@ -1,6 +1,6 @@
 # mobile-games
 
-Smartphone games built with [Defold](https://defold.com).
+Smartphone games built with [Defold](https://defold.com) (2D) and [Godot](https://godotengine.org) (3D).
 
 Every push to `main` builds Android APKs via GitHub Actions and publishes them to the
 [latest release](../../releases/tag/latest), ready to download and share.
@@ -9,3 +9,4 @@ Every push to `main` builds Android APKs via GitHub Actions and publishes them t
 |---|---|
 | Pipeline test (tap to change colour) | `games/hello-test` |
 | Crown & Hearth: fantasy life sim, from commoner to landholder (prototype) | `games/crown-hearth` |
+| Advantage: tennis career life sim (0.1: match engine prototype, Godot) | `games/advantage` |
