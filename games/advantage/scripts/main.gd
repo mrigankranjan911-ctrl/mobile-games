@@ -4,7 +4,7 @@ extends Node
 
 const FORMATS := [1, 3, 5]
 const FORMAT_NAMES := ["1 set", "Best of 3", "Best of 5"]
-const HELP_TEXT := "[b]Advantage — match preview[/b]\n\nWin points by making the ball bounce twice on your opponent's side, or by forcing them into a mistake.\n\n[b]Run:[/b] drag on the left of the screen.\n[b]HIT:[/b] tap as the ball reaches you. Early = cross-court, late = down the line. Push the stick as you hit to steer. On a high ball near the net, HIT smashes.\n[b]LOB:[/b] a high ball over a player at the net.\n[b]Serve:[/b] tap HIT to toss, tap again near the top. Push the stick left or right to aim.\n\n[b]Scoring:[/b] 15, 30, 40, game. Six games (by two) wins a set; tiebreak at 6–6. The yellow ring shows where the ball will bounce."
+const HELP_TEXT := "[b]Advantage — match preview[/b]\n\nWin points by making the ball bounce twice on your opponent's side, or by forcing them into a mistake.\n\n[b]Run:[/b] drag on the left of the screen.\n[b]Aim:[/b] hold the stick toward where you want the ball to go (left or right; push up for a short angle). No stick = a safe ball through the middle.\n[b]HIT:[/b] tap as the ball reaches you. Timing decides if it lands: early goes into the net, late goes long. PERFECT timing adds pace. On a high ball near the net, HIT smashes.\n[b]Serve:[/b] tap HIT to toss, then tap again right at the top. Early = net, late = long. Aim with the stick.\n\n[b]Scoring:[/b] 15, 30, 40, game. Six games (by two) wins a set; tiebreak at 6–6. The yellow ring shows where the ball will bounce."
 
 var game: TennisMatch
 var layer: CanvasLayer
@@ -21,6 +21,8 @@ var callout_lbl: Label
 var tut_panel: PanelContainer
 var tut_lbl: Label
 var serve_lbl: Label
+var timing_lbl: Label
+var _timing_tw: Tween
 var overlay: ColorRect
 var pause_panel: Control
 var settings_panel: Control
@@ -54,6 +56,7 @@ func _ready() -> void:
 	game.match_finished.connect(_on_match_finished)
 	game.serve_turn.connect(_on_serve_turn)
 	game.tutorial_event.connect(_on_tutorial_event)
+	game.timing_feedback.connect(_on_timing)
 	game.assist = Save.get_v("assist")
 	_compute_insets()
 	_build_ui()
@@ -289,6 +292,13 @@ func _build_hud(root: Control) -> void:
 	tut_panel.add_child(tut_lbl)
 	tut_panel.visible = false
 	hud.add_child(tut_panel)
+	timing_lbl = _label("", 40)
+	timing_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	timing_lbl.offset_top = -480 - bottom_inset
+	timing_lbl.offset_bottom = -420 - bottom_inset
+	timing_lbl.add_theme_constant_override("outline_size", 12)
+	timing_lbl.modulate.a = 0.0
+	hud.add_child(timing_lbl)
 	serve_lbl = _label("Your serve — tap HIT to toss", 30)
 	serve_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	serve_lbl.offset_top = -420 - bottom_inset
@@ -521,6 +531,29 @@ func _on_callout(text: String, kind: String) -> void:
 	_callout_tw.tween_property(callout_lbl, "modulate:a", 0.0, 0.35)
 
 
+func _on_timing(grade: String) -> void:
+	if not in_match:
+		return
+	var col := Color.WHITE
+	match grade:
+		"PERFECT":
+			col = Color(0.45, 1.0, 0.45)
+		"GOOD":
+			col = Color(0.85, 1.0, 0.6)
+		"EARLY", "LATE":
+			col = Color(1.0, 0.8, 0.35)
+		_:
+			col = Color(1.0, 0.45, 0.4)
+	timing_lbl.text = grade
+	timing_lbl.add_theme_color_override("font_color", col)
+	if _timing_tw:
+		_timing_tw.kill()
+	timing_lbl.modulate.a = 1.0
+	_timing_tw = create_tween()
+	_timing_tw.tween_interval(0.6)
+	_timing_tw.tween_property(timing_lbl, "modulate:a", 0.0, 0.3)
+
+
 func _on_match_finished(w: int) -> void:
 	var won: bool = w == game.human_side
 	Save.set_v("wins" if won else "losses", int(Save.get_v("wins" if won else "losses")) + 1)
@@ -550,8 +583,8 @@ func _on_match_finished(w: int) -> void:
 const TUT := [
 	"Drag on the left side to run",
 	"Your serve: tap HIT to toss, then tap again at the top",
-	"Tap HIT as the ball reaches you.\nEarly = cross-court, late = down the line",
-	"LOB sends the ball high over a player at the net",
+	"Tap HIT as the ball reaches you.\nEarly = net, late = long",
+	"Hold the stick left or right as you hit to aim",
 ]
 
 
@@ -593,6 +626,4 @@ func _on_tutorial_event(id: String) -> void:
 				_tut_set(2)
 		"hit":
 			tut_hits += 1
-		"lob":
-			if tut_step == 3:
-				_tut_set(-1)
+

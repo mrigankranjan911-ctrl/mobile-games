@@ -10,6 +10,7 @@ signal haptic(ms: int)
 signal match_finished(winner: int)
 signal serve_turn(human_serving: bool)
 signal tutorial_event(id: String)
+signal timing_feedback(grade: String)
 
 enum St { IDLE, SERVE_READY, TOSS, RALLY, POINT_OVER, MATCH_OVER }
 
@@ -63,12 +64,15 @@ var _marker_t := 0.0
 func init_nodes(with_visuals: bool) -> void:
 	visual = with_visuals
 	rng.randomize()
+	var looks := [
+		{"skin": Color(0.72, 0.52, 0.38), "hair": Color(0.07, 0.05, 0.04), "hair_style": "short", "shirt": Color(0.97, 0.97, 0.98),
+			"shorts": Color(0.1, 0.16, 0.38), "shoes": Color(0.97, 0.97, 0.97), "trim": Color(0.95, 0.45, 0.1), "band": Color(0.95, 0.45, 0.1)},
+		{"skin": Color(0.93, 0.77, 0.64), "hair": Color(0.5, 0.33, 0.16), "hair_style": "short", "shirt": Color(0.82, 0.16, 0.18),
+			"shorts": Color(0.08, 0.08, 0.1), "shoes": Color(0.15, 0.15, 0.17), "trim": Color(0.15, 0.4, 0.85)},
+	]
 	for s in 2:
 		var p := TennisPlayer.new()
-		if s == 0:
-			p.setup(0, Color(0.95, 0.95, 0.97), Color(0.12, 0.2, 0.45), Color(0.72, 0.52, 0.38), Color(0.1, 0.08, 0.07), visual)
-		else:
-			p.setup(1, Color(0.85, 0.18, 0.18), Color(0.1, 0.1, 0.12), Color(0.93, 0.76, 0.62), Color(0.55, 0.38, 0.18), visual)
+		p.setup(s, looks[s], visual)
 		add_child(p)
 		players.append(p)
 	if visual:
@@ -135,7 +139,7 @@ func _build_visuals() -> void:
 	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_marker)
 	_cam = Camera3D.new()
-	_cam.fov = 58.0
+	_cam.fov = 55.0
 	_cam.current = true
 	add_child(_cam)
 
@@ -250,32 +254,43 @@ func _toss() -> void:
 	ball.g = 9.81
 	ball.active = true
 	st = St.TOSS
+	p.serve_toss()
 	sfx.emit("toss", 0.5, 1.0)
 
 
 func _strike_serve(aim_x: float) -> void:
 	var s: int = score.server
 	var p: TennisPlayer = players[s]
-	var h: float = ball.pos.y
-	var q: float = clampf(1.0 - absf(h - 2.9) / 1.0, 0.0, 1.0)
+	var ai: TennisAI = ais[s]
+	var second: bool = faults == 1
+	# timing against the top of the toss: the ideal strike is just after the apex
+	var since_apex: float = -ball.vel.y / ball.g
+	var err: float = 0.05 - since_apex          # positive = early (ball still rising)
+	if ai != null and not ai.press_mode:
+		err = ai.sample_serve_timing()
+	# first serve: small sweet spot (pace and placement); second serve: much bigger
+	var sweet: float = (0.01 + 0.045 * p.skill) * (2.4 if second else 1.0)
+	var x: float = maxf(0.0, (absf(err) - sweet) / (0.06 if second else 0.035))
+	var grade: String = _timing_grade(err, sweet)
 	var opp_dir: float = -1.0 if s == 0 else 1.0
 	serve_box_x = -signf(p.position.x)
-	var second: bool = faults == 1
-	var tx: float = serve_box_x * 2.05 + clampf(aim_x, -1.0, 1.0) * 1.7
-	var tz: float = opp_dir * (Court.SERVICE - 0.95)
-	var sigma: float = (0.8 + 0.7 * (1.0 - p.skill)) * (1.6 - 0.6 * q)
-	var vmax: float = p.power * 1.45 * (0.75 + 0.25 * q)
-	var clr: float = 0.15 + 0.2 * (1.0 - q)
-	var g: float = 9.81
-	if second:
-		sigma *= 0.6
-		vmax = p.power * 1.05
-		clr = 0.6
-		g = 13.0
-		tx = serve_box_x * 2.0 + clampf(aim_x, -1.0, 1.0) * 1.3
-		tz = opp_dir * (Court.SERVICE - 1.4)
-	tx += rng.randfn(0.0, sigma)
-	tz += rng.randfn(0.0, sigma * 0.9)
+	var tx: float = serve_box_x * 2.05 + clampf(aim_x, -1.0, 1.0) * (1.25 if second else 1.7)
+	var tz: float = opp_dir * (Court.SERVICE - (1.3 if second else 0.65))
+	var vmax: float = p.power * (1.05 if second else 1.45)
+	var clr: float = 0.6 if second else 0.25
+	var g: float = 13.0 if second else 9.81
+	if grade == "PERFECT":
+		vmax *= 1.08
+	if x > 0.0:
+		vmax *= 1.0 - 0.1 * minf(x, 1.0)
+		if err > 0.0:
+			clr -= x * 0.45
+		else:
+			tz += opp_dir * x * 1.3
+			tx += signf(tx - serve_box_x * 2.05) * x * 0.7
+	var resid: float = 0.1 + 0.18 * (1.0 - p.skill)
+	tx += rng.randfn(0.0, resid)
+	tz += rng.randfn(0.0, resid)
 	ball.vel = Shot.solve(ball.pos, Vector3(tx, Court.BALL_R, tz), clr, vmax, g)
 	ball.g = g
 	last_hitter = s
@@ -283,15 +298,15 @@ func _strike_serve(aim_x: float) -> void:
 	is_serve = true
 	net_touched = false
 	st = St.RALLY
-	p.start_swing("serve")
-	p.on_hit("serve")
+	p.on_hit("serve", ball.pos)
 	if not second:
 		stats[s]["first"] += 1
 	_after_contact(s, ball.pos, true)
 	var spd: float = Vector2(ball.vel.x, ball.vel.z).length()
-	sfx.emit("hit", clampf(spd / 30.0, 0.5, 1.0), rng.randf_range(0.95, 1.08))
+	sfx.emit("hit", clampf(spd / 30.0, 0.5, 1.0) * (0.4 if demo else 1.0), rng.randf_range(0.95, 1.08))
 	if s == human_side and not _bot_human():
 		haptic.emit(25)
+		timing_feedback.emit(grade)
 		tutorial_event.emit("served")
 
 
@@ -310,9 +325,41 @@ func press(kind: String) -> void:
 				_strike_serve(joy.x)
 			return
 	if st == St.RALLY or st == St.SERVE_READY or st == St.TOSS:
-		if p.start_swing(kind):
+		var tta: float = time_to_ideal(p)
+		if p.start_swing(kind, _ball_on_forehand(p)):
+			p.timing_err = tta - TennisPlayer.SWING_DELAY
 			if not _bot_human():
 				sfx.emit("swish", 0.35, rng.randf_range(0.9, 1.1))
+
+
+## Seconds until the incoming ball reaches this player's ideal contact point (INF if it won't).
+func time_to_ideal(p: TennisPlayer) -> float:
+	if not ball.active or last_hitter == p.side or last_hitter < 0:
+		return INF
+	var b: BallSim = ball.clone()
+	var t := 0.0
+	var fwd0: float = (b.pos.z - p.position.z) * p.fwd_sign
+	if fwd0 <= TennisPlayer.IDEAL_FWD:
+		return (fwd0 - TennisPlayer.IDEAL_FWD) / maxf(4.0, -b.vel.z * p.fwd_sign)
+	for i in 150:
+		b.step(1.0 / 60.0)
+		t += 1.0 / 60.0
+		if (b.pos.z - p.position.z) * p.fwd_sign <= TennisPlayer.IDEAL_FWD:
+			return t
+	return INF
+
+
+func _ball_on_forehand(p: TennisPlayer) -> bool:
+	var target_x: float = ball.pos.x
+	if ball.active and last_hitter != p.side:
+		var b: BallSim = ball.clone()
+		for i in 90:
+			b.step(1.0 / 60.0)
+			if (b.pos.z - p.position.z) * p.fwd_sign <= TennisPlayer.IDEAL_FWD:
+				break
+		target_x = b.pos.x
+	var local_lat: float = (target_x - p.position.x) * (1.0 if p.side == 0 else -1.0)
+	return local_lat >= -0.1
 
 
 # ---------------------------------------------------------------- simulation
@@ -338,7 +385,7 @@ func step(dt: float) -> void:
 		St.TOSS:
 			ball.step(dt)
 			var srv2: int = score.server
-			if ais[srv2] != null and ball.vel.y < 0.0 and ball.pos.y <= ais[srv2].strike_h:
+			if ais[srv2] != null and -ball.vel.y / ball.g >= ais[srv2].strike_t:
 				if ais[srv2].press_mode:
 					press("hit")
 				else:
@@ -423,9 +470,9 @@ func _zone(p: TennisPlayer) -> Dictionary:
 	var h: float = ball.pos.y
 	if ball.vel.z * p.fwd_sign > 0.5:
 		return {}
-	if h >= 1.9 and h <= 3.4 and absf(lat) <= 1.3 and fwd >= -0.9 and fwd <= 1.4 and absf(p.position.z) < 9.0:
+	if h >= 2.0 and h <= 3.3 and absf(lat) <= 1.1 and fwd >= -0.6 and fwd <= 1.2 and absf(p.position.z) < 9.0:
 		return {"fwd": fwd, "lat": lat, "h": h, "smash": true}
-	if h >= 0.06 and h <= 2.3 and absf(lat) <= 1.6 and fwd >= -0.7 and fwd <= 1.9:
+	if h >= 0.12 and h <= 2.25 and absf(lat) <= 1.35 and fwd >= -0.45 and fwd <= 1.5:
 		return {"fwd": fwd, "lat": lat, "h": h, "smash": false}
 	return {}
 
@@ -435,110 +482,137 @@ func _check_hits() -> void:
 		if st != St.RALLY or not _can_hit(s):
 			continue
 		var p: TennisPlayer = players[s]
+		var ai: TennisAI = ais[s]
+		# visual anticipation: turn the shoulders as the ball approaches
+		if p.anim_state == "idle" and (ai == null or ai.will_play):
+			var approach: float = -ball.vel.z * p.fwd_sign
+			var dist: float = (ball.pos.z - p.position.z) * p.fwd_sign
+			if approach > 1.0 and dist / approach < 0.45:
+				p.prepare(_ball_on_forehand(p), ai.kind if ai != null else "hit")
+		# the test bot presses through the same interface as a human
+		if s == human_side and ai != null and ai.press_mode and not p.window_open() and p.swing_t < 0.0:
+			if ai.wants_press(time_to_ideal(p)):
+				press(ai.kind)
 		var info: Dictionary = _zone(p)
 		if info.is_empty():
 			continue
-		var ai: TennisAI = ais[s]
 		if s == human_side:
-			if ai != null and ai.press_mode and not p.window_open() and ai.wants_press(info):
-				press(ai.kind if not info["smash"] else "hit")
-			if p.window_open():
+			if p.window_open() and (p.swing_t >= TennisPlayer.SWING_DELAY or info["fwd"] <= TennisPlayer.IDEAL_FWD):
 				_do_hit(s, p.swing_kind, info)
 		elif ai != null:
 			var k: String = ai.consider_hit(info)
 			if k != "":
-				p.start_swing(k)
+				p.start_swing(k, info["lat"] * (1.0 if s == 0 else -1.0) >= -0.1)
 				_do_hit(s, k, info)
+
+
+## Timing model: aim comes from the stick (or the AI's choice); timing decides whether it
+## lands. Inside the sweet spot the ball goes where you aimed. Early drops it into the net,
+## late sends it long (and wider). The sweet spot grows with skill, shrinks under pressure.
+func _sweet_spot(p: TennisPlayer, info: Dictionary) -> float:
+	var sw: float = 0.03 + 0.09 * p.skill
+	if absf(info["lat"]) > 1.0:
+		sw *= 0.75
+	var spd_in: float = Vector2(ball.vel.x, ball.vel.z).length()
+	if spd_in > 25.0:
+		sw *= 0.85
+	if info["h"] < 0.4:
+		sw *= 0.85
+	if Vector2(p.vel.x, p.vel.z).length() > p.max_speed * 0.7:
+		sw *= 0.85
+	return sw
+
+
+func _timing_grade(err: float, sweet: float) -> String:
+	var a: float = absf(err)
+	if a <= sweet * 0.4:
+		return "PERFECT"
+	if a <= sweet:
+		return "GOOD"
+	if a <= sweet + 0.06:
+		return "EARLY" if err > 0.0 else "LATE"
+	return "TOO EARLY" if err > 0.0 else "TOO LATE"
 
 
 func _do_hit(s: int, kind: String, info: Dictionary) -> void:
 	var p: TennisPlayer = players[s]
 	var opp_dir: float = -1.0 if s == 0 else 1.0
-	var fwd: float = info["fwd"]
 	var h: float = info["h"]
 	var volley: bool = bounces == 0
 	var smash: bool = info["smash"] and kind == "hit"
 	var ai: TennisAI = ais[s]
 	var direct_ai: bool = ai != null and not ai.press_mode
-	var e: float = clampf((fwd - 0.55) / 1.1, -1.0, 1.0)
-	var xs: float = signf(ball.pos.x)
-	if absf(ball.pos.x) < 0.7:
-		xs = signf(info["lat"]) if info["lat"] != 0.0 else 1.0
-	var cross: float = -xs
-	# pressure: pace of the incoming ball, being stretched, bad timing, hitting on the run, awkward height
-	var spd_in: float = Vector2(ball.vel.x, ball.vel.z).length()
-	var press: float = 0.7 * clampf((spd_in - 12.0) / 16.0, 0.0, 1.0)
-	press += 0.8 * clampf((absf(info["lat"]) - 0.95) / 0.65, 0.0, 1.0)
-	press += 0.5 * clampf(absf(fwd - 0.55) - 0.45, 0.0, 1.0)
-	press += 0.4 * clampf(Vector2(p.vel.x, p.vel.z).length() / p.max_speed - 0.4, 0.0, 1.0)
-	if h < 0.45:
-		press += 0.4
-	elif h > 1.8 and not info["smash"]:
-		press += 0.25
-	var base: float = 0.45 + 0.85 * (1.0 - p.skill)
+	var sweet: float = _sweet_spot(p, info)
+	# timing error in seconds: positive = early (swung before the ball arrived)
+	var err: float = clampf(p.timing_err, -0.4, 0.4)
+	if direct_ai:
+		err = ai.sample_timing()
+	var x: float = maxf(0.0, (absf(err) - sweet) / 0.07)
+	var grade: String = _timing_grade(err, sweet)
+	# aim
 	var tx: float
 	var tz: float
 	var clr: float
 	var vmax: float
-	var g: float
-	var mag: float = 3.4
+	var g: float = 14.0
+	var aim := Vector2.ZERO
+	if direct_ai:
+		var t: Vector2 = ai.shot_target(kind, volley, 0.0, absf(ball.pos.z))
+		tx = t.x
+		tz = t.y
+	else:
+		aim = joy if ai == null else ai.bot_aim()
+		if absf(aim.x) > 0.2:
+			tx = clampf(aim.x, -1.0, 1.0) * 3.5
+		else:
+			tx = -signf(ball.pos.x if absf(ball.pos.x) > 0.3 else 1.0) * 1.2
+		tz = opp_dir * (9.9 - maxf(0.0, -aim.y) * 3.5)
 	if smash:
-		mag = 3.0
 		tz = opp_dir * 8.0
 		vmax = p.power * 1.45
-		clr = 0.1
+		clr = 0.15
 		g = 9.81
-		press *= 0.5
 	elif kind == "lob":
-		mag = 2.2
-		tz = opp_dir * 10.0
+		tx = clampf(tx, -2.8, 2.8)
+		tz = opp_dir * clampf(absf(tz), 9.0, 10.4)
 		vmax = 16.0
-		clr = 4.0 + rng.randf() * 1.3
+		clr = 4.2 + rng.randf() * 1.0
 		g = 9.81
 	else:
-		tz = opp_dir * (7.2 if volley else 9.9)
-		vmax = p.power * (1.0 + 0.12 * e) * (0.85 if volley else 1.0)
-		clr = clampf(0.85 - (p.power - 20.0) * 0.035, 0.45, 0.9) + 0.15 * absf(e)
-		if volley:
-			clr = 0.35
-		g = 14.0
+		vmax = p.power * (0.85 if volley else 1.0)
+		clr = 0.35 if volley else clampf(0.8 - (p.power - 20.0) * 0.03, 0.5, 0.8)
 		if h < 0.45:
-			clr += 0.3
-		elif h > 1.5 and not volley:
-			vmax *= 1.08
-	if e >= 0.0:
-		tx = cross * mag * e
-	else:
-		tx = -cross * mag * (-e)
-	var risk: float = absf(e)
-	if direct_ai:
-		var t: Vector2 = ai.shot_target(kind, volley, press, absf(ball.pos.z))
-		tx = t.x
-		if not smash:
-			tz = t.y
-		risk = clampf(absf(tx) / 3.4, 0.0, 1.0)
-		if absf(ball.pos.z) < 9.0 and not volley and kind == "hit":
+			clr += 0.25
+		if direct_ai and absf(ball.pos.z) < 9.0 and not volley:
 			vmax *= 1.1
-	elif s == human_side and ai == null:
-		tx += joy.x * 1.3
-	var sigma: float = base * (1.0 + 0.5 * risk) * (1.0 + press)
-	if kind == "lob":
-		sigma *= 1.1
-	vmax *= 1.0 - 0.25 * clampf(press, 0.0, 1.0)
-	tx += rng.randfn(0.0, sigma)
-	tz += rng.randfn(0.0, sigma)
-	clr += rng.randfn(0.0, sigma * 0.4) - 0.05 * press
-	# clearance decides the trajectory; power only caps the pace
+	if grade == "PERFECT":
+		vmax *= 1.08
+	elif x > 0.0:
+		vmax *= 1.0 - 0.1 * minf(x, 1.0)
+	# timing consequences
+	if x > 0.0:
+		if err > 0.0:
+			if kind == "lob":
+				tz -= opp_dir * x * 3.0
+			else:
+				clr -= x * 0.6
+		else:
+			tz += opp_dir * x * 1.9
+			tx += signf(tx) * x * 0.8
+	var resid: float = 0.12 + 0.2 * (1.0 - p.skill)
+	tx += rng.randfn(0.0, resid)
+	tz += rng.randfn(0.0, resid)
+	clr += rng.randfn(0.0, 0.05)
 	ball.vel = Shot.solve(ball.pos, Vector3(tx, Court.BALL_R, tz), clr, vmax * 1.3, g)
 	ball.g = g
 	if debug:
-		debug_shots.append({"side": s, "kind": kind, "press": press, "sigma": sigma, "risk": risk, "res": "?", "spd": Vector2(ball.vel.x, ball.vel.z).length()})
+		debug_shots.append({"side": s, "kind": kind, "err": err, "sweet": sweet, "grade": grade, "res": "?", "spd": Vector2(ball.vel.x, ball.vel.z).length()})
 	last_hitter = s
 	bounces = 0
 	is_serve = false
 	net_touched = false
 	rally_len += 1
-	p.on_hit("smash" if smash else kind)
+	p.on_hit("smash" if smash else kind, ball.pos)
 	_after_contact(s, ball.pos, false)
 	var spd: float = Vector2(ball.vel.x, ball.vel.z).length()
 	var quiet: bool = demo
@@ -546,7 +620,8 @@ func _do_hit(s: int, kind: String, info: Dictionary) -> void:
 	if smash:
 		_shake = 0.35
 	if s == human_side and not _bot_human():
-		haptic.emit(40 if smash else 18)
+		haptic.emit(40 if smash else (25 if grade == "PERFECT" else 15))
+		timing_feedback.emit(grade)
 		tutorial_event.emit("hit")
 		if kind == "lob":
 			tutorial_event.emit("lob")
@@ -722,11 +797,11 @@ func _update_visuals(dt: float) -> void:
 	if human_side >= 0:
 		px = players[human_side].position.x
 		pz = players[human_side].position.z
-	var want := Vector3(px * 0.3, 10.8, 24.5 + maxf(pz - Court.HALF_LEN, 0.0) * 0.6)
+	var want := Vector3(px * 0.35, 10.2, 22.5 + maxf(pz - Court.HALF_LEN, 0.0) * 0.6)
 	_cam.position = _cam.position.lerp(want, clampf(dt * 3.0, 0.0, 1.0)) if _cam.position != Vector3.ZERO else want
 	_shake = move_toward(_shake, 0.0, dt * 1.2)
 	var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * _shake * 0.3
-	_cam.look_at_from_position(_cam.position + off, Vector3(px * 0.2, 0.0, 1.2), Vector3.UP)
+	_cam.look_at_from_position(_cam.position + off, Vector3(px * 0.25, 0.0, 3.4), Vector3.UP)
 
 
 func _spawn_dust(pos: Vector3) -> void:

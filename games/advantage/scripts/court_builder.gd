@@ -1,6 +1,18 @@
 class_name CourtBuilder
 extends RefCounted
-## Builds the stadium: court, lines, net, stands, lights. Rough art for the prototype.
+## Builds the stadium: textured court and surrounds, lines, net, sponsor boards,
+## sloped stands full of spectators, umpire chair, benches, HDRI sky and sun.
+
+const TEX := {
+	"hard": preload("res://assets/tex/hard.png"),
+	"hard_out": preload("res://assets/tex/hard_out.png"),
+	"clay": preload("res://assets/tex/clay.png"),
+	"grass": preload("res://assets/tex/grass.png"),
+	"crowd": preload("res://assets/tex/crowd.png"),
+	"ads": preload("res://assets/tex/ads.png"),
+	"net": preload("res://assets/tex/net.png"),
+	"sky": preload("res://assets/tex/sky.hdr"),
+}
 
 
 static func _mat(c: Color, rough: float = 0.85) -> StandardMaterial3D:
@@ -12,113 +24,196 @@ static func _mat(c: Color, rough: float = 0.85) -> StandardMaterial3D:
 	return m
 
 
-static func _box(parent: Node3D, size: Vector3, pos: Vector3, c: Color, shadow: bool = false) -> MeshInstance3D:
+static func _tex_mat(tex: Texture2D, uv: Vector2, tint := Color.WHITE, rough := 0.9) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.albedo_color = tint
+	m.uv1_scale = Vector3(uv.x, uv.y, 1)
+	m.roughness = rough
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+static func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, shadow := false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var b := BoxMesh.new()
 	b.size = size
 	mi.mesh = b
 	mi.position = pos
-	mi.material_override = _mat(c)
+	mi.material_override = mat
 	if not shadow:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 
 
+static func _plane(parent: Node3D, size: Vector2, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = size
+	mi.mesh = pm
+	mi.position = pos
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## A sloped stand facing the court, tiled with spectators.
+static func _stand(parent: Node3D, width: float, dist: float, depth: float, rise: float, yaw: float, crowd: StandardMaterial3D) -> void:
+	var pivot := Node3D.new()
+	pivot.rotation.y = yaw
+	parent.add_child(pivot)
+	var slope: float = sqrt(depth * depth + rise * rise)
+	var mi := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(width, slope)
+	mi.mesh = qm
+	var m2: StandardMaterial3D = crowd.duplicate()
+	m2.uv1_scale = Vector3(width / 22.0, slope / 3.2, 1)
+	mi.material_override = m2
+	# quad faces +z; tilt it back so it rises away from the court (toward -z)
+	mi.rotation.x = -(PI / 2.0 - atan2(rise, depth))
+	mi.position = Vector3(0, 1.3 + rise * 0.5, -(dist + depth * 0.5))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pivot.add_child(mi)
+	# roof rim
+	_box(pivot, Vector3(width, 1.4, 0.6), Vector3(0, 1.3 + rise + 0.7, -(dist + depth + 0.3)), _mat(Color(0.12, 0.16, 0.2)))
+	_box(pivot, Vector3(width, 0.25, 3.0), Vector3(0, 1.3 + rise + 1.5, -(dist + depth - 1.0)), _mat(Color(0.85, 0.87, 0.9)))
+
+
+static func _board(parent: Node3D, size: Vector2, pos: Vector3, yaw: float, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = size
+	mi.mesh = qm
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation.y = yaw
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	var back := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(size.x, size.y, 0.12)
+	back.mesh = bm
+	back.material_override = _mat(Color(0.08, 0.1, 0.12))
+	back.position = Vector3(0, 0, -0.07)
+	mi.add_child(back)
+	return mi
+
+
 static func build(surface: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Stadium"
-	var sp: Dictionary = Court.SURFACES[surface]
-	var court_c: Color = sp["court"]
-	var out_c: Color = sp["out"]
-	# ground and surrounds
-	_box(root, Vector3(70, 0.1, 80), Vector3(0, -0.06, 0), Color(0.12, 0.2, 0.16))
-	_box(root, Vector3(19.0, 0.02, 38.0), Vector3(0, -0.01, 0), out_c)
-	_box(root, Vector3(Court.HALF_W_DBL * 2.0, 0.02, Court.HALF_LEN * 2.0), Vector3(0, 0.0, 0), court_c)
+	var court_tex: Texture2D = TEX["hard"] if surface == "hard" else TEX[surface]
+	var out_tex: Texture2D = TEX["hard_out"] if surface == "hard" else TEX[surface]
+	var out_tint := Color(0.75, 0.78, 0.75) if surface == "hard" else Color(0.75, 0.75, 0.75)
+	# ground, surrounds, court
+	_box(root, Vector3(90, 0.1, 100), Vector3(0, -0.07, 0), _mat(Color(0.1, 0.16, 0.13)))
+	_plane(root, Vector2(19.0, 38.0), Vector3(0, -0.005, 0), _tex_mat(out_tex, Vector2(6, 12), out_tint))
+	_plane(root, Vector2(Court.HALF_W_DBL * 2.0, Court.HALF_LEN * 2.0), Vector3(0, 0.0, 0), _tex_mat(court_tex, Vector2(4, 8), Color(0.78, 0.8, 0.86) if surface == "hard" else Color(0.85, 0.85, 0.85)))
 	# lines (5 cm, baselines 10 cm)
-	var lc := Color(0.97, 0.97, 0.95)
-	var y := 0.012
+	var lm := _mat(Color(0.97, 0.97, 0.95), 0.6)
+	var y := 0.006
 	var lw := 0.05
 	for zs in [-1.0, 1.0]:
-		_box(root, Vector3(Court.HALF_W_DBL * 2.0, 0.004, 0.1), Vector3(0, y, zs * Court.HALF_LEN), lc)
-		_box(root, Vector3(Court.HALF_W * 2.0, 0.004, lw), Vector3(0, y, zs * Court.SERVICE), lc)
-		_box(root, Vector3(lw, 0.004, 0.2), Vector3(0, y, zs * (Court.HALF_LEN - 0.1)), lc)
-		_box(root, Vector3(lw, 0.004, Court.SERVICE), Vector3(0, y, zs * Court.SERVICE * 0.5), lc)
+		_box(root, Vector3(Court.HALF_W_DBL * 2.0, 0.004, 0.1), Vector3(0, y, zs * Court.HALF_LEN), lm)
+		_box(root, Vector3(Court.HALF_W * 2.0, 0.004, lw), Vector3(0, y, zs * Court.SERVICE), lm)
+		_box(root, Vector3(lw, 0.004, 0.2), Vector3(0, y, zs * (Court.HALF_LEN - 0.1)), lm)
+		_box(root, Vector3(lw, 0.004, Court.SERVICE), Vector3(0, y, zs * Court.SERVICE * 0.5), lm)
 	for xs in [-1.0, 1.0]:
-		_box(root, Vector3(lw, 0.004, Court.HALF_LEN * 2.0), Vector3(xs * Court.HALF_W, y, 0), lc)
-		_box(root, Vector3(lw, 0.004, Court.HALF_LEN * 2.0), Vector3(xs * Court.HALF_W_DBL, y, 0), lc)
-	# net: mesh panel, white tape, posts
-	var net_mi := _box(root, Vector3(Court.NET_HALF * 2.0, 0.9, 0.02), Vector3(0, 0.47, 0), Color(0.05, 0.05, 0.07, 0.55))
-	net_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	_box(root, Vector3(Court.NET_HALF * 2.0, 0.06, 0.04), Vector3(0, 0.93, 0), lc, true)
-	_box(root, Vector3(0.05, 0.92, 0.03), Vector3(0, 0.46, 0), lc)
+		_box(root, Vector3(lw, 0.004, Court.HALF_LEN * 2.0), Vector3(xs * Court.HALF_W, y, 0), lm)
+		_box(root, Vector3(lw, 0.004, Court.HALF_LEN * 2.0), Vector3(xs * Court.HALF_W_DBL, y, 0), lm)
+	# net: see-through mesh, white tape, centre strap, posts
+	var net_mat := StandardMaterial3D.new()
+	net_mat.albedo_texture = TEX["net"]
+	net_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	net_mat.alpha_scissor_threshold = 0.3
+	net_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	net_mat.uv1_scale = Vector3(Court.NET_HALF * 2.0 / 0.25, 0.9 / 0.25, 1)
+	var net := MeshInstance3D.new()
+	var nq := QuadMesh.new()
+	nq.size = Vector2(Court.NET_HALF * 2.0, 0.88)
+	net.mesh = nq
+	net.material_override = net_mat
+	net.position = Vector3(0, 0.47, 0)
+	root.add_child(net)
+	_box(root, Vector3(Court.NET_HALF * 2.0, 0.065, 0.03), Vector3(0, 0.935, 0), lm, true)
+	_box(root, Vector3(0.05, 0.9, 0.025), Vector3(0, 0.46, 0), lm)
 	for xs in [-1.0, 1.0]:
 		var post := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.05
+		cyl.top_radius = 0.045
 		cyl.bottom_radius = 0.05
-		cyl.height = 1.07
+		cyl.height = 1.1
 		post.mesh = cyl
-		post.position = Vector3(xs * Court.NET_HALF, 0.535, 0)
-		post.material_override = _mat(Color(0.2, 0.3, 0.25))
+		post.position = Vector3(xs * Court.NET_HALF, 0.55, 0)
+		post.material_override = _mat(Color(0.12, 0.28, 0.2), 0.4)
 		root.add_child(post)
-	# back and side walls with sponsor-coloured boards
-	var wall_c := Color(0.08, 0.22, 0.17)
+	# sponsor boards around the court (facing inward)
+	var ads := _tex_mat(TEX["ads"], Vector2(1, 1), Color.WHITE, 0.6)
+	var ads_side := _tex_mat(TEX["ads"], Vector2(2, 1), Color.WHITE, 0.6)
+	_board(root, Vector2(19.0, 1.0), Vector3(0, 0.5, -19.0), 0.0, ads)
+	_board(root, Vector2(19.0, 1.0), Vector3(0, 0.5, 19.0), PI, ads)
+	_board(root, Vector2(38.0, 1.0), Vector3(-9.5, 0.5, 0), PI / 2.0, ads_side)
+	_board(root, Vector2(38.0, 1.0), Vector3(9.5, 0.5, 0), -PI / 2.0, ads_side)
+	# stands on all four sides
+	var crowd := _tex_mat(TEX["crowd"], Vector2(1, 1), Color(0.8, 0.8, 0.8), 1.0)
+	_stand(root, 34.0, 19.3, 14.0, 10.0, 0.0, crowd)
+	_stand(root, 34.0, 19.3, 14.0, 10.0, PI, crowd)
+	_stand(root, 44.0, 9.8, 12.0, 9.0, PI / 2.0, crowd)
+	_stand(root, 44.0, 9.8, 12.0, 9.0, -PI / 2.0, crowd)
+	# umpire chair and player benches
+	var chair_m := _mat(Color(0.14, 0.32, 0.24), 0.6)
+	var cx: float = -Court.NET_HALF - 0.9
+	for lx in [-0.25, 0.25]:
+		for lz in [-0.25, 0.25]:
+			_box(root, Vector3(0.06, 1.9, 0.06), Vector3(cx + lx, 0.95, lz), chair_m, true)
+	_box(root, Vector3(0.7, 0.12, 0.7), Vector3(cx, 1.95, 0), chair_m, true)
+	_box(root, Vector3(0.08, 0.7, 0.7), Vector3(cx - 0.31, 2.3, 0), chair_m, true)
+	_box(root, Vector3(0.3, 0.55, 0.36), Vector3(cx + 0.05, 2.3, 0), _mat(Color(0.15, 0.2, 0.35)), true)
+	var head := MeshInstance3D.new()
+	var hs := SphereMesh.new()
+	hs.radius = 0.11
+	hs.height = 0.22
+	head.mesh = hs
+	head.material_override = _mat(Color(0.85, 0.65, 0.5))
+	head.position = Vector3(cx + 0.05, 2.7, 0)
+	root.add_child(head)
 	for zs in [-1.0, 1.0]:
-		_box(root, Vector3(19.0, 1.0, 0.2), Vector3(0, 0.5, zs * 19.0), wall_c)
-	for xs in [-1.0, 1.0]:
-		_box(root, Vector3(0.2, 1.0, 38.0), Vector3(xs * 9.5, 0.5, 0), wall_c)
-	# stands: stepped tiers with a speckled "crowd"
-	var crowd := _crowd_material()
-	for zs in [-1.0, 1.0]:
-		for i in 6:
-			var tier := _box(root, Vector3(30.0, 0.8, 1.6), Vector3(0, 1.2 + i * 0.8, zs * (20.2 + i * 1.6)), Color.WHITE)
-			tier.material_override = crowd
-	for xs in [-1.0, 1.0]:
-		for i in 6:
-			var tier := _box(root, Vector3(1.6, 0.8, 41.0), Vector3(xs * (10.7 + i * 1.6), 1.2 + i * 0.8, 0), Color.WHITE)
-			tier.material_override = crowd
-	# umpire chair
-	_box(root, Vector3(0.6, 2.0, 0.6), Vector3(-Court.NET_HALF - 0.9, 1.0, 0), Color(0.15, 0.32, 0.24), true)
+		_box(root, Vector3(0.5, 0.45, 1.6), Vector3(-8.2, 0.23, zs * 2.2), _mat(Color(0.2, 0.35, 0.6)), true)
+		var umb := MeshInstance3D.new()
+		var um := CylinderMesh.new()
+		um.top_radius = 0.02
+		um.bottom_radius = 0.9
+		um.height = 0.35
+		umb.mesh = um
+		umb.material_override = _mat(Color(0.92, 0.92, 0.94))
+		umb.position = Vector3(-8.2, 2.1, zs * 2.2)
+		root.add_child(umb)
+		_box(root, Vector3(0.04, 2.0, 0.04), Vector3(-8.2, 1.0, zs * 2.2), _mat(Color(0.3, 0.3, 0.3)))
 	# light and sky
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-58, -28, 0)
-	sun.light_energy = 1.0
+	sun.rotation_degrees = Vector3(-55, -32, 0)
+	sun.light_energy = 1.2
+	sun.light_color = Color(1.0, 0.97, 0.9)
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 45.0
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 40.0
 	root.add_child(sun)
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	var sky := Sky.new()
-	var skym := ProceduralSkyMaterial.new()
-	skym.sky_top_color = Color(0.25, 0.48, 0.85)
-	skym.sky_horizon_color = Color(0.72, 0.82, 0.92)
-	skym.ground_horizon_color = Color(0.5, 0.55, 0.5)
-	sky.sky_material = skym
+	var pano := PanoramaSkyMaterial.new()
+	pano.panorama = TEX["sky"]
+	sky.sky_material = pano
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_energy = 0.45
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_exposure = 1.05
 	env.environment = e
 	root.add_child(env)
 	return root
-
-
-static func _crowd_material() -> StandardMaterial3D:
-	var img := Image.create(96, 24, false, Image.FORMAT_RGB8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var palette := [Color(0.85, 0.85, 0.85), Color(0.2, 0.3, 0.6), Color(0.75, 0.2, 0.2), Color(0.95, 0.8, 0.3),
-		Color(0.25, 0.25, 0.25), Color(0.9, 0.6, 0.45), Color(0.35, 0.55, 0.35), Color(0.55, 0.4, 0.3)]
-	for x in 96:
-		for y in 24:
-			var c: Color = palette[rng.randi() % palette.size()]
-			img.set_pixel(x, y, c.darkened(rng.randf_range(0.35, 0.65)).lerp(Color(0.3, 0.3, 0.32), 0.35))
-	var tex := ImageTexture.create_from_image(img)
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = tex
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	m.uv1_scale = Vector3(4, 1, 1)
-	m.roughness = 1.0
-	return m

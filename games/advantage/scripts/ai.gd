@@ -4,9 +4,9 @@ extends RefCounted
 ## contact point, picks a shot. Also drives the test bot and the movement assist.
 
 const LEVELS := [
-	{"name": "Easy", "skill": 0.32, "power": 20.5, "speed": 4.9, "reaction": 0.30, "err": 0.95, "net": 0.05, "lob": 0.2},
-	{"name": "Normal", "skill": 0.55, "power": 24.0, "speed": 5.5, "reaction": 0.21, "err": 0.55, "net": 0.15, "lob": 0.3},
-	{"name": "Hard", "skill": 0.74, "power": 27.5, "speed": 6.1, "reaction": 0.15, "err": 0.3, "net": 0.25, "lob": 0.4},
+	{"name": "Easy", "skill": 0.32, "power": 21.0, "speed": 4.9, "reaction": 0.30, "err": 0.95, "net": 0.05, "lob": 0.12, "timing": 0.12, "serve_t": 0.085},
+	{"name": "Normal", "skill": 0.55, "power": 24.5, "speed": 5.5, "reaction": 0.21, "err": 0.55, "net": 0.15, "lob": 0.2, "timing": 0.1, "serve_t": 0.07},
+	{"name": "Hard", "skill": 0.74, "power": 28.0, "speed": 6.1, "reaction": 0.15, "err": 0.3, "net": 0.25, "lob": 0.3, "timing": 0.085, "serve_t": 0.06},
 ]
 
 var p: TennisPlayer
@@ -18,15 +18,18 @@ var skill := 0.55
 var net_rush := 0.15
 var lob_pref := 0.3
 var press_mode := false   # test bot: plays through the human press() interface
+var timing_sd := 0.07
+var serve_sd := 0.065
+var _press_at := 0.12
+var _aim := Vector2.ZERO
 
 var react_t := 0.0
 var has_plan := false
 var target := Vector3.ZERO
 var contact_fwd := 0.55
 var will_play := true
-var strike_h := 2.85
+var strike_t := 0.05     # seconds after the toss apex when this player strikes
 var kind := "hit"
-var press_thresh := 0.6
 var rng := RandomNumberGenerator.new()
 
 
@@ -39,6 +42,8 @@ func _init(player: TennisPlayer, match_node: Node, level: Dictionary) -> void:
 	skill = level["skill"]
 	net_rush = level["net"]
 	lob_pref = level["lob"]
+	timing_sd = level.get("timing", 0.07)
+	serve_sd = level.get("serve_t", 0.065)
 	rng.randomize()
 	target = home()
 
@@ -53,7 +58,8 @@ func on_point_start() -> void:
 	react_t = 0.0
 	will_play = true
 	target = p.position
-	strike_h = 2.85 + rng.randfn(0.0, 0.08 + 0.25 * (1.0 - skill))
+	# serve strike height: the bot (press mode) strikes on the way down near the top
+	strike_t = 0.05 + rng.randfn(0.0, serve_sd)
 
 
 func on_ball_hit(by: int, contact: Vector3, landing: Vector3) -> void:
@@ -140,7 +146,8 @@ func _plan() -> void:
 		if out and (margin > 0.6 or rng.randf() < 0.3 + 0.6 * skill):
 			will_play = false
 	contact_fwd = clampf(rng.randfn(0.6, 0.25), 0.15, 1.3)
-	press_thresh = clampf(rng.randfn(0.6, 0.35 + 0.3 * (1.0 - skill)), -0.4, 1.7)
+	_press_at = 0.12 + rng.randfn(0.0, timing_sd)
+	_aim = Vector2(0.0 if rng.randf() < 0.3 else rng.randf_range(-1.0, 1.0), 0.0)
 	var lat: float = 0.55 if rng.randf() < 0.6 else -0.55
 	var e: float = rng.randfn(0.0, err * 0.55)
 	target = Vector3(best.x - lat + e, 0.0, best.z - p.fwd_sign * contact_fwd)
@@ -161,11 +168,23 @@ func consider_hit(info: Dictionary) -> String:
 	return ""
 
 
-## Press-mode bot: returns true when the bot would press its button now.
-func wants_press(info: Dictionary) -> bool:
-	if not will_play or not has_plan:
+## Press-mode bot: presses when the ball is its (noisy) swing time away.
+func wants_press(tta: float) -> bool:
+	if not will_play or not has_plan or tta == INF:
 		return false
-	return info["fwd"] <= press_thresh
+	return tta <= _press_at
+
+
+func bot_aim() -> Vector2:
+	return _aim
+
+
+func sample_timing() -> float:
+	return rng.randfn(0.0, timing_sd)
+
+
+func sample_serve_timing() -> float:
+	return rng.randfn(0.0, serve_sd)
 
 
 ## Chooses where to aim: attack the open court when comfortable, play safe under pressure.

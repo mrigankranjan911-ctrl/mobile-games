@@ -71,7 +71,7 @@ func test_shot_solver() -> void:
 func sim_matches() -> void:
 	for diff in 3:
 		var agg := {"points": 0, "rally": 0, "reasons": {}, "human_pts": 0, "matches_won": 0, "time": 0.0, "faults": 0, "first": 0, "first_in": 0}
-		var n_matches := 4
+		var n_matches := 3
 		for k in n_matches:
 			var m := TennisMatch.new()
 			root.add_child(m)

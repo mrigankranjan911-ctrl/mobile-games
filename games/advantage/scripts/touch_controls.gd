@@ -1,7 +1,7 @@
 class_name TouchControls
 extends Control
 ## Multi-touch controls: a floating joystick on the left, HIT and LOB on the right.
-## Keyboard for desktop testing: WASD/arrows, J or Space = HIT, K = LOB.
+## Keyboard for desktop testing: WASD/arrows, J or Space = HIT.
 
 signal button(kind: String)
 
@@ -12,10 +12,9 @@ var bottom_inset := 0.0
 var _joy_idx := -1
 var _joy_center := Vector2.ZERO
 var _joy_knob := Vector2.ZERO
-var _flash := {"hit": 0.0, "lob": 0.0}
+var _flash := {"hit": 0.0}
 const JOY_R := 95.0
-const HIT_R := 92.0
-const LOB_R := 68.0
+const HIT_R := 105.0
 
 
 func _ready() -> void:
@@ -28,11 +27,7 @@ func _rest_center() -> Vector2:
 
 
 func hit_pos() -> Vector2:
-	return Vector2(size.x - 140.0, size.y - 250.0 - bottom_inset)
-
-
-func lob_pos() -> Vector2:
-	return Vector2(size.x - 310.0, size.y - 150.0 - bottom_inset)
+	return Vector2(size.x - 160.0, size.y - 210.0 - bottom_inset)
 
 
 func reset() -> void:
@@ -48,10 +43,8 @@ func _input(event: InputEvent) -> void:
 		var ev: InputEventScreenTouch = make_input_local(event)
 		var p: Vector2 = ev.position
 		if ev.pressed:
-			if p.distance_to(hit_pos()) < HIT_R * 1.3:
+			if p.distance_to(hit_pos()) < HIT_R * 1.35 or (p.x > size.x * 0.6 and p.y > size.y * 0.6):
 				_press("hit")
-			elif p.distance_to(lob_pos()) < LOB_R * 1.35:
-				_press("lob")
 			elif p.x < size.x * 0.55 and p.y > size.y * 0.5 and _joy_idx < 0:
 				_joy_idx = ev.index
 				_joy_center = p
@@ -75,8 +68,6 @@ func _input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_J, KEY_SPACE:
 				_press("hit")
-			KEY_K:
-				_press("lob")
 
 
 func _press(kind: String) -> void:
@@ -117,7 +108,6 @@ func _draw() -> void:
 	draw_arc(c, JOY_R, 0, TAU, 48, Color(1, 1, 1, 0.35), 3.0, true)
 	draw_circle(knob, 42.0, Color(1, 1, 1, 0.55 if _joy_idx >= 0 else 0.3))
 	_draw_button(hit_pos(), HIT_R, "HIT", Color(0.95, 0.55, 0.12), _flash["hit"], font)
-	_draw_button(lob_pos(), LOB_R, "LOB", Color(0.25, 0.6, 0.95), _flash["lob"], font)
 
 
 func _draw_button(pos: Vector2, r: float, label: String, col: Color, flash: float, font: Font) -> void:
@@ -125,5 +115,5 @@ func _draw_button(pos: Vector2, r: float, label: String, col: Color, flash: floa
 	draw_circle(pos + Vector2(0, 6), rr, Color(0, 0, 0, 0.25))
 	draw_circle(pos, rr, Color(col.r, col.g, col.b, 0.78 + flash * 0.2))
 	draw_arc(pos, rr, 0, TAU, 48, Color(1, 1, 1, 0.7), 3.0, true)
-	var fs: int = 34 if r > 80.0 else 28
+	var fs: int = 40
 	draw_string(font, pos + Vector2(-r, fs * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color.WHITE)
