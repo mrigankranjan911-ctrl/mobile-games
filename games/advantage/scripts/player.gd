@@ -9,9 +9,10 @@ const SWING_WINDOW := 0.45   # how long a press stays live
 const SWING_DELAY := 0.12    # press-to-contact time of a perfectly timed swing
 const IDEAL_FWD := 0.5       # ideal contact: this far in front of the body (m)
 
-const THIGH := 0.46
-const SHIN := 0.46
-const FOOT_H := 0.07
+var thigh_len := 0.46
+var shin_len := 0.46
+var foot_h := 0.07
+var model: AthleteModel
 
 var side := 0
 var fwd_sign := -1.0
@@ -63,7 +64,7 @@ const STROKES := {
 		{"spine": Vector3(12, -78, 0), "shoulder_R": Vector3(-20, 0, 60), "elbow_R": Vector3(100, 90, 0), "wrist_R": Vector3(0, 0, 0),
 			"shoulder_L": Vector3(80, 0, -5), "elbow_L": Vector3(10, 0, 0)},
 		{"spine": Vector3(10, -12, 0), "shoulder_R": Vector3(35, 0, 22), "elbow_R": Vector3(20, 0, 0), "wrist_R": Vector3(0, 0, 70),
-			"shoulder_L": Vector3(40, 0, 40), "elbow_L": Vector3(70, 0, 0)},
+			"shoulder_L": Vector3(25, 0, 30), "elbow_L": Vector3(55, 0, 0)},
 		{"spine": Vector3(8, 50, 0), "shoulder_R": Vector3(100, 0, -45), "elbow_R": Vector3(110, 0, 0), "wrist_R": Vector3(20, 0, 0),
 			"shoulder_L": Vector3(25, 0, -30), "elbow_L": Vector3(60, 0, 0)},
 	],
@@ -108,7 +109,7 @@ const STROKES := {
 			"shoulder_L": Vector3(160, 0, 10), "elbow_L": Vector3(30, 0, 0)},
 	],
 	"serve": [
-		{"spine": Vector3(-14, -45, 0), "shoulder_R": Vector3(-10, 0, 85), "elbow_R": Vector3(110, 90, 0), "wrist_R": Vector3(0, 0, 0),
+		{"spine": Vector3(-14, -45, 0), "shoulder_R": Vector3(-10, 0, 85), "elbow_R": Vector3(110, -90, 0), "wrist_R": Vector3(0, 0, 0),
 			"shoulder_L": Vector3(172, 0, -5), "elbow_L": Vector3(0, 0, 0),
 			"hip_R": Vector3(10, 0, 8), "knee_R": Vector3(-55, 0, 0), "hip_L": Vector3(30, 0, -6), "knee_L": Vector3(-50, 0, 0)},
 		{"spine": Vector3(6, -5, 0), "shoulder_R": Vector3(172, 0, 12), "elbow_R": Vector3(5, 0, 0), "wrist_R": Vector3(-15, 0, 0),
@@ -129,7 +130,10 @@ func setup(s: int, look: Dictionary, visual: bool) -> void:
 	rotation.y = 0.0 if s == 0 else PI
 	_visual = visual
 	if visual:
-		_build(look)
+		if look.get("model", true):
+			_build_model(look)
+		else:
+			_build(look)
 		for k in READY:
 			_cur[k] = READY[k]
 		_apply_pose()
@@ -274,12 +278,42 @@ func _build(look: Dictionary) -> void:
 		var hip := _joint("hip_" + sd, pelvis, Vector3(hx, -0.06, 0))
 		_cyl(hip, 0.09, 0.085, 0.2, shorts, Vector3(0, -0.07, 0))
 		_cap(hip, 0.072, 0.46, skin, Vector3(0, -0.23, 0))
-		var kn := _joint("knee_" + sd, hip, Vector3(0, -THIGH, 0))
+		var kn := _joint("knee_" + sd, hip, Vector3(0, -thigh_len, 0))
 		_cap(kn, 0.058, 0.44, skin, Vector3(0, -0.2, 0), Vector3.ZERO, Vector3(1.0, 1.0, 1.08))
 		_cyl(kn, 0.05, 0.047, 0.12, Color(0.97, 0.97, 0.97), Vector3(0, -0.37, 0))    # sock
-		var an := _joint("ankle_" + sd, kn, Vector3(0, -SHIN, 0))
+		var an := _joint("ankle_" + sd, kn, Vector3(0, -shin_len, 0))
 		_cap(an, 0.05, 0.26, shoes, Vector3(0, -0.035, -0.06), Vector3(90, 0, 0), Vector3(1.05, 1.0, 0.75))
 		_cyl(an, 0.052, 0.052, 0.02, trim, Vector3(0, -0.06, -0.06), Vector3(90, 0, 0))
+
+
+## Skinned athlete: the rig is built to the model's proportions and drives its skeleton.
+func _build_model(look: Dictionary) -> void:
+	_vis = Node3D.new()
+	add_child(_vis)
+	model = AthleteModel.new()
+	add_child(model)
+	model.build(look)
+	var rp: Dictionary = model.rest_positions(self)
+	thigh_len = model.limb_length("thigh_r", "calf_r")
+	shin_len = model.limb_length("calf_r", "foot_r")
+	foot_h = (rp["ankle_R"] as Vector3).y
+	var up_len: float = model.limb_length("upperarm_r", "lowerarm_r")
+	var fore_len: float = model.limb_length("lowerarm_r", "hand_r")
+	var pelvis := _joint("pelvis", _vis, rp["pelvis"])
+	var spine := _joint("spine", pelvis, rp["spine"] - rp["pelvis"])
+	var neck := _joint("neck", spine, rp["neck"] - rp["spine"])
+	_joint("head", neck, rp["head"] - rp["neck"])
+	for sd in ["R", "L"]:
+		var sh := _joint("shoulder_" + sd, spine, rp["shoulder_" + sd] - rp["spine"])
+		var el := _joint("elbow_" + sd, sh, Vector3(0, -up_len, 0))
+		var wr := _joint("wrist_" + sd, el, Vector3(0, -fore_len, 0))
+		if sd == "R":
+			_build_racket(wr, look.get("trim", Color(0.9, 0.3, 0.1)))
+			J["racket"].position = Vector3(0, -0.085, 0)
+	for sd in ["R", "L"]:
+		var hip := _joint("hip_" + sd, pelvis, rp["hip_" + sd] - rp["pelvis"])
+		var kn := _joint("knee_" + sd, hip, Vector3(0, -thigh_len, 0))
+		_joint("ankle_" + sd, kn, Vector3(0, -shin_len, 0))
 
 
 func _build_racket(wrist: Node3D, trim: Color) -> void:
@@ -499,7 +533,7 @@ func update_anim(dt: float) -> void:
 	# body: pelvis height from leg geometry, reach slide, squash
 	var hr: float = _leg_height(_cur["hip_R"], _cur["knee_R"])
 	var hl: float = _leg_height(_cur["hip_L"], _cur["knee_L"])
-	var pel_y: float = maxf(hr, hl) + FOOT_H
+	var pel_y: float = maxf(hr, hl) + foot_h
 	J["pelvis"].position.y = pel_y
 	reach_t = maxf(0.0, reach_t - dt)
 	var rk: float = sin(clampf(reach_t / 0.35, 0.0, 1.0) * PI)
@@ -507,6 +541,8 @@ func update_anim(dt: float) -> void:
 	squash = move_toward(squash, 0.0, dt * 5.0)
 	_vis.scale = Vector3(1.0 + squash * 0.05, 1.0 - squash * 0.04, 1.0 + squash * 0.05)
 	_vis.rotation.z = clampf(-local_v.x * 0.025, -0.2, 0.2) * (1.0 - stroke_w * 0.7)
+	if model:
+		model.apply(self, J)
 
 
 func _height_adjust(pose: Dictionary) -> Dictionary:
@@ -551,7 +587,7 @@ func _leg_height(hip: Vector3, knee: Vector3) -> float:
 	var a: float = deg_to_rad(hip.x)
 	var b: float = deg_to_rad(hip.x + knee.x)
 	var c: float = cos(deg_to_rad(hip.z))
-	return (THIGH * cos(a) + SHIN * cos(b)) * c
+	return (thigh_len * cos(a) + shin_len * cos(b)) * c
 
 
 func _apply_pose() -> void:
@@ -570,4 +606,6 @@ func show_pose(stroke_name: String, idx: int, extra: Dictionary = {}) -> void:
 	for k in target:
 		_cur[k] = target[k]
 	_apply_pose()
-	J["pelvis"].position.y = maxf(_leg_height(_cur["hip_R"], _cur["knee_R"]), _leg_height(_cur["hip_L"], _cur["knee_L"])) + FOOT_H
+	J["pelvis"].position.y = maxf(_leg_height(_cur["hip_R"], _cur["knee_R"]), _leg_height(_cur["hip_L"], _cur["knee_L"])) + foot_h
+	if model:
+		model.apply(self, J)

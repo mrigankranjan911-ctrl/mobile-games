@@ -4,6 +4,8 @@ var frame := 0
 var cam: Camera3D
 var views := [Vector3(0, 2.2, 4.5), Vector3(0, 2.2, 4.5), Vector3(4.5, 1.3, 0), Vector3(0, 1.4, -4.5), Vector3(0.01, 6, 0)]
 var tag := ""
+var _p: TennisPlayer
+var _args: Array
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -40,7 +42,8 @@ func _initialize() -> void:
 		var d: Dictionary = JSON.parse_string(args[2])
 		for k in d:
 			extra[k] = Vector3(d[k][0], d[k][1], d[k][2])
-	p.show_pose(args[0], int(args[1]), extra)
+	_p = p
+	_args = [args[0], int(args[1]), extra]
 	tag = args[0] + "_" + args[1]
 	cam = Camera3D.new()
 	cam.fov = 45.0
@@ -48,6 +51,7 @@ func _initialize() -> void:
 
 func _process(_dt: float) -> bool:
 	frame += 1
+	_p.show_pose(_args[0], _args[1], _args[2])
 	var i: int = frame / 2
 	if i >= views.size():
 		quit()
