@@ -1,5 +1,5 @@
-// Athlete body: skin texture tinted to the chosen tone, plus the tennis kit painted
-// through a UV mask (R shirt, G shorts, B shoes, A socks).
+// Athlete body: skin texture tinted to the chosen tone; socks painted through the
+// kit mask's alpha. Shirt, shorts and shoes are real garment meshes (garment.gdshader).
 shader_type spatial;
 
 uniform sampler2D skin_tex : source_color, filter_linear_mipmap;
@@ -19,11 +19,8 @@ void fragment() {
 	float shade = clamp(0.55 + lum * 0.75, 0.7, 1.1);
 	vec3 c = skin * skin_tint.rgb;
 	c = mix(c, socks.rgb * shade, k.a);
-	c = mix(c, shoes.rgb * shade, k.b);
-	c = mix(c, shorts.rgb * shade, k.g);
-	c = mix(c, shirt.rgb * shade, k.r);
 	ALBEDO = c;
-	float cloth = max(max(k.r, k.g), max(k.b, k.a));
+	float cloth = k.a;
 	NORMAL_MAP = mix(texture(normal_tex, UV).rgb, vec3(0.5, 0.5, 1.0), cloth * 0.55);
 	ROUGHNESS = mix(0.55, 0.85, cloth);
 	SPECULAR = 0.35;

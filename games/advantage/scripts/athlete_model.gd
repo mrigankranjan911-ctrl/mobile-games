@@ -28,6 +28,11 @@ const TEX := {
 	"female_kit": preload("res://assets/chars/female_kit.png"),
 }
 const SHADER := preload("res://assets/shaders/athlete.gdshader")
+const CLOTH := preload("res://assets/shaders/garment.gdshader")
+const FABRIC := preload("res://assets/tex/fabric.png")
+const FABRIC_N := preload("res://assets/tex/fabric_n.png")
+const FINGERS := ["index", "middle", "ring", "pinky"]
+const CURL := [50.0, 62.0, 40.0]      # degrees per finger joint, knuckle to tip
 
 # rig joint -> model bone
 const MAP := {
@@ -52,7 +57,9 @@ var _corr := {}                   # bone idx -> Basis correcting T-pose to arms-
 var _driver_for := {}             # bone idx -> rig joint name
 var _K: Transform3D               # skeleton space -> player space
 var _Kinv: Transform3D
-var _finger_curl := {}
+var _finger := {}                 # finger bone -> [side ("r"/"l"), joint number, is_thumb]
+var _hand_frame := {}             # "r"/"l" -> {h, n, d} unit vectors in hand-local space
+var racket_ok := false
 
 
 func build(look: Dictionary) -> void:
@@ -64,7 +71,10 @@ func build(look: Dictionary) -> void:
 	for c in _all_children(inst):
 		if c is MeshInstance3D:
 			var mi: MeshInstance3D = c
-			if mi.mesh and mi.mesh.get_surface_count() > 0 and mi.mesh.get_faces().size() > 9000:
+			var nm: String = str(mi.name)
+			if nm in ["Shirt", "Shorts", "Shoes"]:
+				mi.material_override = _cloth(nm, look)
+			elif mi.mesh and mi.mesh.get_surface_count() > 0 and mi.mesh.get_faces().size() > 9000:
 				body_mi = mi
 			elif mi.mesh:
 				var m = mi.get_active_material(0)
@@ -86,8 +96,26 @@ func build(look: Dictionary) -> void:
 		_add_order(i, done)
 	for b in skel.get_bone_count():
 		var nm: String = skel.get_bone_name(b)
-		if nm.find("_0") > 0 and nm.ends_with("_r") and not nm.begins_with("spine") and not nm.begins_with("neck"):
-			_finger_curl[b] = nm.begins_with("thumb")
+		for f in FINGERS + ["thumb"]:
+			if nm.begins_with(f + "_0") and not nm.contains("leaf"):
+				var dir := Vector3.UP
+				for c in skel.get_bone_children(b):
+					dir = (skel.get_bone_rest(c).origin).normalized()
+				_finger[b] = [nm.right(1), int(nm.substr(f.length() + 2, 1)), f == "thumb", dir]
+	for sd in ["r", "l"]:
+		var hb: int = skel.find_bone("hand_" + sd)
+		var hp: Vector3 = (_rest_g[hb] as Transform3D).origin
+		var ib: Basis = (_rest_g[hb] as Transform3D).basis.inverse()
+		var d: Vector3 = ((_rest_g[skel.find_bone("middle_01_" + sd)] as Transform3D).origin - hp).normalized()
+		var sx: Vector3 = (_rest_g[skel.find_bone("index_01_" + sd)] as Transform3D).origin - (_rest_g[skel.find_bone("pinky_01_" + sd)] as Transform3D).origin
+		sx = (sx - d * sx.dot(d)).normalized()
+		var pn: Vector3 = d.cross(sx)
+		var thumb: Vector3 = (_rest_g[skel.find_bone("thumb_02_" + sd)] as Transform3D).origin - hp
+		if thumb.dot(pn) < 0.0:
+			pn = -pn
+		# a tennis grip: the handle runs diagonally across the palm toward the index knuckle
+		var h: Vector3 = (d * 0.55 + sx * 0.83).normalized()
+		_hand_frame[sd] = {"h": ib * h, "n": ib * pn, "d": ib * d, "s": ib * sx}
 
 
 func _add_order(i: int, done: Dictionary) -> void:
@@ -116,6 +144,26 @@ func _all_children(n: Node) -> Array:
 		out.append(c)
 		out.append_array(_all_children(c))
 	return out
+
+
+func _cloth(part: String, look: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = CLOTH
+	m.set_shader_parameter("fabric", FABRIC)
+	m.set_shader_parameter("fabric_n", FABRIC_N)
+	match part:
+		"Shirt":
+			m.set_shader_parameter("base_color", look.get("shirt", Color(0.95, 0.95, 0.97)))
+			m.set_shader_parameter("trim_color", look.get("trim", Color(0.9, 0.3, 0.1)))
+		"Shorts":
+			m.set_shader_parameter("base_color", look.get("shorts", Color(0.1, 0.16, 0.38)))
+			m.set_shader_parameter("trim_color", look.get("shorts", Color(0.1, 0.16, 0.38)).darkened(0.12))
+		"Shoes":
+			m.set_shader_parameter("base_color", look.get("shoes", Color(0.96, 0.96, 0.96)))
+			m.set_shader_parameter("trim_color", Color(0.93, 0.93, 0.9))
+			m.set_shader_parameter("tile", 160.0)
+			m.set_shader_parameter("rough", 0.6)
+	return m
 
 
 func _skin_material(gender: String, look: Dictionary) -> void:
@@ -226,7 +274,9 @@ func apply(player: Node3D, rig: Dictionary) -> void:
 		else:
 			origin = rest_g.origin
 		var nm: String = skel.get_bone_name(i)
-		if _driver_for.has(i):
+		if nm == "hand_r" and rig.has("racket"):
+			gb = _grip_basis(player, rig, Kib, rest_g, g[p] as Transform3D)
+		elif _driver_for.has(i):
 			var j: String = _driver_for[i]
 			var c: Basis = _corr.get(i, Basis.IDENTITY)
 			gb = (delta[j] as Basis) * c * rest_g.basis
@@ -237,14 +287,81 @@ func apply(player: Node3D, rig: Dictionary) -> void:
 			gb = Basis(pel_d.get_rotation_quaternion().slerp(spine_d.get_rotation_quaternion(), k)) * rest_g.basis
 		elif p >= 0:
 			gb = (g[p] as Transform3D).basis * (_rest_l[i] as Transform3D).basis
-			if _finger_curl.has(i):
-				gb = gb * Basis(Vector3.RIGHT, deg_to_rad(-25.0 if _finger_curl[i] else -55.0))
+			if _finger.has(i):
+				gb = _curl(i, gb, g)
 		else:
 			gb = rest_g.basis
 		g[i] = Transform3D(gb, origin)
+	if rig.has("racket"):
+		_place_racket(player, rig, g)
 	for i in _order:
 		var p: int = skel.get_bone_parent(i)
 		var lt: Transform3D = (g[i] as Transform3D) if p < 0 else (g[p] as Transform3D).affine_inverse() * (g[i] as Transform3D)
 		skel.set_bone_pose_rotation(i, lt.basis.get_rotation_quaternion())
 		if skel.get_bone_name(i) == "pelvis":
 			skel.set_bone_pose_position(i, lt.origin)
+
+
+## Hand orientation from the racket: the palm faces the strings, the handle runs
+## diagonally across the palm.
+func _grip_basis(player: Node3D, rig: Dictionary, Kib: Basis, rest_g: Transform3D, parent_g: Transform3D) -> Basis:
+	var rt: Transform3D = _rel(rig["racket"], player)
+	var a: Vector3 = (Kib * rt.basis.orthonormalized() * Vector3.DOWN).normalized()      # toward the head
+	var fnorm: Vector3 = (Kib * rt.basis.orthonormalized() * Vector3.BACK).normalized()  # string face
+	var fr: Dictionary = _hand_frame["r"]
+	var h_s: Vector3 = (rest_g.basis * (fr["h"] as Vector3)).normalized()
+	var n_s: Vector3 = (rest_g.basis * (fr["n"] as Vector3)).normalized()
+	n_s = (n_s - h_s * n_s.dot(h_s)).normalized()
+	var m_rest := Basis(h_s, n_s, h_s.cross(n_s))
+	var fore: Vector3 = (parent_g.basis * Vector3.UP).normalized()
+	var best := Basis.IDENTITY
+	var best_score := -9.0
+	for sgn in [1.0, -1.0]:
+		var nt: Vector3 = fnorm * sgn
+		nt = (nt - a * nt.dot(a)).normalized()
+		var r: Basis = Basis(a, nt, a.cross(nt)) * m_rest.inverse()
+		var d_now: Vector3 = (r * rest_g.basis * (fr["d"] as Vector3)).normalized()
+		var score: float = d_now.dot(fore)
+		if score > best_score:
+			best_score = score
+			best = r
+	return (best * rest_g.basis).orthonormalized()
+
+
+## Curl a finger joint toward the palm (right hand: around the handle; left: relaxed).
+func _curl(i: int, gb: Basis, g: Dictionary) -> Basis:
+	var info: Array = _finger[i]
+	var sd: String = info[0]
+	var k: int = clampi(int(info[1]) - 1, 0, 2)
+	var hb: int = skel.find_bone("hand_" + sd)
+	if not g.has(hb):
+		return gb
+	var hand_b: Basis = (g[hb] as Transform3D).basis
+	var fr: Dictionary = _hand_frame[sd]
+	var axis: Vector3 = (hand_b * (fr["s"] as Vector3)).normalized()
+	var n: Vector3 = (hand_b * (fr["n"] as Vector3)).normalized()
+	var ang: float = deg_to_rad(CURL[k]) * (1.0 if sd == "r" else 0.85)
+	if info[2]:
+		axis = (hand_b * (fr["d"] as Vector3)).normalized()
+		ang = deg_to_rad(28.0 if k == 0 else 18.0) * (1.0 if sd == "r" else 0.5)
+	var f: Vector3 = (gb * (info[3] as Vector3)).normalized()
+	var r := Basis(axis, ang)
+	if ((r * f) - f).dot(n) < 0.0:
+		r = Basis(axis, -ang)
+	return (r * gb).orthonormalized()
+
+
+## Moves the racket so its handle sits in the closed fingers.
+func _place_racket(player: Node3D, rig: Dictionary, g: Dictionary) -> void:
+	var hb: int = skel.find_bone("hand_r")
+	if not g.has(hb):
+		return
+	var ht: Transform3D = g[hb]
+	var fr: Dictionary = _hand_frame["r"]
+	var grip: Vector3 = ht.origin + ht.basis * ((fr["d"] as Vector3) * 0.055 + (fr["n"] as Vector3) * 0.028)
+	var rt: Transform3D = _rel(rig["racket"], player)
+	var a: Vector3 = (rt.basis.orthonormalized() * Vector3.DOWN).normalized()
+	var want: Vector3 = _K * grip - a * 0.07
+	var wt: Transform3D = _rel(rig["racket"].get_parent(), player)
+	rig["racket"].position = wt.affine_inverse() * want
+	racket_ok = true

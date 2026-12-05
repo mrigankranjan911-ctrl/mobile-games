@@ -2,6 +2,8 @@
 Run: python3 tools/make_textures.py   (writes assets/tex/*.png)"""
 import os
 import random
+
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "tex")
@@ -127,6 +129,37 @@ def net():
     return im
 
 
+def fabric():
+    """Tileable pique knit: rows of small rounded cells, plus a height-derived normal map."""
+    n = 64
+    h = np.zeros((n, n))
+    for y in range(n):
+        for x in range(n):
+            cx = (x % 8) - 3.5 + (2 if (y // 8) % 2 else 0)
+            cy = (y % 8) - 3.5
+            cx = (cx + 4) % 8 - 4
+            h[y, x] = max(0.0, 1.0 - (cx * cx * 0.09 + cy * cy * 0.06))
+    r = random.Random(3)
+    h += np.array([[r.uniform(-0.05, 0.05) for _ in range(n)] for _ in range(n)])
+    col = Image.fromarray((np.clip(0.55 + h * 0.4, 0, 1) * 255).astype(np.uint8)).convert("RGB")
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 1.5
+    gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 1.5
+    nz = np.ones_like(h)
+    l = np.sqrt(gx * gx + gy * gy + nz * nz)
+    nm = np.stack([(-gx / l) * 0.5 + 0.5, (gy / l) * 0.5 + 0.5, (nz / l) * 0.5 + 0.5], 2)
+    return col, Image.fromarray((nm * 255).astype(np.uint8))
+
+
+def strings():
+    """Racket strings: a grid of mains and crosses with transparent gaps."""
+    im = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for i in range(0, 128, 8):
+        d.line([i, 0, i, 127], fill=(236, 236, 228, 255), width=2)
+        d.line([0, i, 127, i], fill=(236, 236, 228, 255), width=2)
+    return im
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     crowd().save(os.path.join(OUT, "crowd.png"))
@@ -134,4 +167,8 @@ if __name__ == "__main__":
     for k in ["hard", "hard_out", "clay", "grass"]:
         court(k).save(os.path.join(OUT, k + ".png"))
     net().save(os.path.join(OUT, "net.png"))
+    fc, fn = fabric()
+    fc.save(os.path.join(OUT, "fabric.png"))
+    fn.save(os.path.join(OUT, "fabric_n.png"))
+    strings().save(os.path.join(OUT, "strings.png"))
     print("textures written to", os.path.abspath(OUT))

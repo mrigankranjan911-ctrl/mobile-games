@@ -16,6 +16,9 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import garments  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "assets", "chars")
 CT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
@@ -179,8 +182,19 @@ def main(pack):
         body_mesh = 2
         kit_mask(g, data, body_mesh).save(os.path.join(OUT, dst + "_kit.png"))
         prune_images(g, ["Eye_Brown", "Hair_1_BaseColor", "Hair_2_BaseColor"], rename)
-        shutil.copy(os.path.join(body, g["buffers"][0]["uri"]), os.path.join(OUT, dst + ".bin"))
+        # real garments: shirt, shorts and shoes as skinned shells; skin underneath removed
+        J = node_globals(g)
+        prim = g["meshes"][body_mesh]["primitives"][0]
+        at = prim["attributes"]
+        tris = acc(g, data, prim["indices"]).reshape(-1, 3).astype(np.int64)
+        gar, keep = garments.build(acc(g, data, at["POSITION"]), acc(g, data, at["NORMAL"]), acc(g, data, at["TEXCOORD_0"]),
+                                   acc(g, data, at["JOINTS_0"]), acc(g, data, at["WEIGHTS_0"]), tris, J)
+        body_node = [i for i, n in enumerate(g["nodes"]) if n.get("mesh") == body_mesh][0]
+        parent = [i for i, n in enumerate(g["nodes"]) if body_node in n.get("children", [])][0]
+        data = garments.append_to_gltf(g, data, gar, tris[keep], body_mesh, g["nodes"][body_node]["skin"], parent)
+        open(os.path.join(OUT, dst + ".bin"), "wb").write(data)
         g["buffers"][0]["uri"] = dst + ".bin"
+        print(dst, {k: len(v["idx"]) for k, v in gar.items()}, "body tris kept", int(keep.sum()), "/", len(keep))
         json.dump(g, open(os.path.join(OUT, dst + ".gltf"), "w"))
     # hairstyles
     for h in ("Hair_SimpleParted", "Hair_Buzzed", "Hair_Long", "Hair_Buns", "Hair_BuzzedFemale", "Hair_Beard"):

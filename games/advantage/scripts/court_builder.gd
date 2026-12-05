@@ -102,6 +102,59 @@ static func _board(parent: Node3D, size: Vector2, pos: Vector3, yaw: float, mat:
 	return mi
 
 
+static func _build_net(root: Node3D, tape_m: Material) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps := 64
+	var cell := 0.36                     # one texture tile = 8 cells of 4.5 cm
+	for i in steps:
+		var x0: float = -Court.NET_HALF + 2.0 * Court.NET_HALF * i / steps
+		var x1: float = -Court.NET_HALF + 2.0 * Court.NET_HALF * (i + 1) / steps
+		var t0: float = Court.net_height(x0) - 0.05
+		var t1: float = Court.net_height(x1) - 0.05
+		var quad := [Vector3(x0, 0.025, 0), Vector3(x1, 0.025, 0), Vector3(x1, t1, 0), Vector3(x0, 0.025, 0), Vector3(x1, t1, 0), Vector3(x0, t0, 0)]
+		for v in quad:
+			st.set_normal(Vector3.BACK)
+			st.set_uv(Vector2(v.x / cell, v.y / cell))
+			st.add_vertex(v)
+	var net_mat := StandardMaterial3D.new()
+	net_mat.albedo_texture = TEX["net"]
+	net_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	net_mat.alpha_scissor_threshold = 0.3
+	net_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	net_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var net := MeshInstance3D.new()
+	net.mesh = st.commit()
+	net.material_override = net_mat
+	root.add_child(net)
+	# tape: a thin box section that follows the same curve
+	var tp := SurfaceTool.new()
+	tp.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in steps:
+		var x0: float = -Court.NET_HALF + 2.0 * Court.NET_HALF * i / steps
+		var x1: float = -Court.NET_HALF + 2.0 * Court.NET_HALF * (i + 1) / steps
+		var y0: float = Court.net_height(x0)
+		var y1: float = Court.net_height(x1)
+		for zs in [-0.012, 0.012]:
+			for v in [Vector3(x0, y0 - 0.065, zs), Vector3(x1, y1 - 0.065, zs), Vector3(x1, y1, zs),
+					Vector3(x0, y0 - 0.065, zs), Vector3(x1, y1, zs), Vector3(x0, y0, zs)]:
+				tp.set_normal(Vector3(0, 0, signf(zs)))
+				tp.add_vertex(v)
+		for v in [Vector3(x0, y0, -0.012), Vector3(x1, y1, -0.012), Vector3(x1, y1, 0.012),
+				Vector3(x0, y0, -0.012), Vector3(x1, y1, 0.012), Vector3(x0, y0, 0.012)]:
+			tp.set_normal(Vector3.UP)
+			tp.add_vertex(v)
+	var tape := MeshInstance3D.new()
+	tape.mesh = tp.commit()
+	var tm: StandardMaterial3D = (tape_m as StandardMaterial3D).duplicate()
+	tm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tape.material_override = tm
+	root.add_child(tape)
+	_box(root, Vector3(0.05, Court.NET_CENTER - 0.02, 0.03), Vector3(0, (Court.NET_CENTER - 0.02) * 0.5, 0), tape_m)
+	# bottom cord
+	_box(root, Vector3(Court.NET_HALF * 2.0, 0.012, 0.012), Vector3(0, 0.025, 0), _mat(Color(0.1, 0.1, 0.1)))
+
+
 static func build(surface: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Stadium"
@@ -124,22 +177,9 @@ static func build(surface: String) -> Node3D:
 	for xs in [-1.0, 1.0]:
 		_box(root, Vector3(lw, 0.004, Court.HALF_LEN * 2.0), Vector3(xs * Court.HALF_W, y, 0), lm)
 		_box(root, Vector3(lw, 0.004, Court.HALF_LEN * 2.0), Vector3(xs * Court.HALF_W_DBL, y, 0), lm)
-	# net: see-through mesh, white tape, centre strap, posts
-	var net_mat := StandardMaterial3D.new()
-	net_mat.albedo_texture = TEX["net"]
-	net_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	net_mat.alpha_scissor_threshold = 0.3
-	net_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	net_mat.uv1_scale = Vector3(Court.NET_HALF * 2.0 / 0.25, 0.9 / 0.25, 1)
-	var net := MeshInstance3D.new()
-	var nq := QuadMesh.new()
-	nq.size = Vector2(Court.NET_HALF * 2.0, 0.88)
-	net.mesh = nq
-	net.material_override = net_mat
-	net.position = Vector3(0, 0.47, 0)
-	root.add_child(net)
-	_box(root, Vector3(Court.NET_HALF * 2.0, 0.065, 0.03), Vector3(0, 0.935, 0), lm, true)
-	_box(root, Vector3(0.05, 0.9, 0.025), Vector3(0, 0.46, 0), lm)
+	# net: mesh that follows the real sag (0.914 m centre, 1.07 m at the posts),
+	# white tape along the top, centre strap
+	_build_net(root, lm)
 	for xs in [-1.0, 1.0]:
 		var post := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()

@@ -308,64 +308,126 @@ func _build_model(look: Dictionary) -> void:
 		var el := _joint("elbow_" + sd, sh, Vector3(0, -up_len, 0))
 		var wr := _joint("wrist_" + sd, el, Vector3(0, -fore_len, 0))
 		if sd == "R":
-			_build_racket(wr, look.get("trim", Color(0.9, 0.3, 0.1)))
-			J["racket"].position = Vector3(0, -0.085, 0)
+			_build_racket(wr, look.get("racket", Color(0.85, 0.2, 0.12)))
 	for sd in ["R", "L"]:
 		var hip := _joint("hip_" + sd, pelvis, rp["hip_" + sd] - rp["pelvis"])
 		var kn := _joint("knee_" + sd, hip, Vector3(0, -thigh_len, 0))
 		_joint("ankle_" + sd, kn, Vector3(0, -shin_len, 0))
 
 
+const STRINGS_TEX := preload("res://assets/tex/strings.png")
+const HEAD_A := 0.128     # racket head half-width
+const HEAD_B := 0.160     # racket head half-length
+const HEAD_Y := -0.505    # head centre along the racket (handle end at 0)
+
+
+## A proper racket: oval tubular frame, open throat, octagonal wrapped grip with a butt
+## cap, and strings clipped to the inside of the frame.
 func _build_racket(wrist: Node3D, trim: Color) -> void:
 	var r := Node3D.new()
 	r.name = "racket"
 	r.position = Vector3(0, -0.04, 0)
 	wrist.add_child(r)
 	J["racket"] = r
-	_cyl(r, 0.017, 0.016, 0.2, Color(0.1, 0.1, 0.12), Vector3(0, -0.1, 0))
-	for tx in [-0.035, 0.035]:
-		_cyl(r, 0.009, 0.009, 0.16, trim, Vector3(tx * 0.5, -0.27, 0), Vector3(0, 0, -tx * 260.0))
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.118
-	tm.outer_radius = 0.134
-	tm.rings = 24
-	tm.ring_segments = 8
-	ring.mesh = tm
-	ring.material_override = _mat(trim, 0.35)
-	ring.position = Vector3(0, -0.47, 0)
-	ring.rotation_degrees = Vector3(90, 0, 0)
-	ring.scale = Vector3(0.82, 1.0, 1.08)
-	r.add_child(ring)
-	var strings := MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = Vector2(0.2, 0.26)
-	strings.mesh = qm
+	var frame_m := _mat(trim, 0.35)
+	frame_m.metallic = 0.25
+	var dark := _mat(Color(0.08, 0.08, 0.09), 0.5)
+	# frame: tube swept around the head ellipse
+	var ring := PackedVector3Array()
+	for k in 48:
+		var t: float = TAU * k / 48.0
+		ring.append(Vector3(HEAD_A * cos(t), HEAD_Y + HEAD_B * sin(t), 0))
+	_add_mesh(r, _tube(ring, true, 0.0095, 8), frame_m)
+	# throat: two arms from the grip into the bottom of the head, plus the bridge
+	var throat_top := HEAD_Y + HEAD_B * 0.82
+	for sx in [-1.0, 1.0]:
+		var arm := PackedVector3Array([Vector3(0.012 * sx, -0.215, 0), Vector3(0.03 * sx, -0.27, 0),
+			Vector3(0.062 * sx, throat_top + 0.012, 0), Vector3(HEAD_A * 0.6 * sx, HEAD_Y + HEAD_B * 0.8, 0)])
+		_add_mesh(r, _tube(arm, false, 0.0085, 8), frame_m)
+	# grip: octagonal prism, darker wrap, butt cap
+	_add_mesh(r, _prism(0.0, -0.215, 0.0155, 8), dark)
+	_add_mesh(r, _prism(0.004, -0.012, 0.0185, 8), dark)
+	_add_mesh(r, _prism(-0.205, -0.225, 0.0165, 8), frame_m)
+	# strings: an elliptical sheet just inside the frame
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ia: float = HEAD_A - 0.006
+	var ib: float = HEAD_B - 0.006
+	var c := Vector3(0, HEAD_Y, 0)
+	for k in 40:
+		var t0: float = TAU * k / 40.0
+		var t1: float = TAU * (k + 1) / 40.0
+		for v in [c, Vector3(ia * cos(t0), HEAD_Y + ib * sin(t0), 0), Vector3(ia * cos(t1), HEAD_Y + ib * sin(t1), 0)]:
+			st.set_normal(Vector3.BACK)
+			st.set_uv(Vector2((v.x / ia) * 0.5 + 0.5, ((v.y - HEAD_Y) / ib) * 0.62 + 0.5) * Vector2(1.0, 1.0))
+			st.add_vertex(v)
 	var sm := StandardMaterial3D.new()
-	sm.albedo_texture = _string_texture()
-	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_texture = STRINGS_TEX
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	sm.alpha_scissor_threshold = 0.4
 	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	strings.material_override = sm
-	strings.position = Vector3(0, -0.47, 0)
-	strings.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	r.add_child(strings)
+	sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	sm.roughness = 0.6
+	var smi := MeshInstance3D.new()
+	smi.mesh = st.commit()
+	smi.material_override = sm
+	smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	r.add_child(smi)
 
 
-static var _strings_tex: ImageTexture
+func _add_mesh(parent: Node3D, mesh: Mesh, m: Material) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	parent.add_child(mi)
 
 
-static func _string_texture() -> ImageTexture:
-	if _strings_tex:
-		return _strings_tex
-	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
-	img.fill(Color(1, 1, 1, 0.0))
-	for i in 64:
-		for j in 64:
-			if i % 6 == 0 or j % 6 == 0:
-				img.set_pixel(i, j, Color(0.95, 0.95, 0.9, 0.85))
-	_strings_tex = ImageTexture.create_from_image(img)
-	return _strings_tex
+## Tube along a polyline in the racket's XY plane (racket face normal is +Z).
+func _tube(pts: PackedVector3Array, closed: bool, rad: float, segs: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n: int = pts.size()
+	var rings: Array = []
+	for i in n:
+		var prev: Vector3 = pts[(i - 1 + n) % n] if (closed or i > 0) else pts[i]
+		var nxt: Vector3 = pts[(i + 1) % n] if (closed or i < n - 1) else pts[i]
+		var tng: Vector3 = (nxt - prev).normalized()
+		var side: Vector3 = tng.cross(Vector3.BACK).normalized()
+		var ring: Array = []
+		for k in segs:
+			var t: float = TAU * k / segs
+			var off: Vector3 = side * cos(t) + Vector3.BACK * sin(t)
+			ring.append([pts[i] + off * rad, off])
+		rings.append(ring)
+	var count: int = n if closed else n - 1
+	for i in count:
+		var r0: Array = rings[i]
+		var r1: Array = rings[(i + 1) % n]
+		for k in segs:
+			var k1: int = (k + 1) % segs
+			for v in [r0[k], r1[k], r1[k1], r0[k], r1[k1], r0[k1]]:
+				st.set_normal(v[1])
+				st.add_vertex(v[0])
+	return st.commit()
+
+
+## Octagonal grip section from y0 down to y1.
+func _prism(y0: float, y1: float, rad: float, segs: int) -> ArrayMesh:
+	var cm := CylinderMesh.new()
+	cm.top_radius = rad
+	cm.bottom_radius = rad
+	cm.height = absf(y0 - y1)
+	cm.radial_segments = segs
+	cm.rings = 1
+	var am := ArrayMesh.new()
+	var arr: Array = cm.get_mesh_arrays()
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	for i in verts.size():
+		verts[i] += Vector3(0, (y0 + y1) * 0.5, 0)
+		verts[i].z *= 0.8          # grips are slightly flattened
+	arr[Mesh.ARRAY_VERTEX] = verts
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return am
 
 
 # ---------------------------------------------------------------- gameplay API
