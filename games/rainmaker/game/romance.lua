@@ -5,6 +5,7 @@ local U = require("game.util")
 local D = require("game.data")
 local N = require("game.names")
 local W = require("game.world")
+local WD = require("game.women_data")
 local M = {}
 -- the game state module, required lazily (a plain require would be a cycle to the build tool)
 local SIM_MOD = "game.sim"
@@ -38,7 +39,9 @@ function M.ensure_city(city)
 		local tier = n <= 18 and 1 or n <= 36 and 2 or n <= 48 and 3 or 4
 		local per = U.pick(D.PERSONAS).id
 		if tier >= 3 and U.chance(0.5) then per = U.pick({ "glam", "party", "ambitious" }) end
-		table.insert(S.women, { id = W.nid("w"), name = N.for_city("f", city), age = U.irnd(21, 40), city = city, persona = per,
+		-- her name and age come from her portrait (ethnicity and apparent age)
+		local wd = WD[city][n]
+		table.insert(S.women, { id = W.nid("w"), name = N.eth_name(wd[1], "f"), eth = wd[1], age = wd[2], city = city, persona = per,
 			wants = U.pick(WANTS_BY[per]), tier = tier, pt = string.format("w_%s_%02d", city, n), kind = "pool",
 			bio = U.pick(BIOS[per]), rom = { aff = 0, status = "unmet" } })
 	end
@@ -65,6 +68,12 @@ function M.where(w)
 	if w.kind == "client" then return w.title .. ", " .. W.client(w.company).name end
 	if w.kind == "investor" then return w.title .. ", " .. S.investors[w.inv].name end
 	return w.title or ""
+end
+-- the age gap that works for both: she is open to men from 5 years younger to 10 years older
+function M.age_ok(w)
+	local pa, wa = S.player.age, w.age
+	if not wa then return false end
+	return pa >= wa - 5 and pa <= wa + 10
 end
 function M.persona(w)
 	if not w.persona then
@@ -101,7 +110,7 @@ function M.app_profiles()
 	S.swipes = S.swipes or { q = -1, n = 0 }
 	if S.swipes.q ~= S.q then S.swipes = { q = S.q, n = 0 } end
 	local list = {}
-	for _, w in ipairs(S.women) do if w.city == city and w.rom.status == "unmet" and not w.passed then table.insert(list, w) end end
+	for _, w in ipairs(S.women) do if w.city == city and w.rom.status == "unmet" and not w.passed and M.age_ok(w) then table.insert(list, w) end end
 	return list
 end
 function M.swipes_left() if not S.swipes or S.swipes.q ~= S.q then return 8 end return 8 - S.swipes.n end
@@ -125,7 +134,7 @@ function M.spark(place, force)
 	M.ensure_city(city)
 	local list = {}
 	for _, w in ipairs(S.women) do
-		if w.city == city and w.rom.status == "unmet" then
+		if w.city == city and w.rom.status == "unmet" and M.age_ok(w) and (place ~= "campus" or w.age <= 26) then
 			-- the glitterati turn up at the glamorous places
 			local ok = (place == "luxury" or place == "golf" or place == "conference") and w.tier >= 2 or w.tier <= 3
 			if ok then table.insert(list, w) end
@@ -133,13 +142,14 @@ function M.spark(place, force)
 	end
 	if #list == 0 then return nil end
 	local w = U.pick(list)
-	if place == "campus" then w.student = true; w.age = U.irnd(21, 26) end
+	if place == "campus" then w.student = true end
 	w.rom = { aff = U.irnd(10, 22), status = "met", since = S.q, last = S.q, dates = 0, nights = 0, via = place }
 	return w
 end
 
 -- asking out a woman you know through work
 function M.ask_out(w)
+	if not M.age_ok(w) then return false end
 	M.persona(w)
 	w.rom = w.rom or { aff = 0, status = "unmet" }
 	local rel = w.rel or 50

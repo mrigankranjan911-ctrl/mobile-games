@@ -26,7 +26,7 @@ local function contact_popup(c)
 	table.insert(lines, "\nRelationships fade if you don't stay in touch. Dinner (Restaurant) or golf (Golf Club) keeps them warm" ..
 		(sim.founder() and c.kind == "client" and "; pitch them in Cyber City." or "."))
 	local buttons = {}
-	if c.sex == "f" and (not c.rom or c.rom.status == "unmet") then table.insert(buttons, { "Ask her out", function() app.ask_out(c) end, style = "secondary" }) end
+	if c.sex == "f" and (not c.rom or c.rom.status == "unmet") and require("game.romance").age_ok(c) then table.insert(buttons, { "Ask her out", function() app.ask_out(c) end, style = "secondary" }) end
 	if c.rom and c.rom.status ~= "unmet" then table.insert(buttons, { "Love life", function() app.woman_popup(c) end, style = "secondary" }) end
 	table.insert(buttons, { "Close" })
 	app.popup({ title = c.name, portrait = c.pt, name = c.name, text = table.concat(lines, "\n"), buttons = buttons })

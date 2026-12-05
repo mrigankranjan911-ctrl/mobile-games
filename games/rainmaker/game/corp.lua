@@ -13,10 +13,12 @@ function M.bind(st) S = st end
 function M.new(title, salary_mult)
 	local t = D.TITLES[title]
 	local bsex = U.chance(0.2) and "f" or "m"
+	local bpt, bname = W.face("firm_senior", bsex)
+	local rpt, rname = W.face("firm_junior", "m")
 	S.corp = {
 		title = title, tq = 0, salary = t.salary * salary_mult, perf = 0, year = {}, vis = 10, deal_credit = 0,
-		boss = { name = N.person(bsex), sex = bsex, opinion = 45, title = D.TITLES[math.min(#D.TITLES - 1, title + 2)].name, pt = W.portrait("firm_senior", bsex) },
-		rival = { name = N.person("m"), title = title, score = 0, pt = W.portrait("firm_junior", "m") },
+		boss = { name = bname, sex = bsex, opinion = 45, title = D.TITLES[math.min(#D.TITLES - 1, title + 2)].name, pt = bpt },
+		rival = { name = rname, title = title, score = 0, pt = rpt },
 		ratings = {}, active = true,
 	}
 end

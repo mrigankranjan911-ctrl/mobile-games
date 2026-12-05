@@ -81,9 +81,10 @@ function M.candidates(role, source, n, city)
 		local sex = U.chance(role == "eng" and 0.25 or 0.35) and "f" or "m"
 		local sal = M.salary_for(role, talent) * U.rnd(0.9, 1.12) * (source == "campus" and 0.85 or 1) * (abroad and D.city(city).rate * 1.5 or 1)
 		local cats = abroad and { D.city(city).country == "US" and "sales_us" or "sales_uk" } or (source == "campus" and { "eng_young", "creative", "firm_junior" } or PTCAT[role])
-		local c = { name = N.for_city(sex, city), sex = sex, role = role, talent = talent, salary = U.round(sal, 1),
-			level = band_for(talent), source = source, city = city, pt_cats = cats }
-		if sex == "f" then c.age = U.irnd(source == "campus" and 21 or 24, source == "campus" and 26 or 38) end
+		local pt, name, age = W.face(cats, sex, city)
+		local c = { name = name, sex = sex, role = role, talent = talent, salary = U.round(sal, 1),
+			level = band_for(talent), source = source, city = city, pt = pt }
+		if sex == "f" then c.age = age or U.irnd(24, 36) end
 		table.insert(out, c)
 	end
 	return out
@@ -92,7 +93,7 @@ function M.hire(c)
 	local co = S.co
 	local s = { id = nid("s"), name = c.name, sex = c.sex, role = c.role, talent = c.talent, salary = c.salary, morale = 75,
 		joined = S.q, ramp = 0.5, assign = nil, deals = 0, city = c.city or "delhi", age = c.age, rom = c.rom,
-		pt = c.pt or W.portrait(c.pt_cats or { "firm_junior" }, c.sex) }
+		pt = c.pt }
 	if s.role == "eng" then
 		-- new engineers go where the work is
 		local pr = nil

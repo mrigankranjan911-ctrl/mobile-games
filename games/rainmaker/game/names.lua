@@ -103,6 +103,24 @@ local GL_A = { "Harbor", "Summit", "Pinnacle", "Atlas", "Meridian", "Beacon", "G
 local GL_B = { "Bancorp", "Health", "Insurance", "Retail Group", "Logistics", "Media", "Energy", "Motors", "Foods", "Telecom", "Capital", "Pharma", "Airlines", "Holdings" }
 function M.global_client() return unique(function() return U.pick(GL_A) .. " " .. U.pick(GL_B) end) end
 
+-- a name that matches a face's ethnicity (see game.ethnames and the eth field of portraits)
+local EN = require("game.ethnames")
+local ALIAS = { british_indian = "indian", indian_am = "indian" }
+function M.eth_name(eth, sex)
+	eth = ALIAS[eth] or eth
+	local g = EN[eth]
+	local r = M.REGIONS[eth]
+	return unique(function()
+		if g then
+			local first = (sex == "f" and g.f or g.m) or g.f or g.m
+			return U.pick(first) .. " " .. U.pick(g.s)
+		elseif r then
+			return U.pick(sex == "f" and r[2] or r[1]) .. " " .. U.pick(r[3])
+		end
+		return M.person(sex)
+	end)
+end
+
 -- investors: parody names, never the real firms
 M.INVESTORS = {
 	{ name = "Sequence Capital India", kind = "vc", stage = { 2, 4 }, cheque = { 300, 2500 } },

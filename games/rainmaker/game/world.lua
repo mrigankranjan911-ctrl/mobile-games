@@ -6,6 +6,16 @@ local D = require("game.data")
 local E = require("game.econ")
 local PT = require("game.portraits")
 local M = {}
+local PT_BY = {}
+for _, p in ipairs(PT) do PT_BY[p.id] = p end
+function M.pt_info(id) return id and PT_BY[id] end
+-- a face and a name that belongs to it
+function M.face(cats, sex, city)
+	local id = M.portrait(cats, sex)
+	local info = PT_BY[id]
+	local name = info and info.eth and N.eth_name(info.eth, sex) or N.for_city(sex, city or M.city())
+	return id, name, info and info.age
+end
 
 local S   -- the game state (set by sim)
 function M.bind(st) S = st end
@@ -89,8 +99,9 @@ function M.meet_client_contact(client, rel)
 	if #free == 0 then return nil end
 	local sex = U.chance(0.24) and "f" or "m"
 	local gl = M.abroad(client.city)
-	return M.add_contact({ name = N.for_city(sex, client.city), sex = sex, kind = "client", company = client.id, title = U.pick(free),
-		sen = SEN[client.size], rel = rel or U.irnd(15, 30), city = client.city, pt = M.portrait(gl and "client_gl" or "client_in", sex) })
+	local pt, name, age = M.face(gl and "client_gl" or "client_in", sex, client.city)
+	return M.add_contact({ name = name, sex = sex, kind = "client", company = client.id, title = U.pick(free), age = age,
+		sen = SEN[client.size], rel = rel or U.irnd(15, 30), city = client.city, pt = pt })
 end
 function M.contacts_at(client_id)
 	local out = {}
@@ -119,21 +130,23 @@ function M.meet_random(kinds, rel)
 		if #free == 0 then return nil end
 		local i = U.pick(free)
 		local sex = U.chance(0.2) and "f" or "m"
-		local c = M.add_contact({ name = N.for_city(sex, city), sex = sex, kind = "investor", inv = i,
+		local pt, name, age = M.face(S.investors[i].gl and "inv_gl" or "inv_in", sex, city)
+		local c = M.add_contact({ name = name, sex = sex, kind = "investor", inv = i, age = age,
 			title = ({ angel = "Angel investor", seed = "Partner", vc = "Partner", growth = "Managing Director", pe = "Managing Director" })[S.investors[i].kind],
-			sen = 4, rel = rel or U.irnd(10, 25), pt = M.portrait(S.investors[i].gl and "inv_gl" or "inv_in", sex) })
+			sen = 4, rel = rel or U.irnd(10, 25), pt = pt })
 		S.investors[i].contact = c.id
 		return c
 	elseif kind == "press" then
 		local sex = U.chance(0.5) and "f" or "m"
 		local outlets = gl and { "Tech reporter, The Valley Ledger", "Editor, Business Weekly", "Anchor, Market Watch TV", "Columnist, The Financial Herald" }
 			or { "Tech reporter, The Economic Daily", "Editor, StartupWire", "Anchor, BizTV", "Columnist, Mint & Money" }
-		return M.add_contact({ name = N.for_city(sex, city), sex = sex, kind = "press", title = U.pick(outlets), sen = 3, rel = rel or 15,
-			pt = M.portrait(gl and "press_gl" or "press_in", sex) })
+		local pt, name, age = M.face(gl and "press_gl" or "press_in", sex, city)
+		return M.add_contact({ name = name, sex = sex, kind = "press", title = U.pick(outlets), sen = 3, rel = rel or 15, pt = pt, age = age })
 	else
 		local sex = U.chance(0.3) and "f" or "m"
-		return M.add_contact({ name = N.for_city(sex, city), sex = sex, kind = "peer", title = U.pick({ "Founder, " .. N.startup(), "Partner, a consulting firm", "Director, a rival IT firm", "Head of Sales, a SaaS company", "Ex-colleague, now a CTO" }),
-			sen = 3, rel = rel or 20, pt = M.portrait({ "founder", "firm_junior" }, sex) })
+		local pt, name, age = M.face({ "founder", "firm_junior" }, sex, city)
+		return M.add_contact({ name = name, sex = sex, kind = "peer", title = U.pick({ "Founder, " .. N.startup(), "Partner, a consulting firm", "Director, a rival IT firm", "Head of Sales, a SaaS company", "Ex-colleague, now a CTO" }),
+			sen = 3, rel = rel or 20, pt = pt, age = age })
 	end
 end
 

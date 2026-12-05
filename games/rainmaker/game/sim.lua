@@ -175,7 +175,13 @@ function M.end_quarter()
 	S.q = S.q + 1
 	S.slot = 0
 	p.age_q = p.age_q + 1
-	if p.age_q % 4 == 0 then p.age = p.age + 1 end
+	if p.age_q % 4 == 0 then
+		p.age = p.age + 1
+		-- everyone else ages too
+		for _, w in ipairs(S.women or {}) do w.age = w.age + 1 end
+		for _, c in ipairs(S.contacts) do if c.age then c.age = c.age + 1 end end
+		if S.co then for _, s in ipairs(S.co.staff) do if s.age then s.age = s.age + 1 end end end
+	end
 	if S.phase == "job" then S.month = S.q * 3 end
 	if M.founder() then B.begin_quarter() end
 	-- milestones that look at totals
@@ -229,6 +235,15 @@ function M.migrate()
 	S.family = S.family or { kids = {} }
 	S.player.items = S.player.items or {}
 	S.player.looks = S.player.looks or 45
+	-- older saves: give pool women the name and age that match their portrait
+	local WD = require("game.women_data")
+	for _, w in ipairs(S.women) do
+		if w.kind == "pool" and not w.eth then
+			local n = tonumber(w.pt:match("_(%d+)$"))
+			local wd = WD[w.city] and WD[w.city][n]
+			if wd then w.eth = wd[1]; w.name = N.eth_name(wd[1], "f"); w.age = wd[2] end
+		end
+	end
 	bind()
 end
 

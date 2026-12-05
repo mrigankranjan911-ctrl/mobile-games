@@ -36,7 +36,7 @@ for run = 1, 30 do
 		-- workplace and client romance
 		if sim.founder() then
 			if #s.co.staff == 0 then for _, c in ipairs(B.candidates("sales", "office", 3)) do if c.sex == "f" then B.hire(c) end end end
-			for _, st2 in ipairs(s.co.staff) do if st2.sex == "f" and not st2.rom then R.ask_out(st2); if st2.rom.status == "met" then R.date(st2, "dinner"); R.night(st2) end end end
+			for _, st2 in ipairs(s.co.staff) do if st2.sex == "f" and not st2.rom then R.ask_out(st2); if st2.rom and st2.rom.status == "met" then R.date(st2, "dinner"); R.night(st2) end end end
 		end
 		for _, c in ipairs(s.contacts) do if c.sex == "f" and not c.rom then R.ask_out(c) break end end
 		sim.end_quarter()
