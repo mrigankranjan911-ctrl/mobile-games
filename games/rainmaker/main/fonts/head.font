@@ -10,4 +10,4 @@ shadow_blur: 2
 shadow_x: 1.0
 shadow_y: -1.0
 output_format: TYPE_DISTANCE_FIELD
-characters: "₹•–—’‘“”…×→←↑↓·"
+characters: " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~₹•–—’‘“”…×→←↑↓·"
