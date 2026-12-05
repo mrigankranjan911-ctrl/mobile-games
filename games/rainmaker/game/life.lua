@@ -4,10 +4,12 @@ local U = require("game.util")
 local D = require("game.data")
 local W = require("game.world")
 local M = {}
+-- the game state module, required lazily (a plain require would be a cycle to the build tool)
+local SIM_MOD = "game.sim"
 
 local S
 function M.bind(st) S = st end
-local function sim() return require("game.sim") end
+local function sim() return require(SIM_MOD) end
 
 function M.owned(id)
 	for _, e in ipairs(S.player.items or {}) do if e.id == id then return true end end

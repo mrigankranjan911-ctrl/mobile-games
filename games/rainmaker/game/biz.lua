@@ -6,11 +6,13 @@ local N = require("game.names")
 local E = require("game.econ")
 local W = require("game.world")
 local M = {}
+-- the game state module, required lazily (a plain require would be a cycle to the build tool)
+local SIM_MOD = "game.sim"
 
 local S
 function M.bind(st) S = st end
 local nid = function(p) return W.nid(p) end
-local function sim() return require("game.sim") end
+local function sim() return require(SIM_MOD) end
 
 ------------------------------------------------------------------ founding
 function M.found(name, offering_id, invest, founder_salary)

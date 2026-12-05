@@ -6,10 +6,12 @@ local D = require("game.data")
 local N = require("game.names")
 local W = require("game.world")
 local M = {}
+-- the game state module, required lazily (a plain require would be a cycle to the build tool)
+local SIM_MOD = "game.sim"
 
 local S
 function M.bind(st) S = st end
-local function sim() return require("game.sim") end
+local function sim() return require(SIM_MOD) end
 
 M.PER_CITY = 54
 local TIER_STD = { 28, 42, 56, 70 }

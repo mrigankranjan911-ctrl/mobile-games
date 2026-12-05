@@ -4,6 +4,8 @@ local D = require("game.data")
 local N = require("game.names")
 local W = require("game.world")
 local M = {}
+-- the game state module, required lazily (a plain require would be a cycle to the build tool)
+local SIM_MOD = "game.sim"
 
 local S
 function M.bind(st) S = st end
@@ -91,7 +93,7 @@ end
 
 function M.on_promotion(rep)
 	local t = S.corp.title
-	local sim = require("game.sim")
+	local sim = require(SIM_MOD)
 	sim.milestone("promo_1")
 	if t >= 3 then sim.milestone("title_manager") end
 	if t >= 5 then sim.milestone("title_director") end
