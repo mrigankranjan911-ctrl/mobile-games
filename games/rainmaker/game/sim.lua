@@ -1,0 +1,235 @@
+-- Rainmaker: the game state and the turn. A turn is a quarter with five slots.
+local U = require("game.util")
+local D = require("game.data")
+local N = require("game.names")
+local E = require("game.econ")
+local W = require("game.world")
+local C = require("game.corp")
+local B = require("game.biz")
+local F = require("game.fund")
+local R = require("game.romance")
+local L = require("game.life")
+local M = {}
+
+M.VERSION = 1
+local S
+function M.state() return S end
+local function bind()
+	W.bind(S); C.bind(S); B.bind(S); F.bind(S); R.bind(S); L.bind(S)
+end
+function M.set_state(t) S = t; if S then bind() end end
+
+------------------------------------------------------------------ a new career
+local function choice(list, id) for _, e in ipairs(list) do if e.id == id then return e end end return list[1] end
+
+-- what a background gives you (used by the creator's preview too)
+function M.background(opts)
+	local p = { skills = { product = 8, sales = 8, marketing = 8, finance = 8, people = 8 }, charisma = 30, network = 0 }
+	local parts = { choice(D.SCHOOL, opts.school), choice(D.UG, opts.ug), choice(D.UG_TIER, opts.ug_tier), choice(D.MBA, opts.mba) }
+	for _, part in ipairs(parts) do
+		for k, v in pairs(part.fx) do
+			if p.skills[k] then p.skills[k] = p.skills[k] + v
+			elseif k == "charisma" then p.charisma = p.charisma + v
+			elseif k == "network" then p.network = p.network + v end
+		end
+	end
+	-- a tier-one BTech is a stronger engineer than a tier-three one
+	local tier = choice(D.UG_TIER, opts.ug_tier)
+	local mba = choice(D.MBA, opts.mba)
+	p.title = mba.title
+	p.age = 22 + mba.age
+	p.salary_mult = (tier.salary or 1) * (mba.salary or 1)
+	p.salary = D.TITLES[p.title].salary * p.salary_mult
+	p.savings = ({ govt = 0.8, private = 2.5, elite = 8 })[opts.school] or 1
+	if opts.mba ~= "none" then p.savings = math.max(0.5, p.savings - 1) end
+	return p
+end
+
+function M.new_game(opts)
+	math.randomseed(opts.seed or os.time())
+	N.reset()
+	S = { version = M.VERSION, q = 0, slot = 0, month = 0, next_id = 0, toasts = {}, news = {}, contacts = {},
+		phase = "job", log = {}, city = "delhi", women = {}, family = { kids = {} }, gossip = 0 }
+	bind()
+	local b = M.background(opts)
+	S.player = {
+		name = (opts.name and opts.name ~= "") and opts.name or "Arjun Mehra", age = b.age, school = opts.school, ug = opts.ug,
+		ug_tier = opts.ug_tier, mba = opts.mba, skills = b.skills, charisma = b.charisma, reputation = 0, fitness = 45,
+		stress = 20, savings = b.savings, xp = 0, level = 1, points = 0, milestones = {}, salary_mult = b.salary_mult,
+		age_q = 0, looks = U.irnd(38, 58) + (opts.school == "elite" and 4 or 0), items = {},
+	}
+	S.econ = E.new()
+	S.investors = {}
+	for _, inv in ipairs(N.INVESTORS) do table.insert(S.investors, { name = inv.name, kind = inv.kind, stage = inv.stage, cheque = inv.cheque }) end
+	W.make_clients()
+	W.make_rivals(22)
+	C.new(b.title, b.salary_mult)
+	-- the people you already know: classmates and a couple of clients, more with a better network
+	local n = 2 + math.floor(b.network / 6)
+	for _ = 1, n do W.meet_random({ { "client", 2 }, { "peer", 3 }, { "investor", b.network > 15 and 1 or 0 } }, U.irnd(20, 40)) end
+	W.news("You join " .. D.FIRM .. ", Gurgaon, as " .. D.TITLES[b.title].name .. ".", "info")
+	for _, h in ipairs({ "Indian IT services growth steady as GCCs expand.", "AI spending is the talk of every boardroom." }) do W.news(h, "info") end
+	return S
+end
+
+------------------------------------------------------------------ feedback
+function M.toast(t, k) table.insert(S.toasts, { t = t, k = k or "info" }) end
+
+local function xp_for(level) return 120 * level * (level + 1) / 2 end
+M.xp_for = xp_for
+function M.xp(n)
+	local p = S.player
+	p.xp = p.xp + n
+	while p.xp >= xp_for(p.level) do
+		p.level = p.level + 1
+		p.points = p.points + 3
+		S.levelled = p.level
+		M.toast("Level " .. p.level .. "! You have 3 points to spend on yourself (Life tab).", "level")
+	end
+end
+function M.milestone(id)
+	local p = S.player
+	if p.milestones[id] then return false end
+	local m = D.MILESTONES[id]
+	if not m then return false end
+	p.milestones[id] = S.q
+	S.new_milestones = S.new_milestones or {}
+	table.insert(S.new_milestones, id)
+	M.toast("Milestone: " .. m[1] .. " (+" .. m[2] .. " XP)", "level")
+	M.xp(m[2])
+	return true
+end
+function M.spend_point(what)
+	local p = S.player
+	if p.points <= 0 then return false end
+	p.points = p.points - 1
+	if p.skills[what] then p.skills[what] = math.min(100, p.skills[what] + 3)
+	elseif what == "charisma" then p.charisma = math.min(100, p.charisma + 3) end
+	return true
+end
+
+------------------------------------------------------------------ money: who pays for an action
+function M.founder() return S.co ~= nil and not S.co.folded end
+function M.purse() return M.founder() and S.co.cash or S.player.savings end
+function M.pay(amount)
+	if amount <= 0 then return end
+	if M.founder() then B.spend(amount) else S.player.savings = S.player.savings - amount end
+end
+function M.can_pay(amount) return amount <= 0 or M.purse() >= amount end
+
+function M.net_worth()
+	local v = 0
+	for _, it in ipairs(L.items()) do v = v + it.price * (it.kind == "home" and 1 or 0.6) end
+	return S.player.savings + B.stake_value() + v
+end
+
+------------------------------------------------------------------ the turn
+function M.slots_left() return 5 - S.slot end
+function M.slot_name() return D.SLOTS[math.min(5, S.slot + 1)] end
+function M.use_slot()
+	S.slot = S.slot + 1
+	return S.slot >= 5
+end
+
+-- stress: work piles it on, rest takes it off
+function M.stress(d) S.player.stress = U.clamp(S.player.stress + d, 0, 100) end
+
+function M.end_quarter()
+	local rep = { q = S.q, name = U.qname(S.q), heads = {} }
+	S.new_milestones = {}
+	local p = S.player
+	if S.phase == "job" then C.quarter_end(rep)
+	elseif M.founder() then
+		F.quarter_end(rep)
+		B.quarter_end(rep)
+		-- a founder's own pay
+		local fs = S.co.founder_salary / 4
+		-- living costs; with no pay and no savings you move back in with your parents
+		p.savings = math.max(math.min(p.savings, 0), p.savings + fs * 0.75 - (0.9 + 0.15 * fs))
+		if rep.fold then
+			S.co.folded = true
+			S.phase = "between"
+			W.news(S.co.name .. " shuts down. " .. p.name .. " couldn't make payroll.", "bad")
+		end
+	else
+		p.savings = math.max(math.min(p.savings, 0), p.savings - 1.2)
+	end
+	-- your life
+	L.quarter_end(rep)
+	R.quarter_end(rep)
+	if S.city ~= "delhi" then rep.flew_home = D.city(S.city).name; S.city = "delhi" end
+	-- the rest of the world moves
+	W.decay_contacts()
+	local heads = E.step(S.econ)
+	W.step_rivals(heads)
+	for _, h in ipairs(heads) do W.news(h.t, h.k); table.insert(rep.heads, h) end
+	-- body and mind
+	M.stress(-10)
+	p.fitness = U.clamp(p.fitness - 2, 0, 100)
+	if S.corp and S.phase == "job" then
+		S.corp.vis = math.max(0, S.corp.vis - 3)
+		S.corp.boss.opinion = S.corp.boss.opinion + (50 - S.corp.boss.opinion) * 0.08
+	end
+	p.reputation = math.max(0, p.reputation - 0.5)
+	-- age and the calendar
+	S.q = S.q + 1
+	S.slot = 0
+	p.age_q = p.age_q + 1
+	if p.age_q % 4 == 0 then p.age = p.age + 1 end
+	if S.phase == "job" then S.month = S.q * 3 end
+	if M.founder() then B.begin_quarter() end
+	-- milestones that look at totals
+	local nw = M.net_worth()
+	if nw >= 100 then M.milestone("networth_1cr") end
+	if nw >= 10000 then M.milestone("networth_100cr") end
+	if nw >= 100000 then M.milestone("networth_1000cr") end
+	if #S.contacts >= 25 then M.milestone("contacts_25") end
+	if #S.contacts >= 100 then M.milestone("contacts_100") end
+	rep.milestones = S.new_milestones
+	rep.networth = nw
+	S.report = rep
+	return rep
+end
+
+-- quitting the job to found a company
+function M.found(name, oid, invest, salary)
+	S.phase = "founder"
+	S.month = S.q * 3
+	B.found(name, oid, invest, salary)
+	B.begin_quarter()
+end
+-- after a company folds: back to a job, a level below where you'd be
+function M.rejoin()
+	local c = S.corp
+	local yrs = math.floor((S.q - (S.co and S.co.founded or S.q)) / 4)
+	local t = U.clamp(c.title + math.floor(yrs / 2), 1, #D.TITLES - 2)
+	c.title = t; c.tq = 0; c.salary = D.TITLES[t].salary * S.player.salary_mult; c.active = true; c.perf = 0; c.year = {}
+	c.boss.opinion = 45; c.vis = 20
+	S.phase = "job"
+	W.news(S.player.name .. " returns to " .. D.FIRM .. " as " .. D.TITLES[t].name .. ".", "info")
+end
+
+-- flying somewhere (the action pays the fare)
+function M.fare(city)
+	if L.has_jet() then return 0 end
+	local a, b = D.city(S.city).fly, D.city(city).fly
+	return math.max(0.08, math.abs(a - b) + math.min(a, b) * 0.3)
+end
+function M.fly(city)
+	S.city = city
+	if D.city(city).country ~= "IN" and M.founder() then M.milestone("first_abroad") end
+end
+
+------------------------------------------------------------------ saves
+function M.migrate()
+	if not S then return end
+	S.toasts = S.toasts or {}
+	S.city = S.city or "delhi"
+	S.women = S.women or {}
+	S.family = S.family or { kids = {} }
+	S.player.items = S.player.items or {}
+	S.player.looks = S.player.looks or 45
+	bind()
+end
+
+return M

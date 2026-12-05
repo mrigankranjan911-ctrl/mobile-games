@@ -1,0 +1,248 @@
+-- Static tables: education, titles, places, roles, offerings, milestones.
+local M = {}
+
+M.SKILLS = { "product", "sales", "marketing", "finance", "people" }
+M.SKILL_NAME = { product = "Product & Tech", sales = "Sales", marketing = "Marketing", finance = "Finance", people = "Leadership" }
+
+-- the beginning: each choice adds to starting stats; nothing ever blocks a path
+M.SCHOOL = {
+	{ id = "govt", name = "Government school", desc = "Scrappy and grounded.", fx = { people = 4, charisma = 2 } },
+	{ id = "private", name = "Private school", desc = "English-medium, a decent network.", fx = { network = 4, charisma = 3 } },
+	{ id = "elite", name = "Elite boarding school", desc = "Doon-style polish and old-boy contacts.", fx = { network = 9, charisma = 6 } },
+}
+M.UG = {
+	{ id = "btech", name = "BTech", desc = "Engineering: strong on product.", fx = { product = 16, finance = 3 } },
+	{ id = "bcom", name = "BCom", desc = "Commerce: numbers come easy.", fx = { finance = 14, sales = 4 } },
+	{ id = "bba", name = "BBA", desc = "Business basics: sales and marketing.", fx = { sales = 8, marketing = 8 } },
+	{ id = "bsc", name = "BSc", desc = "Science: analytical, some tech.", fx = { product = 9, finance = 6 } },
+	{ id = "ba", name = "BA", desc = "Humanities: you can talk and write.", fx = { marketing = 8, people = 5, charisma = 5 } },
+}
+M.UG_TIER = {
+	{ id = "t3", name = "Indian Tier 3", desc = "You had to fight for everything.", fx = { people = 3 }, salary = 1.0 },
+	{ id = "t2", name = "Indian Tier 2", desc = "A solid name on the CV.", fx = { network = 4, product = 2, finance = 2 }, salary = 1.15 },
+	{ id = "t1", name = "Indian Tier 1", desc = "IIT/SRCC-class. Recruiters notice.", fx = { network = 9, product = 5, finance = 5, charisma = 2 }, salary = 1.5 },
+	{ id = "foreign", name = "Foreign university", desc = "Global exposure and polish.", fx = { network = 7, charisma = 7, marketing = 4 }, salary = 1.35 },
+}
+M.MBA = {
+	{ id = "none", name = "No MBA", desc = "Straight into work at 22.", fx = {}, age = 0, title = 1 },
+	{ id = "t2", name = "MBA, Indian Tier 2", desc = "Two years, a jump to Associate.", fx = { sales = 8, finance = 8, network = 5 }, age = 3, title = 2 },
+	{ id = "t1", name = "MBA, Indian Tier 1", desc = "IIM-class. You start as a Manager.", fx = { sales = 13, finance = 13, people = 7, network = 12, charisma = 3 }, age = 3, title = 3, salary = 1.25 },
+	{ id = "foreign", name = "MBA, top foreign school", desc = "Wharton-class. Manager, with a global rolodex.", fx = { sales = 12, finance = 11, marketing = 10, network = 14, charisma = 8 }, age = 4, title = 3, salary = 1.4 },
+}
+
+-- corporate ladder at Saptarishi Infotech (salary: lakh a year)
+M.TITLES = {
+	{ name = "Analyst", salary = 6, min_q = 4 },
+	{ name = "Associate", salary = 12, min_q = 4 },
+	{ name = "Manager", salary = 24, min_q = 6 },
+	{ name = "Senior Manager", salary = 36, min_q = 6 },
+	{ name = "Director", salary = 55, min_q = 8 },
+	{ name = "Vice President", salary = 85, min_q = 8 },
+	{ name = "Senior Vice President", salary = 140, min_q = 8 },
+	{ name = "Chief Growth Officer", salary = 250, min_q = 12 },
+	{ name = "Chief Executive Officer", salary = 600, min_q = 99 },
+}
+M.FIRM = "Saptarishi Infotech"
+
+-- five slots a quarter
+M.SLOTS = { "Morning", "Midday", "Afternoon", "Evening", "Night" }
+
+-- the city map: same 3x4 layout in every city (matches art pack v1)
+M.PLACES = {
+	{ id = "landmark", name = "Landmark", icon = "landmark", col = 1, row = 1 },
+	{ id = "district", name = "Business district", icon = "district", col = 2, row = 1 },
+	{ id = "conference", name = "Convention Centre", icon = "conference", col = 3, row = 1 },
+	{ id = "campus", name = "Campus", icon = "campus", col = 1, row = 2 },
+	{ id = "office", name = "Office", icon = "office", col = 2, row = 2 },
+	{ id = "golf", name = "Golf Club", icon = "golf", col = 3, row = 2 },
+	{ id = "gym", name = "Gym", icon = "gym", col = 1, row = 3 },
+	{ id = "bar", name = "Lounge Bar", icon = "bar", col = 2, row = 3 },
+	{ id = "restaurant", name = "Restaurant", icon = "restaurant", col = 3, row = 3 },
+	{ id = "airport", name = "Airport", icon = "airport", col = 1, row = 4 },
+	{ id = "home", name = "Home", icon = "home", col = 2, row = 4 },
+	{ id = "luxury", name = "Luxury Mile", icon = "luxury", col = 3, row = 4 },
+}
+function M.place(id) for _, p in ipairs(M.PLACES) do if p.id == id then return p end end end
+
+-- staff roles; bands: { junior, mid, senior, leader } salary ranges in lakh a year
+M.ROLES = {
+	eng = { name = "Engineer", plural = "Engineers", bands = { { 6, 10 }, { 12, 20 }, { 22, 38 }, { 42, 75 } } },
+	pm = { name = "Product Manager", plural = "Product", bands = { { 10, 15 }, { 18, 30 }, { 32, 50 }, { 55, 95 } } },
+	sales = { name = "Salesperson", plural = "Sales", bands = { { 8, 13 }, { 16, 28 }, { 32, 55 }, { 65, 140 } } },
+	mkt = { name = "Marketer", plural = "Marketing", bands = { { 6, 10 }, { 12, 20 }, { 24, 40 }, { 48, 85 } } },
+	fin = { name = "Finance", plural = "Finance", bands = { { 6, 10 }, { 12, 20 }, { 24, 45 }, { 60, 120 } } },
+}
+M.ROLE_ORDER = { "eng", "pm", "sales", "mkt", "fin" }
+M.LEVEL_NAME = { "Junior", "Mid-level", "Senior", "Leader" }
+
+-- what your company can sell. kind: services (people billed monthly) or product (subscriptions)
+M.OFFERINGS = {
+	{ id = "svc_data", kind = "services", cat = "data", name = "Data engineering services" },
+	{ id = "svc_cloud", kind = "services", cat = "cloud", name = "Cloud migration & managed ops" },
+	{ id = "svc_sec", kind = "services", cat = "security", name = "Cybersecurity services" },
+	{ id = "svc_erp", kind = "services", cat = "erp", name = "ERP implementation" },
+	{ id = "svc_ai", kind = "services", cat = "ai", name = "AI implementation" },
+	{ id = "svc_digital", kind = "services", cat = "digital", name = "Apps & digital builds" },
+	{ id = "prd_data", kind = "product", cat = "data", name = "Analytics platform" },
+	{ id = "prd_cloud", kind = "product", cat = "cloud", name = "Cloud cost optimiser" },
+	{ id = "prd_sec", kind = "product", cat = "security", name = "Threat monitoring" },
+	{ id = "prd_erp", kind = "product", cat = "erp", name = "Finance-ops add-on" },
+	{ id = "prd_ai", kind = "product", cat = "ai", name = "AI copilot for operations" },
+	{ id = "prd_digital", kind = "product", cat = "digital", name = "Commerce app platform" },
+}
+function M.offering(id) for _, o in ipairs(M.OFFERINGS) do if o.id == id then return o end end end
+
+-- client size tiers: rate per engineer-month (lakh), months, FTE, deal difficulty, payment terms, subscription a year
+M.SIZES = {
+	{ id = "sme", name = "SME", rate = { 1.5, 2.1 }, months = { 6, 12 }, fte = { 1, 3 }, diff = 0.75, net = 1, sub = { 6, 15 } },
+	{ id = "mid", name = "Mid-market", rate = { 1.8, 2.5 }, months = { 9, 18 }, fte = { 2, 6 }, diff = 1.0, net = 2, sub = { 15, 40 } },
+	{ id = "large", name = "Large", rate = { 2.2, 2.9 }, months = { 12, 24 }, fte = { 5, 15 }, diff = 1.35, net = 2, sub = { 35, 90 } },
+	{ id = "ent", name = "Enterprise", rate = { 2.5, 3.3 }, months = { 18, 36 }, fte = { 12, 40 }, diff = 1.75, net = 3, sub = { 80, 250 } },
+}
+function M.size(id) for _, s in ipairs(M.SIZES) do if s.id == id then return s end end end
+
+M.STAGES = { "Lead", "Qualified", "Discovery", "RFP / POC", "Proposal", "Won" }
+
+-- office: seats and monthly rent (lakh)
+M.OFFICES = {
+	{ name = "Co-working desks", seats = 8, rent_seat = 0.09, rent = 0 },
+	{ name = "Small office, Udyog Vihar", seats = 30, rent = 2.8 },
+	{ name = "Floor in Cyber City", seats = 120, rent = 11 },
+	{ name = "Campus in Golf Course Road", seats = 600, rent = 45 },
+}
+
+-- funding rounds
+M.ROUNDS = { [0] = "Friends & family", "Angel", "Seed", "Series A", "Series B", "Series C", "Growth / PE" }
+
+-- milestones: id -> { text, xp }
+M.MILESTONES = {
+	first_review = { "First appraisal", 40 },
+	promo_1 = { "First promotion", 80 },
+	title_manager = { "Became a Manager", 60 },
+	title_director = { "Became a Director", 120 },
+	title_vp = { "Became a Vice President", 180 },
+	title_cxo = { "Reached the C-suite", 300 },
+	title_ceo = { "CEO of " .. M.FIRM, 600 },
+	founded = { "Founded your company", 150 },
+	first_hire = { "First hire", 40 },
+	staff_10 = { "10 employees", 80 },
+	staff_50 = { "50 employees", 160 },
+	staff_100 = { "100 employees", 240 },
+	staff_500 = { "500 employees", 400 },
+	first_lead = { "First lead", 20 },
+	first_rfp = { "First RFP or POC", 40 },
+	first_contract = { "First contract", 120 },
+	contract_10 = { "10th contract", 160 },
+	contract_50 = { "50th contract", 300 },
+	contract_100 = { "100th contract", 450 },
+	big_deal = { "First ₹10 Cr deal", 200 },
+	rev_1cr = { "₹1 Cr in revenue", 100 },
+	rev_10cr = { "₹10 Cr in revenue", 200 },
+	rev_100cr = { "₹100 Cr in revenue", 350 },
+	rev_1000cr = { "₹1,000 Cr in revenue", 600 },
+	profit_q = { "First profitable quarter", 120 },
+	first_round = { "First funding round", 150 },
+	series_a = { "Raised a Series A", 200 },
+	series_b = { "Raised a Series B", 260 },
+	series_c = { "Raised a Series C", 320 },
+	val_100cr = { "Valued at ₹100 Cr", 150 },
+	val_1000cr = { "Valued at ₹1,000 Cr", 300 },
+	unicorn = { "Unicorn: valued at $1 billion", 800 },
+	networth_1cr = { "Personal net worth ₹1 Cr", 80 },
+	networth_100cr = { "Personal net worth ₹100 Cr", 300 },
+	contacts_25 = { "25 contacts in your rolodex", 50 },
+	contacts_100 = { "100 contacts in your rolodex", 150 },
+	first_panel = { "Spoke on your first panel", 40 },
+	press = { "First press interview", 40 },
+}
+M.USD = 85    -- rupees per dollar
+
+-- cities: same 3x4 map layout everywhere. rate: price multiple for clients there (offshore pricing
+-- abroad), fx: rupees per local unit, fly: one-way fare from Delhi (lakh)
+M.CITIES = {
+	{ id = "delhi", name = "Delhi NCR", country = "IN", landmark = "India Gate", district = "Cyber City", rate = 1, fly = 0, clients = 55, flag = "India" },
+	{ id = "bengaluru", name = "Bengaluru", country = "IN", landmark = "Vidhana Soudha", district = "Whitefield", rate = 1.05, fly = 0.12, clients = 40, flag = "India" },
+	{ id = "mumbai", name = "Mumbai", country = "IN", landmark = "CSMT", district = "BKC", rate = 1.1, fly = 0.1, clients = 40, flag = "India" },
+	{ id = "sanfrancisco", name = "San Francisco", country = "US", landmark = "Golden Gate", district = "SoMa", rate = 2.6, fly = 1.1, clients = 30, flag = "USA" },
+	{ id = "losangeles", name = "Los Angeles", country = "US", landmark = "Griffith Observatory", district = "Century City", rate = 2.4, fly = 1.1, clients = 24, flag = "USA" },
+	{ id = "newyork", name = "New York", country = "US", landmark = "Empire State", district = "Midtown", rate = 2.7, fly = 1.0, clients = 34, flag = "USA" },
+	{ id = "london", name = "London", country = "UK", landmark = "Big Ben", district = "Canary Wharf", rate = 2.3, fly = 0.8, clients = 30, flag = "UK" },
+	{ id = "melbourne", name = "Melbourne", country = "AU", landmark = "Flinders Street", district = "CBD", rate = 2.0, fly = 0.9, clients = 20, flag = "Australia" },
+}
+function M.city(id) for _, c in ipairs(M.CITIES) do if c.id == id then return c end end end
+-- opening an office: setup (lakh) and the monthly rent of a small sales office
+M.BRANCH = { IN = { setup = 8, rent = 1.5 }, US = { setup = 45, rent = 9 }, UK = { setup = 40, rent = 8 }, AU = { setup = 30, rent = 6 } }
+
+-- the women you meet: personalities and what they want
+M.PERSONAS = {
+	{ id = "romantic", name = "Romantic", likes = "dinner", text = "Believes in grand gestures and long talks." },
+	{ id = "ambitious", name = "Ambitious", likes = "gala", text = "Driven, sharp, impressed by drive in others." },
+	{ id = "free", name = "Free spirit", likes = "adventure", text = "Spontaneous; hates being boxed in." },
+	{ id = "homebody", name = "Homebody", likes = "home", text = "Warm, loyal, happiest on a quiet night in." },
+	{ id = "party", name = "Party lover", likes = "club", text = "Loves the night, the music and the crowd." },
+	{ id = "intellectual", name = "Intellectual", likes = "culture", text = "Reads everything; bored by small talk." },
+	{ id = "traditional", name = "Traditional", likes = "family", text = "Family first; wants something serious." },
+	{ id = "glam", name = "Glamorous", likes = "luxury", text = "Lives for style, status and the spotlight." },
+}
+M.WANTS = { commitment = "Commitment", fun = "Fun, nothing serious", status = "Status", security = "Security", intellect = "A meeting of minds", family = "A family" }
+M.TIERS = { "Girl next door", "Stylish professional", "Glamorous", "Celebrity" }
+M.DATES = {
+	{ id = "coffee", name = "Coffee", place = "restaurant", cost = 0.02, base = 4, likes = {} },
+	{ id = "dinner", name = "Candlelit dinner", place = "restaurant", cost = 0.15, base = 7, likes = { romantic = 4, traditional = 2, intellectual = 1 } },
+	{ id = "club", name = "Drinks and dancing", place = "bar", cost = 0.12, base = 6, likes = { party = 5, free = 2, glam = 2 } },
+	{ id = "culture", name = "Gallery and a play", place = "conference", cost = 0.1, base = 6, likes = { intellectual = 5, romantic = 2 } },
+	{ id = "adventure", name = "Weekend getaway", place = "airport", cost = 0.8, base = 9, likes = { free = 5, romantic = 3, ambitious = 1 } },
+	{ id = "gala", name = "Charity gala", place = "luxury", cost = 1.5, base = 8, likes = { ambitious = 5, glam = 5 } },
+	{ id = "luxury", name = "Five-star evening", place = "luxury", cost = 0.6, base = 8, likes = { glam = 5, ambitious = 2, romantic = 2 } },
+}
+
+-- the Luxury Mile. kind: home | car | watch | art | design | jet | collect | style
+-- price (lakh), glamour, comfort (less stress each quarter), upkeep (lakh a quarter)
+M.ITEMS = {
+	{ id = "h1", kind = "home", name = "2BHK flat, Gurgaon", price = 120, glam = 2, comfort = 2, upkeep = 0.6, tier = 1 },
+	{ id = "h2", kind = "home", name = "Penthouse, Golf Course Road", price = 900, glam = 8, comfort = 4, upkeep = 3, tier = 2 },
+	{ id = "h3", kind = "home", name = "Villa, DLF Phase 5", price = 2500, glam = 12, comfort = 5, upkeep = 6, tier = 3 },
+	{ id = "h4", kind = "home", name = "Farmhouse, Chhattarpur", price = 6000, glam = 16, comfort = 6, upkeep = 12, tier = 4 },
+	{ id = "h5", kind = "home", name = "Townhouse, Mayfair", price = 18000, glam = 20, comfort = 4, upkeep = 30, tier = 4 },
+	{ id = "h6", kind = "home", name = "Beach house, Malibu", price = 30000, glam = 25, comfort = 6, upkeep = 45, tier = 5 },
+	{ id = "c1", kind = "car", name = "Compact SUV", price = 14, glam = 1, comfort = 1, upkeep = 0.2 },
+	{ id = "c2", kind = "car", name = "German luxury sedan", price = 75, glam = 4, comfort = 2, upkeep = 0.8 },
+	{ id = "c3", kind = "car", name = "Full-size luxury SUV", price = 250, glam = 7, comfort = 2, upkeep = 1.5 },
+	{ id = "c4", kind = "car", name = "Italian sports car", price = 450, glam = 10, comfort = 1, upkeep = 3 },
+	{ id = "c5", kind = "car", name = "British limousine", price = 900, glam = 12, comfort = 3, upkeep = 5 },
+	{ id = "c6", kind = "car", name = "Hypercar", price = 2500, glam = 16, comfort = 1, upkeep = 10 },
+	{ id = "w1", kind = "watch", name = "Swiss steel diver", price = 8, glam = 1, comfort = 0, upkeep = 0 },
+	{ id = "w2", kind = "watch", name = "Gold dress watch", price = 35, glam = 3, comfort = 0, upkeep = 0 },
+	{ id = "w3", kind = "watch", name = "Grand complication", price = 300, glam = 6, comfort = 0, upkeep = 0 },
+	{ id = "a1", kind = "art", name = "Young Indian painter's canvas", price = 12, glam = 1, comfort = 1, upkeep = 0 },
+	{ id = "a2", kind = "art", name = "Modernist masterpiece", price = 800, glam = 9, comfort = 1, upkeep = 1 },
+	{ id = "d1", kind = "design", name = "Designer furniture", price = 25, glam = 2, comfort = 2, upkeep = 0 },
+	{ id = "d2", kind = "design", name = "Home cinema and wine cellar", price = 90, glam = 3, comfort = 4, upkeep = 0.5 },
+	{ id = "j1", kind = "jet", name = "Light business jet", price = 6000, glam = 18, comfort = 3, upkeep = 60, perk = "Flights cost nothing and you can fly twice in a slot" },
+	{ id = "y1", kind = "jet", name = "Superyacht", price = 15000, glam = 22, comfort = 6, upkeep = 120 },
+	{ id = "m1", kind = "collect", name = "Signed World Cup cricket bat", price = 20, glam = 2, comfort = 1, upkeep = 0 },
+	{ id = "m2", kind = "collect", name = "Vintage 1970s film poster set", price = 9, glam = 1, comfort = 1, upkeep = 0 },
+	{ id = "m3", kind = "collect", name = "Race-worn F1 helmet", price = 70, glam = 4, comfort = 1, upkeep = 0 },
+	{ id = "m4", kind = "collect", name = "Classic 1960s roadster", price = 350, glam = 8, comfort = 2, upkeep = 2 },
+	{ id = "s1", kind = "style", name = "Bespoke wardrobe", price = 6, glam = 1, comfort = 0, upkeep = 0, looks = 4 },
+	{ id = "s2", kind = "style", name = "Personal stylist (a year)", price = 15, glam = 2, comfort = 0, upkeep = 0, looks = 6 },
+	{ id = "s3", kind = "style", name = "Personal trainer (a year)", price = 8, glam = 0, comfort = 2, upkeep = 0, looks = 4, fitness = 10 },
+}
+function M.item(id) for _, e in ipairs(M.ITEMS) do if e.id == id then return e end end end
+M.KIND_NAME = { home = "Homes", car = "Cars", watch = "Watches", art = "Art", design = "Interiors", jet = "Jets & yachts", collect = "Memorabilia", style = "Style" }
+
+M.MILESTONES.first_date = { "First date", 30 }
+M.MILESTONES.first_partner = { "In a relationship", 60 }
+M.MILESTONES.married = { "Married", 150 }
+M.MILESTONES.first_child = { "A child is born", 150 }
+M.MILESTONES.first_abroad = { "First trip abroad for work", 60 }
+M.MILESTONES.office_abroad = { "Opened an office abroad", 200 }
+M.MILESTONES.client_abroad = { "First client abroad", 150 }
+M.MILESTONES.all_cities = { "Clients in all eight cities", 500 }
+M.MILESTONES.first_home = { "Bought your first home", 80 }
+M.MILESTONES.supercar = { "Bought a supercar", 100 }
+M.MILESTONES.jet = { "A private jet", 300 }
+M.MILESTONES.cover = { "On a magazine cover", 150 }
+M.MILESTONES.networth_1000cr = { "Personal net worth ₹1,000 Cr", 500 }
+
+return M

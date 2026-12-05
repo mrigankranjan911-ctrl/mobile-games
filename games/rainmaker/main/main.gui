@@ -1,0 +1,39 @@
+script: "/main/main.gui_script"
+fonts {
+  name: "title"
+  font: "/main/fonts/title.font"
+}
+fonts {
+  name: "head"
+  font: "/main/fonts/head.font"
+}
+fonts {
+  name: "body"
+  font: "/main/fonts/body.font"
+}
+fonts {
+  name: "bold"
+  font: "/main/fonts/bold.font"
+}
+fonts {
+  name: "small"
+  font: "/main/fonts/small.font"
+}
+fonts {
+  name: "tiny"
+  font: "/main/fonts/tiny.font"
+}
+fonts {
+  name: "num"
+  font: "/main/fonts/num.font"
+}
+background_color {
+  x: 0.05
+  y: 0.08
+  z: 0.14
+  w: 1.0
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 4096
+max_dynamic_textures: 128

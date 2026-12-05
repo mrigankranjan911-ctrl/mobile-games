@@ -1,0 +1,563 @@
+-- The Work tab: your corporate career, or your company (overview, pipeline, team, products, money, funding).
+local ui = require("game.ui")
+local app = require("game.app")
+local sim = require("game.sim")
+local B = require("game.biz")
+local F = require("game.fund")
+local W = require("game.world")
+local E = require("game.econ")
+local N = require("game.names")
+local D = require("game.data")
+local U = require("game.util")
+local city = require("game.scr_city")
+local C, FT = ui.COL, ui.FONT
+
+local tab = "overview"
+
+local function bar_row(label, v, max, col, y, txt)
+	ui.text(label, 48, y + 4, 240, { font = FT.small, color = C.dim, shadow = false })
+	ui.bar(290, y, 380, 34, v, max, col, txt)
+	return y + 48
+end
+
+------------------------------------------------------------------ the corporate career
+local function career()
+	local st = sim.state()
+	local c = st.corp
+	local p = st.player
+	local y = 170
+	ui.card(24, y, 672, 240)
+	ui.text(D.TITLES[c.title].name, 48, y + 20, 620, { font = FT.head, color = C.gold, shadow = false, fit = true })
+	ui.text(D.FIRM .. ", Gurgaon · " .. c.tq .. " quarter" .. (c.tq == 1 and "" or "s") .. " in the role", 48, y + 64, 620, { font = FT.small, color = C.dim, shadow = false })
+	local yy = y + 104
+	yy = app.kv("Salary", U.money(c.salary) .. " a year", yy)
+	yy = app.kv("This quarter's performance", U.round(c.perf, 1) .. " (6 meets expectations)", yy, c.perf >= 6 and C.good or C.text)
+	yy = app.kv("Savings", U.money(p.savings), yy)
+	y = y + 260
+	y = app.section("Getting promoted", y)
+	ui.card(24, y, 672, 330)
+	yy = y + 20
+	yy = bar_row("Boss: " .. c.boss.name, c.boss.opinion, 100, C.info, yy, "opinion " .. math.floor(c.boss.opinion))
+	yy = bar_row("Visibility", c.vis, 100, C.teal, yy, math.floor(c.vis) .. (c.title >= 4 and "" or " (matters from Director)"))
+	yy = bar_row("Deals you helped win", c.deal_credit, math.max(100, ({ 0, 0, 0, 150, 400, 900, 2000, 4000, 9999 })[c.title]), C.gold, yy, U.money(c.deal_credit))
+	local t = D.TITLES[c.title]
+	local nxt = D.TITLES[c.title + 1]
+	local need = "Next: " .. (nxt and nxt.name or "the top") .. ". At the Q4 appraisal you need a rating of 4+ (Exceeds), at least " .. t.min_q .. " quarters in role and your boss's opinion at " .. (48 + c.title * 3) .. "+"
+	if c.title >= 5 then need = need .. ", visibility " .. (40 + (c.title - 5) * 12) .. "+" end
+	if c.title >= 4 then need = need .. ", and " .. U.money(({ 0, 0, 0, 150, 400, 900, 2000, 4000 })[c.title] or 0) .. " of deals" end
+	ui.text(need .. ".", 48, yy + 4, 624, { font = FT.tiny, color = C.dim, shadow = false })
+	y = y + 350
+	if #c.ratings > 0 then
+		local r = {}
+		for _, v in ipairs(c.ratings) do table.insert(r, tostring(v)) end
+		ui.text("Past ratings: " .. table.concat(r, ", "), 32, y, 656, { font = FT.small, color = C.dim, shadow = false })
+		y = y + 40
+	end
+	ui.text("Your batchmate " .. c.rival.name .. " is " .. D.TITLES[c.rival.title].name .. ".", 32, y, 656, { font = FT.small, color = c.rival.title > c.title and C.bad or C.dim, shadow = false })
+	y = y + 60
+	ui.button("Quit and start your company", 60, 1060, 600, 88, function() app.go("found") end, { style = "gold", font = FT.head, icon = "rocket" })
+end
+
+------------------------------------------------------------------ founding
+local fd
+app.screens.found = function()
+	local st = sim.state()
+	local p = st.player
+	if not fd then fd = { name = N.startup(), oid = "svc_data", invest = 1, salary = 0 } end
+	ui.background()
+	ui.text("Start your company", 32, 36, 656, { font = FT.title, shadow = false })
+	ui.button("Back", 560, 40, 130, 60, function() app.stop_text(); fd = nil; app.go("work") end, { style = "secondary", font = FT.small })
+	local y = 120
+	y = app.section("Company name", y)
+	app.text_field("coname", 24, y, 672, 72, function() return fd.name end, function(v) fd.name = v end, 24)
+	y = y + 92
+	y = app.section("What you'll sell first", y)
+	local w = 330
+	for i, o in ipairs(D.OFFERINGS) do
+		local col = (i - 1) % 2
+		local row = math.floor((i - 1) / 2)
+		local x = 24 + col * (w + 12)
+		local yy = y + row * 74
+		local dem = E.demand(st.econ, o.cat) / E.r(st.econ).leads
+		local hot = dem >= 1.15 and " ↑" or dem <= 0.8 and " ↓" or ""
+		ui.button(o.name .. hot, x, yy, w, 64, function() fd.oid = o.id; app.refresh() end, { style = fd.oid == o.id and "gold" or "card", font = FT.tiny })
+	end
+	y = y + 6 * 74 + 6
+	local o = D.offering(fd.oid)
+	local blurb = o.kind == "services" and "Services: bill clients monthly for your engineers' time. Cash from day one of a contract, but you need people to deliver and clients pay late." or
+		"Product: build it first (a few quarters), then sell subscriptions with high margins. Investors pay much more for product revenue."
+	ui.text(blurb, 32, y, 656, { font = FT.tiny, color = C.dim, shadow = false })
+	y = y + ui.text_height(blurb, 656, FT.tiny) + 16
+	y = app.section("Put in from your savings (" .. U.money(p.savings) .. ")", y)
+	local inv = { { 0.5, "50%" }, { 0.75, "75%" }, { 1, "All of it" } }
+	for i, e in ipairs(inv) do
+		ui.button(e[2], 24 + (i - 1) * 226, y, 216, 64, function() fd.invest = e[1]; app.refresh() end, { style = fd.invest == e[1] and "gold" or "card", font = FT.small })
+	end
+	y = y + 84
+	y = app.section("Your own salary", y)
+	local cur = st.corp.salary
+	local sal = { { 0, "Nothing" }, { 0.25, "A quarter of now" }, { 0.5, "Half of now" } }
+	for i, e in ipairs(sal) do
+		ui.button(e[2], 24 + (i - 1) * 226, y, 216, 64, function() fd.salary = e[1]; app.refresh() end, { style = fd.salary == e[1] and "gold" or "card", font = FT.tiny })
+	end
+	y = y + 84
+	local money = math.max(0, p.savings * fd.invest)
+	ui.text("Starting cash " .. U.money(money) .. ". Your pay " .. U.money(cur * fd.salary) .. " a year, from company cash.", 32, y, 656, { font = FT.small, shadow = false })
+	ui.button("Resign and found " .. (fd.name ~= "" and fd.name or "it"), 60, 1150, 600, 88, function()
+		if fd.name == "" then app.msg("Give your company a name.", "bad") return end
+		app.stop_text()
+		app.popup({ title = "Are you sure?", text = "You'll resign from " .. D.FIRM .. " and put " .. U.money(money) .. " into " .. fd.name .. ". There's no going back to this role.", buttons = {
+			{ "Do it", function()
+				sim.found(fd.name, fd.oid, money, cur * fd.salary)
+				local o2 = D.offering(fd.oid)
+				fd = nil
+				app.save()
+				tab = "overview"
+				app.go("work")
+				app.popup({ title = "Day one", mood = "level", text = "You're a founder. " .. (o2.kind == "product" and "First, build the product (Office) and hire an engineer or two." or "Find your first client: prospect in Cyber City and pitch the people you know. Hire engineers when you win work.") ..
+					"\n\nWatch your cash on the Money tab: salaries go out every month; clients pay when they feel like it.", buttons = { { "Let's go" } } })
+			end, style = "gold" }, { "Not yet" } } })
+	end, { style = "gold", font = FT.head })
+end
+
+------------------------------------------------------------------ company: overview
+local function overview()
+	local st = sim.state()
+	local co = st.co
+	local y = 250
+	local monthly = B.payroll_year() / 12 + (D.OFFICES[co.office].rent > 0 and D.OFFICES[co.office].rent or 0.5) + co.mkt_budget / 3
+	local runway = co.cash / math.max(0.5, monthly)
+	ui.card(24, y, 672, 270)
+	local yy = y + 20
+	yy = app.kv("Cash", U.money(co.cash), yy, co.cash < monthly * 2 and C.bad or C.text)
+	yy = app.kv("Monthly costs", U.money(monthly) .. " · runway " .. (runway > 36 and "3 yrs+" or (math.floor(runway) .. " months")), yy, runway < 4 and C.bad or runway < 8 and C.warn or C.text)
+	yy = app.kv("Revenue run-rate", U.money(co.runrate or 0) .. " a year", yy)
+	yy = app.kv("Valuation", U.money(co.valuation or 0) .. " · you own " .. U.pct(co.founder_pct), yy)
+	yy = app.kv("Rank among startups", "#" .. (W.my_rank() or "?") .. " of " .. #W.ranking(), yy)
+	y = y + 290
+	y = app.section("Health", y)
+	ui.card(24, y, 672, 170)
+	yy = y + 20
+	yy = bar_row("Brand", co.brand, 100, C.teal, yy, math.floor(co.brand))
+	yy = bar_row("Team morale", co.morale, 100, C.good, yy, math.floor(co.morale))
+	yy = bar_row("Your stress", st.player.stress, 100, st.player.stress > 75 and C.bad or C.warn, yy, math.floor(st.player.stress))
+	y = y + 190
+	-- needs attention
+	local todo = {}
+	for _, d in ipairs(co.deals) do if d.ready then table.insert(todo, { W.client(d.client).name .. " is ready to close.", function() app.go("negotiate", { deal = d.id, back = "work" }) end }) end end
+	for _, f in ipairs(co.raises or {}) do if f.stage == 4 and not f.signed then table.insert(todo, { st.investors[f.inv].name .. " sent a term sheet.", function() tab = "funding"; app.refresh() end }) end end
+	if B.delivery_need() > B.delivery_capacity() + 0.3 then table.insert(todo, { "Delivery is short: " .. U.round(B.delivery_capacity(), 1) .. " of " .. B.delivery_need() .. " engineers.", function() tab = "team"; app.refresh() end }) end
+	local _, od = B.receivables()
+	if od > 0 then table.insert(todo, { U.money(od) .. " overdue from clients.", function() tab = "money"; app.refresh() end }) end
+	if #co.staff + 2 > B.seats() then table.insert(todo, { "The office is full.", nil }) end
+	if #todo > 0 then
+		y = app.section("Needs you", y)
+		for _, t in ipairs(todo) do
+			if y > 1090 then break end
+			ui.button(t[1], 24, y, 672, 62, t[2] or function() end, { style = "card", align = "left", font = FT.small, icon = "warning", icon_color = C.warn })
+			y = y + 70
+		end
+	end
+	-- settings for the quarter
+	if y < 1000 then
+		y = app.section("Marketing budget a quarter", y + 6)
+		local opts = { 0, 2, 5, 10, 25, 50 }
+		for i, v in ipairs(opts) do
+			ui.button(v == 0 and "None" or U.money(v), 24 + (i - 1) * 112, y, 104, 56, function() co.mkt_budget = v; app.refresh() end, { style = co.mkt_budget == v and "gold" or "card", font = FT.tiny })
+		end
+	end
+end
+
+------------------------------------------------------------------ company: pipeline
+local function deal_popup(d)
+	local st = sim.state()
+	local cl = W.client(d.client)
+	local c = d.contact and W.contact(d.contact)
+	local owner = d.owner == "you" and "You" or ((U.find(st.co.staff, d.owner) or {}).name or "You")
+	local txt = D.offering(d.oid).name .. "\nValue " .. U.money(d.tcv) .. (d.kind == "services" and (" (" .. d.fte .. " engineers, " .. d.months .. " months)") or " a year") ..
+		"\nStage: " .. (d.ready and "Ready to close" or (D.STAGES[d.stage] .. ", " .. math.floor(d.prog / B.need(d) * 100) .. "% through")) ..
+		"\nHeat " .. math.floor(d.heat) .. " (deals go cold without attention) · Source: " .. d.source ..
+		"\nOwner: " .. owner .. (c and ("\nContact: " .. c.name .. ", " .. c.title .. " (relationship " .. math.floor(c.rel) .. ")") or "")
+	local buttons = {}
+	if d.ready then table.insert(buttons, { "Negotiate", function() app.go("negotiate", { deal = d.id, back = "work" }) end }) end
+	local sales = B.staff_of("sales")
+	if #sales > 0 then
+		table.insert(buttons, { d.owner == "you" and "Hand it to sales" or "Take it over yourself", function()
+			if d.owner == "you" then
+				table.sort(sales, function(a, b) return a.talent > b.talent end)
+				d.owner = sales[1].id
+			else d.owner = "you" end
+			app.save()
+		end, style = "secondary" })
+	end
+	table.insert(buttons, { "Drop this deal", function() U.remove_id(st.co.deals, d.id); app.save() end, style = "danger" })
+	table.insert(buttons, { "Close" })
+	app.popup({ title = cl.name, portrait = c and c.pt, name = c and c.name or cl.name, text = txt, buttons = buttons })
+end
+
+local function pipeline()
+	local st = sim.state()
+	local co = st.co
+	local y = 250
+	local won, lost, cold = co.counts.contracts, co.counts.lost, co.counts.cold
+	ui.text(#co.deals .. " open deals · won " .. won .. " · lost " .. lost .. " · went cold " .. cold, 32, y, 656, { font = FT.small, color = C.dim, shadow = false })
+	y = y + 40
+	local list = {}
+	for _, d in ipairs(co.deals) do table.insert(list, d) end
+	table.sort(list, function(a, b)
+		if a.ready ~= b.ready then return a.ready == true end
+		if a.stage ~= b.stage then return a.stage > b.stage end
+		return a.tcv > b.tcv
+	end)
+	if #list == 0 then
+		ui.text("No deals. Prospect in Cyber City, pitch someone you know, or build the brand for inbound leads.", 32, y + 20, 656, { font = FT.body, color = C.dim, shadow = false })
+		return
+	end
+	local y0 = ui.scroll_begin("pipeline", 0, y, 720, 1160 - y)
+	local yy = y0
+	for _, d in ipairs(list) do
+		local cl = W.client(d.client)
+		ui.button("", 24, yy, 672, 120, function() deal_popup(d) end, { style = "card", tint = d.ready and C.card3 or C.card })
+		ui.text(cl.name, 48, yy + 14, 430, { font = FT.bold, shadow = false, fit = true })
+		ui.text(U.money(d.tcv), 470, yy + 14, 200, { font = FT.num, align = "right", color = C.gold, shadow = false })
+		local stage = d.ready and "Ready to close" or D.STAGES[d.stage]
+		ui.text(stage .. " · " .. D.size(cl.size).name .. " · " .. (d.owner == "you" and "you" or "sales"), 48, yy + 52, 430, { font = FT.tiny, color = d.ready and C.good or C.dim, shadow = false, fit = true })
+		-- stage dots and heat
+		for s = 1, 5 do ui.panel("bar", 48 + (s - 1) * 52, yy + 88, 44, 14, s < d.stage and C.teal or (s == d.stage and C.gold or C.card3)) end
+		ui.bar(470, yy + 82, 200, 26, d.heat, 100, d.heat > 50 and C.warn or C.info, "heat")
+		yy = yy + 132
+	end
+	ui.scroll_end(yy - y0 + 20)
+end
+
+------------------------------------------------------------------ company: team
+local function staff_popup(s)
+	local st = sim.state()
+	local buttons = {}
+	if s.role == "eng" then
+		local opts = { { "delivery", "Client delivery" } }
+		for _, pr in ipairs(st.co.products) do if not pr.retired then table.insert(opts, { pr.id, "Build " .. pr.name }) end end
+		for _, o in ipairs(opts) do
+			table.insert(buttons, { (s.assign == o[1] and "• " or "") .. o[2], function() s.assign = o[1]; app.save() end, style = s.assign == o[1] and "gold" or "secondary" })
+		end
+	end
+	table.insert(buttons, { "Give a 15% raise", function() s.salary = U.round(s.salary * 1.15, 1); s.morale = math.min(100, s.morale + 15); app.save() end, style = "secondary" })
+	table.insert(buttons, { "Let go (2 months' pay)", function()
+		app.popup({ title = "Let " .. s.name .. " go?", text = "Severance is two months' pay; the team's morale dips.", buttons = {
+			{ "Let go", function() B.fire(s.id); app.save() end, style = "danger" }, { "Keep" } } })
+	end, style = "danger" })
+	if s.sex == "f" and (not s.rom or s.rom.status == "unmet") then table.insert(buttons, { "Ask her out", function() app.ask_out(s) end, style = "secondary" }) end
+	table.insert(buttons, { "Close" })
+	local market = B.salary_for(s.role, s.talent)
+	app.popup({ title = s.name, portrait = s.pt, name = s.name, text = D.ROLES[s.role].name .. " · talent " .. s.talent .. "\nSalary " .. U.money(s.salary) .. " (market " .. U.money(market) .. ")\nMorale " .. math.floor(s.morale) ..
+		(s.role == "sales" and ("\nDeals closed " .. s.deals) or "") .. ((s.ramp or 1) < 1 and "\nStill ramping up" or ""), buttons = buttons })
+end
+local function team()
+	local st = sim.state()
+	local co = st.co
+	local y = 250
+	ui.card(24, y, 672, 150)
+	local yy = y + 18
+	yy = app.kv("People", #co.staff .. " + you · office " .. D.OFFICES[co.office].name .. " (" .. B.seats() .. " seats)", yy)
+	yy = app.kv("Payroll", U.money(B.payroll_year()) .. " a year", yy)
+	yy = app.kv("Delivery", U.round(B.delivery_capacity(), 1) .. " staffed of " .. B.delivery_need() .. " needed", yy, B.delivery_need() > B.delivery_capacity() + 0.3 and C.bad or C.good)
+	y = y + 166
+	-- office moves
+	local nxt = D.OFFICES[co.office + 1]
+	if nxt then
+		ui.button("Move to: " .. nxt.name .. " (" .. U.money(nxt.rent) .. "/mo)", 24, y, 672, 60, function()
+			co.office = co.office + 1; B.spend(nxt.rent * 2, "deposit"); app.save(); app.refresh()
+		end, { style = "secondary", font = FT.tiny })
+		y = y + 72
+	end
+	ui.text("Hire at the Office (interviews) or the Campus (graduates).", 32, y, 656, { font = FT.tiny, color = C.dim, shadow = false })
+	y = y + 40
+	local y0 = ui.scroll_begin("team", 0, y, 720, 1160 - y)
+	local yy2 = y0
+	local list = {}
+	for _, s in ipairs(co.staff) do table.insert(list, s) end
+	table.sort(list, function(a, b) if a.role ~= b.role then return a.role < b.role end return a.talent > b.talent end)
+	for _, s in ipairs(list) do
+		ui.button("", 24, yy2, 672, 96, function() staff_popup(s) end, { style = "card" })
+		ui.portrait(s.pt, 40, yy2 + 12, 72, { name = s.name })
+		ui.text(s.name, 128, yy2 + 12, 360, { font = FT.bold, shadow = false, fit = true })
+		local where = s.role == "eng" and (s.assign == "delivery" and "delivery" or ((B.product(s.assign) or {}).name or "unassigned")) or D.ROLES[s.role].name
+		ui.text(D.ROLES[s.role].name .. " · " .. where, 128, yy2 + 52, 360, { font = FT.tiny, color = C.dim, shadow = false, fit = true })
+		ui.text("talent " .. s.talent, 490, yy2 + 14, 180, { font = FT.num, align = "right", shadow = false })
+		ui.text(U.money(s.salary) .. "/yr", 490, yy2 + 52, 180, { font = FT.tiny, align = "right", color = s.morale < 45 and C.bad or C.dim, shadow = false })
+		yy2 = yy2 + 106
+	end
+	ui.scroll_end(yy2 - y0 + 20)
+end
+
+------------------------------------------------------------------ company: products
+local function products()
+	local st = sim.state()
+	local co = st.co
+	local y = 250
+	for _, oid in ipairs(co.offerings) do
+		local o = D.offering(oid)
+		local pr = B.product_for(oid)
+		local h = 140
+		ui.card(24, y, 672, h)
+		ui.icon(o.kind == "product" and "product" or "people", 70, y + 50, 50, C.gold)
+		ui.text(o.name, 110, y + 18, 560, { font = FT.bold, shadow = false, fit = true })
+		local dem = E.demand(st.econ, o.cat)
+		local sub = E.cat(o.cat).name .. " · demand " .. (dem >= 1.15 and "hot" or dem >= 0.9 and "steady" or "weak")
+		ui.text(sub, 110, y + 56, 560, { font = FT.tiny, color = C.dim, shadow = false })
+		if pr then
+			if pr.retired then ui.text("Retired", 110, y + 92, 300, { font = FT.small, color = C.faint, shadow = false })
+			elseif pr.live then
+				local bar = E.bar(st.econ, pr.cat)
+				ui.bar(110, y + 90, 380, 32, pr.quality, 100, pr.quality >= bar and C.good or C.bad, "quality " .. math.floor(pr.quality) .. " · market bar " .. math.floor(bar))
+				ui.text(B.customers(pr) .. " customers", 500, y + 94, 170, { font = FT.tiny, align = "right", shadow = false })
+			else
+				ui.bar(110, y + 90, 380, 32, pr.dev, 100, C.info, math.floor(pr.dev) .. "% built")
+				ui.text(U.round(B.product_capacity(pr), 0) .. " pts/qtr from team", 500, y + 94, 170, { font = FT.tiny, align = "right", color = C.dim, shadow = false })
+			end
+		else
+			ui.text("Quality comes from your delivery team (" .. math.floor(B.capability(o)) .. ").", 110, y + 92, 560, { font = FT.tiny, color = C.dim, shadow = false })
+		end
+		y = y + h + 14
+	end
+	ui.text("Products age as the market moves: keep engineers on them, or retire them and build the next one.", 32, y, 656, { font = FT.tiny, color = C.dim, shadow = false })
+	y = y + 60
+	ui.button("Add an offering", 120, y, 480, 72, function()
+		local list = {}
+		for _, o in ipairs(D.OFFERINGS) do
+			local have = false
+			for _, x in ipairs(co.offerings) do if x == o.id then have = true end end
+			if not have then
+				table.insert(list, { label = o.name, sub = (o.kind == "product" and "Product (build it first) · " or "Services · ") .. E.cat(o.cat).name, portrait = false,
+					fn = function() B.add_offering(o.id); app.save() end })
+			end
+		end
+		app.popup({ title = "Add an offering", list = list, buttons = { { "Cancel" } } })
+	end, { style = "secondary" })
+	local live = {}
+	for _, pr in ipairs(co.products) do if not pr.retired then table.insert(live, pr) end end
+	if #live > 0 then
+		ui.button("Retire a product", 120, y + 86, 480, 64, function()
+			local list = {}
+			for _, pr in ipairs(live) do table.insert(list, { label = pr.name, sub = B.customers(pr) .. " customers will churn at renewal", portrait = false, fn = function()
+				pr.retired = true
+				for _, s in ipairs(co.staff) do if s.assign == pr.id then s.assign = "delivery" end end
+				app.save()
+			end }) end
+			app.popup({ title = "Retire which?", list = list, buttons = { { "Cancel" } } })
+		end, { style = "card", font = FT.small })
+	end
+end
+
+------------------------------------------------------------------ company: money (the MIS)
+local function neg(v) return v > 0.005 and ("−" .. U.money(v)) or "—" end
+local function money()
+	local st = sim.state()
+	local co = st.co
+	local m = co.mis_last
+	local y0 = ui.scroll_begin("money", 0, 250, 720, 910)
+	local y = y0
+	-- P&L
+	y = app.section("Last quarter: profit and loss", y)
+	ui.card(24, y, 672, 440)
+	local yy = y + 16
+	if m then
+		yy = app.kv("Revenue (earned)", U.money(m.rev), yy, C.good)
+		yy = app.kv("   services · product", U.money(m.rev_svc) .. " · " .. U.money(m.rev_prd), yy, C.dim)
+		yy = app.kv("Hosting & support", neg(m.cogs), yy)
+		yy = app.kv("Salaries", neg(m.staff_accrued or 0), yy)
+		yy = app.kv("Rent & tools", neg(m.rent + m.tools), yy)
+		yy = app.kv("Marketing", neg(m.mkt), yy)
+		yy = app.kv("Travel, events, commissions", neg(m.other), yy)
+		yy = app.kv("EBITDA", U.money(m.ebitda), yy, m.ebitda >= 0 and C.good or C.bad)
+		yy = app.kv("Interest & bank fees", neg(m.fin), yy)
+		yy = app.kv("Tax", neg(m.tax), yy)
+		yy = app.kv("Net profit", U.money(m.net), yy, m.net >= 0 and C.good or C.bad)
+	else
+		ui.text("Your first quarter's numbers appear here at quarter end.", 48, yy, 620, { font = FT.small, color = C.dim, shadow = false })
+	end
+	y = y + 456
+	-- cash
+	y = app.section("Cash this quarter so far", y)
+	ui.card(24, y, 672, 200)
+	yy = y + 16
+	local cm = co.mis
+	yy = app.kv("Opening cash", U.money(co.cash_start or co.cash), yy)
+	yy = app.kv("Collected from clients", U.money(cm.collect), yy, C.good)
+	yy = app.kv("Spent so far (actions)", neg(cm.other), yy)
+	yy = app.kv("Cash now", U.money(co.cash), yy, co.cash < 0 and C.bad or C.text)
+	ui.text("Salaries and rent go out monthly at quarter end.", 48, yy, 620, { font = FT.tiny, color = C.dim, shadow = false })
+	y = y + 216
+	-- receivables
+	local tot, od = B.receivables()
+	y = app.section("Receivables (owed to you)", y)
+	local ag = B.ageing()
+	ui.card(24, y, 672, 200)
+	yy = y + 16
+	yy = app.kv("Not yet due", U.money(ag[1]), yy)
+	yy = app.kv("Up to 30 days late", U.money(ag[2]), yy, ag[2] > 0 and C.warn or C.text)
+	yy = app.kv("31-60 days late", U.money(ag[3]), yy, ag[3] > 0 and C.warn or C.text)
+	yy = app.kv("Over 60 days late", U.money(ag[4]), yy, ag[4] > 0 and C.bad or C.text)
+	y = y + 216
+	-- invoices you can discount
+	local disc = {}
+	for _, i in ipairs(co.invoices) do if B.can_discount(i) then table.insert(disc, i) end end
+	if #disc > 0 then
+		ui.button("Discount an invoice with the bank (" .. #disc .. ")", 24, y, 672, 64, function()
+			local list = {}
+			for _, i in ipairs(disc) do
+				local months = math.max(1, i.due - st.month)
+				local fee = i.amount * (0.012 * months + 0.008)
+				table.insert(list, { label = W.client(i.client).name .. " · " .. U.money(i.amount), sub = "Due in " .. months .. " month" .. (months > 1 and "s" or "") .. ". Get " .. U.money(i.amount - fee) .. " now (fee " .. U.money(fee) .. ")", portrait = false,
+					fn = function() local got = B.discount(i.id); app.save(); app.popup({ title = "Cash in", mood = "coin", text = U.money(got) .. " is in the bank.", buttons = { { "OK" } } }) end })
+			end
+			app.popup({ title = "Invoice discounting", text = "The bank pays you now and collects from the client later.", list = list, buttons = { { "Cancel" } } })
+		end, { style = "secondary", font = FT.small })
+		y = y + 78
+	end
+	-- credit line
+	y = app.section("Bank credit line", y)
+	ui.card(24, y, 672, 170)
+	yy = y + 16
+	local lim = B.credit_limit()
+	yy = app.kv("Limit (against receivables)", U.money(lim), yy)
+	yy = app.kv("Drawn · interest", U.money(co.loan) .. " · " .. U.pct(E.interest(st.econ), 1) .. " a year", yy)
+	ui.button("Draw " .. U.money(math.max(0, (lim - co.loan) / 2)), 48, yy + 6, 300, 56, function() B.borrow((lim - co.loan) / 2); app.save(); app.refresh() end, { style = "secondary", font = FT.tiny, enabled = lim - co.loan > 1 })
+	ui.button("Repay " .. U.money(math.min(co.loan, math.max(0, co.cash))), 372, yy + 6, 300, 56, function() B.repay(co.loan); app.save(); app.refresh() end, { style = "secondary", font = FT.tiny, enabled = co.loan > 0 and co.cash > 0 })
+	y = y + 186
+	-- your own pay
+	y = app.section("Paying yourself", y)
+	ui.card(24, y, 672, 130)
+	ui.text("Take money out of the company as a bonus (taxed at 30%). Your salary is " .. U.money(co.founder_salary) .. " a year.", 48, y + 14, 624, { font = FT.tiny, color = C.dim, shadow = false })
+	for i, amt in ipairs({ 10, 50, 200, 1000 }) do
+		ui.button(U.money(amt), 48 + (i - 1) * 156, y + 62, 144, 54, function()
+			app.popup({ title = "Pay yourself " .. U.money(amt) .. "?", text = "You keep " .. U.money(amt * 0.7) .. " after tax. Cash left in the company: " .. U.money(co.cash - amt) .. ".", buttons = {
+				{ "Pay me", function() B.spend(amt, "bonus"); st.player.savings = st.player.savings + amt * 0.7; app.save() end, style = "gold" }, { "No" } } })
+		end, { style = "secondary", font = FT.tiny, enabled = co.cash > amt * 1.5 })
+	end
+	y = y + 146
+	-- history
+	if #co.history > 1 then
+		y = app.section("Revenue by quarter", y)
+		ui.card(24, y, 672, 220)
+		local n = math.min(8, #co.history)
+		local mx = 1
+		for i = #co.history - n + 1, #co.history do mx = math.max(mx, co.history[i].rev, math.abs(co.history[i].net)) end
+		for k = 1, n do
+			local h = co.history[#co.history - n + k]
+			local bx = 48 + (k - 1) * 78
+			local bh = 140 * h.rev / mx
+			ui.box(bx, y + 170 - bh, 34, math.max(2, bh), C.teal)
+			local nh = 140 * math.abs(h.net) / mx
+			ui.box(bx + 36, y + 170 - nh, 20, math.max(2, nh), h.net >= 0 and C.good or C.bad)
+			ui.text(U.qname(h.q):sub(1, 2), bx - 4, y + 180, 70, { font = FT.tiny, color = C.dim, shadow = false })
+		end
+		y = y + 236
+	end
+	ui.scroll_end(y - y0 + 30)
+end
+
+------------------------------------------------------------------ company: funding
+local function funding()
+	local st = sim.state()
+	local co = st.co
+	local y0 = ui.scroll_begin("funding", 0, 250, 720, 910)
+	local y = y0
+	ui.card(24, y, 672, 160)
+	local yy = y + 16
+	yy = app.kv("Next round", D.ROUNDS[F.next_round()], yy, C.gold)
+	local t = F.traction()
+	yy = app.kv("How it looks to investors", t >= 1.2 and "Hot" or t >= 0.8 and "Fundable" or t >= 0.5 and "Promising" or "Too early", yy, t >= 0.8 and C.good or C.warn)
+	yy = app.kv("Funding climate", E.describe(st.econ).vc, yy)
+	y = y + 176
+	-- live processes
+	if co.raises and #co.raises > 0 then
+		y = app.section("In progress", y)
+		for _, f in ipairs(co.raises) do
+			local inv = st.investors[f.inv]
+			if f.stage == 4 and f.ts then
+				ui.card(24, y, 672, 250, C.card3)
+				ui.text(inv.name, 48, y + 16, 620, { font = FT.bold, shadow = false, fit = true })
+				ui.text("Term sheet: " .. U.money(f.ts.amount) .. " at " .. U.money(f.ts.pre) .. " pre-money", 48, y + 56, 620, { font = FT.small, color = C.gold, shadow = false, fit = true })
+				local post = f.ts.pre + f.ts.amount
+				ui.text("They'd own " .. U.pct(f.ts.amount / post, 1) .. "; you'd go from " .. U.pct(co.founder_pct, 1) .. " to " .. U.pct(co.founder_pct * f.ts.pre / post, 1) .. ".", 48, y + 92, 620, { font = FT.tiny, color = C.dim, shadow = false, fit = true })
+				if f.signed then
+					ui.text("Signed. Closes at the end of the quarter.", 48, y + 140, 620, { font = FT.small, color = C.good, shadow = false })
+				else
+					ui.button("Accept", 48, y + 140, 190, 70, function() local r = F.answer(f, "accept"); app.save(); app.msg(r, "good") end, { style = "good" })
+					ui.button("Counter +15%", 254, y + 140, 210, 70, function() local r = F.answer(f, "counter"); app.save(); app.msg(r) end, { style = "secondary", font = FT.small, enabled = not f.countered })
+					ui.button("Decline", 480, y + 140, 190, 70, function() local r = F.answer(f, "decline"); app.save(); app.msg(r) end, { style = "danger" })
+				end
+				y = y + 266
+			else
+				ui.card(24, y, 672, 100)
+				ui.text(inv.name, 48, y + 14, 420, { font = FT.bold, shadow = false, fit = true })
+				ui.text(F.STAGES[f.stage] .. " · " .. math.floor(f.prog) .. " pts", 48, y + 54, 420, { font = FT.tiny, color = C.dim, shadow = false })
+				ui.bar(470, y + 34, 200, 30, f.heat, 100, C.warn, "heat")
+				y = y + 112
+			end
+		end
+	end
+	-- a secondary: sell a slice of your stake to the latest investor
+	if (co.round or 0) >= 2 and co.last_post and not co.secondary_done and co.founder_pct > 0.15 then
+		local slice = co.founder_pct * 0.05
+		local val = co.last_post * slice * 0.9
+		ui.button("Sell 5% of your stake (~" .. U.money(val * 0.8) .. " after tax)", 24, y, 672, 66, function()
+			app.popup({ title = "Secondary sale", text = "Investors buy " .. U.pct(slice, 1) .. " of the company from you at a 10% discount to the last round. You get " .. U.money(val * 0.8) .. " after tax. Once per round.", buttons = {
+				{ "Sell", function()
+					co.founder_pct = co.founder_pct - slice
+					co.cap[1].pct = co.founder_pct
+					co.cap[#co.cap].pct = co.cap[#co.cap].pct + slice
+					st.player.savings = st.player.savings + val * 0.8
+					co.secondary_done = true
+					app.save()
+				end, style = "gold" }, { "Keep it all" } } })
+		end, { style = "gold", font = FT.small })
+		y = y + 82
+	end
+	-- cap table
+	y = app.section("Who owns " .. co.name, y)
+	ui.card(24, y, 672, 40 + #co.cap * 40)
+	yy = y + 16
+	for _, h in ipairs(co.cap) do yy = app.kv(h.name .. (h.round and (" (" .. h.round .. ")") or ""), U.pct(h.pct, 1), yy) end
+	y = y + 56 + #co.cap * 40
+	-- investors you know
+	y = app.section("Investors you know", y)
+	local any = false
+	for _, c in ipairs(st.contacts) do
+		if c.kind == "investor" then
+			any = true
+			local inv = st.investors[c.inv]
+			local fits = F.fits(inv)
+			ui.card(24, y, 672, 90)
+			ui.text(inv.name, 48, y + 12, 440, { font = FT.bold, shadow = false, fit = true })
+			ui.text(c.name .. " · " .. D.ROUNDS[inv.stage[1]] .. " to " .. D.ROUNDS[inv.stage[2]] .. (fits and "" or " · not your stage"), 48, y + 50, 600, { font = FT.tiny, color = fits and C.dim or C.faint, shadow = false, fit = true })
+			ui.text("rel " .. math.floor(c.rel), 500, y + 14, 170, { font = FT.num, align = "right", shadow = false })
+			y = y + 100
+		end
+	end
+	if not any then ui.text("Meet investors at the Convention Centre and the Golf Club. Pitch them from the Office, over dinner or on the course.", 32, y, 656, { font = FT.small, color = C.dim, shadow = false }); y = y + 80 end
+	ui.scroll_end(y - y0 + 30)
+end
+
+------------------------------------------------------------------ the tab
+app.screens.work = function(args)
+	local st = sim.state()
+	ui.background()
+	app.header()
+	if st.phase == "job" then
+		career()
+	elseif sim.founder() then
+		local segs = { { "overview", "Overview" }, { "pipeline", "Pipeline" }, { "team", "Team" }, { "product", "Offer" }, { "money", "Money" }, { "funding", "Funds" } }
+		app.segments(segs, tab, 168, function(t) tab = t; app.refresh() end)
+		if tab == "overview" then overview() elseif tab == "pipeline" then pipeline() elseif tab == "team" then team()
+		elseif tab == "product" then products() elseif tab == "money" then money() else funding() end
+	else
+		ui.text("Between jobs", 32, 190, 656, { font = FT.head, shadow = false })
+		ui.text("Savings " .. U.money(st.player.savings) .. ".", 32, 250, 656, { font = FT.body, color = C.dim, shadow = false })
+		ui.button("Go back to " .. D.FIRM, 60, 340, 600, 84, function() sim.rejoin(); app.save(); app.go("work") end, { style = "gold" })
+		ui.button("Start another company", 60, 444, 600, 84, function() app.go("found") end, { style = "secondary", enabled = st.player.savings >= 3 })
+	end
+	app.tabbar("work")
+	app.show_toasts()
+end

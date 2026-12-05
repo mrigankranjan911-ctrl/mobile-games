@@ -1,0 +1,299 @@
+"""Rainmaker UI chrome and icons, drawn in code (CC0, ours).
+Usage: python3 tools/make_ui.py   (writes assets/ui/*.png)
+Everything is white/grey so the engine can tint it."""
+import math, os
+from PIL import Image, ImageDraw, ImageFilter
+
+OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "ui")
+os.makedirs(OUT, exist_ok=True)
+SS = 4  # supersample
+
+
+def save(img, name):
+    img.save(os.path.join(OUT, name + ".png"), optimize=True)
+
+
+def rrect(w, h, r, fill=255, grad=None, border=None, bw=0):
+    W, H, R = w * SS, h * SS, r * SS
+    im = Image.new("L", (W, H), 0)
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([0, 0, W - 1, H - 1], R, fill=255)
+    mask = im
+    col = Image.new("L", (W, H), fill)
+    if grad:
+        top, bot = grad
+        cd = ImageDraw.Draw(col)
+        for y in range(H):
+            t = y / (H - 1)
+            cd.line([(0, y), (W, y)], fill=int(top + (bot - top) * t))
+    if border is not None:
+        inner = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(inner).rounded_rectangle([bw * SS, bw * SS, W - 1 - bw * SS, H - 1 - bw * SS], max(1, R - bw * SS), fill=255)
+        b = Image.new("L", (W, H), border)
+        col = Image.composite(col, b, inner)
+    rgba = Image.merge("RGBA", (col, col, col, mask))
+    return rgba.resize((w, h), Image.LANCZOS)
+
+
+# panels: tinted in engine
+save(rrect(96, 96, 22, 255, grad=(255, 236)), "card")              # soft top-lit card
+save(rrect(96, 96, 22, 255, border=200, bw=2, grad=(255, 240)), "card_edge")
+save(rrect(96, 96, 22, 255, grad=(255, 214)), "btn")
+save(rrect(64, 64, 31, 255), "pill")
+save(rrect(32, 32, 7, 255), "bar")
+# outline only (a ring with a clear middle)
+def ring_rect(w, h, r, bw):
+    W, H, R = w * SS, h * SS, r * SS
+    m = Image.new("L", (W, H), 0)
+    d = ImageDraw.Draw(m)
+    d.rounded_rectangle([0, 0, W - 1, H - 1], R, fill=255)
+    d.rounded_rectangle([bw * SS, bw * SS, W - 1 - bw * SS, H - 1 - bw * SS], R - bw * SS, fill=0)
+    white = Image.new("L", (W, H), 255)
+    return Image.merge("RGBA", (white, white, white, m)).resize((w, h), Image.LANCZOS)
+save(ring_rect(96, 96, 22, 3), "outline")
+
+# circles
+def circle(sz, ring=0):
+    W = sz * SS
+    m = Image.new("L", (W, W), 0)
+    d = ImageDraw.Draw(m)
+    d.ellipse([0, 0, W - 1, W - 1], fill=255)
+    if ring:
+        d.ellipse([ring * SS, ring * SS, W - 1 - ring * SS, W - 1 - ring * SS], fill=0)
+    white = Image.new("L", (W, W), 255)
+    return Image.merge("RGBA", (white, white, white, m)).resize((sz, sz), Image.LANCZOS)
+save(circle(64), "circle")
+save(circle(64), "round")
+save(circle(128, 8), "ring")
+
+# soft glow
+g = Image.new("L", (128, 128), 0)
+ImageDraw.Draw(g).ellipse([24, 24, 104, 104], fill=255)
+g = g.filter(ImageFilter.GaussianBlur(18))
+save(Image.merge("RGBA", (Image.new("L", g.size, 255),) * 3 + (g,)), "glow")
+
+# vignette
+v = Image.new("L", (180, 320), 0)
+vd = ImageDraw.Draw(v)
+for y in range(320):
+    for x in range(180):
+        dx, dy = (x - 90) / 90, (y - 160) / 160
+        vd.point((x, y), int(max(0, min(1, (dx * dx + dy * dy) ** 1.2 - 0.25)) * 170))
+save(Image.merge("RGBA", (Image.new("L", v.size, 0),) * 3 + (v,)), "vignette")
+
+# the app background: deep navy with a soft teal glow top-right and warm low-left
+bw_, bh_ = 360, 640
+bg = Image.new("RGB", (bw_, bh_))
+px = bg.load()
+for y in range(bh_):
+    for x in range(bw_):
+        t = y / bh_
+        r, gg, b = 12 + 6 * t, 20 + 4 * t, 36 + 6 * t
+        d1 = math.hypot(x - bw_ * 0.85, y - bh_ * 0.08) / 300
+        r += 0; gg += 30 * max(0, 1 - d1); b += 36 * max(0, 1 - d1)
+        d2 = math.hypot(x - bw_ * 0.1, y - bh_ * 0.95) / 300
+        r += 34 * max(0, 1 - d2); gg += 18 * max(0, 1 - d2); b += 6 * max(0, 1 - d2)
+        px[x, y] = (int(r), int(gg), int(b))
+bg = bg.resize((720, 1280), Image.BICUBIC)
+bg.save(os.path.join(OUT, "bg_app.jpg"), quality=88)
+
+# ---------------------------------------------------------------- icons (white, 96px)
+def icon(name, fn, size=96):
+    S = size * SS
+    m = Image.new("L", (S, S), 0)
+    fn(ImageDraw.Draw(m), S)
+    white = Image.new("L", (S, S), 255)
+    save(Image.merge("RGBA", (white, white, white, m)).resize((size, size), Image.LANCZOS), "ic_" + name)
+
+def P(s, *pts):  # points in 0..1 units
+    return [(x * s, y * s) for x, y in pts]
+
+def office(d, s):
+    d.rectangle(P(s, (0.28, 0.12), (0.72, 0.9)), fill=255)
+    for r in range(5):
+        for c in range(2):
+            x, y = 0.36 + c * 0.17, 0.2 + r * 0.13
+            d.rectangle(P(s, (x, y), (x + 0.1, y + 0.07)), fill=0)
+    d.rectangle(P(s, (0.45, 0.78), (0.55, 0.9)), fill=0)
+def district(d, s):
+    d.rectangle(P(s, (0.1, 0.4), (0.32, 0.9)), fill=255)
+    d.rectangle(P(s, (0.38, 0.1), (0.62, 0.9)), fill=255)
+    d.rectangle(P(s, (0.68, 0.28), (0.9, 0.9)), fill=255)
+    for y in (0.2, 0.32, 0.44, 0.56, 0.68):
+        d.rectangle(P(s, (0.43, y), (0.57, y + 0.05)), fill=0)
+def conference(d, s):
+    d.polygon(P(s, (0.3, 0.55), (0.7, 0.55), (0.64, 0.9), (0.36, 0.9)), fill=255)
+    d.rectangle(P(s, (0.25, 0.48), (0.75, 0.56)), fill=255)
+    d.line(P(s, (0.5, 0.48), (0.5, 0.25)), fill=255, width=int(s * 0.04))
+    d.ellipse(P(s, (0.42, 0.1), (0.58, 0.3)), fill=255)
+def campus(d, s):
+    d.polygon(P(s, (0.5, 0.18), (0.94, 0.38), (0.5, 0.58), (0.06, 0.38)), fill=255)
+    d.polygon(P(s, (0.25, 0.48), (0.75, 0.48), (0.75, 0.72), (0.5, 0.82), (0.25, 0.72)), fill=255)
+    d.line(P(s, (0.86, 0.4), (0.86, 0.72)), fill=255, width=int(s * 0.04))
+def golf(d, s):
+    d.line(P(s, (0.4, 0.12), (0.4, 0.85)), fill=255, width=int(s * 0.05))
+    d.polygon(P(s, (0.42, 0.12), (0.82, 0.25), (0.42, 0.38)), fill=255)
+    d.ellipse(P(s, (0.18, 0.8), (0.82, 0.94)), fill=255)
+def bar(d, s):
+    d.polygon(P(s, (0.18, 0.15), (0.82, 0.15), (0.5, 0.52)), fill=255)
+    d.line(P(s, (0.5, 0.5), (0.5, 0.82)), fill=255, width=int(s * 0.06))
+    d.rectangle(P(s, (0.3, 0.8), (0.7, 0.88)), fill=255)
+    d.ellipse(P(s, (0.62, 0.06), (0.8, 0.24)), fill=0)
+def restaurant(d, s):
+    w = int(s * 0.06)
+    d.line(P(s, (0.3, 0.12), (0.3, 0.9)), fill=255, width=w)
+    for x in (0.22, 0.3, 0.38):
+        d.line(P(s, (x, 0.12), (x, 0.36)), fill=255, width=int(s * 0.035))
+    d.rectangle(P(s, (0.22, 0.34), (0.38, 0.42)), fill=255)
+    d.ellipse(P(s, (0.58, 0.1), (0.78, 0.5)), fill=255)
+    d.line(P(s, (0.68, 0.4), (0.68, 0.9)), fill=255, width=w)
+def gym(d, s):
+    d.rectangle(P(s, (0.2, 0.46), (0.8, 0.54)), fill=255)
+    for x0 in (0.1, 0.72):
+        d.rectangle(P(s, (x0, 0.28), (x0 + 0.08, 0.72)), fill=255)
+    for x0 in (0.18, 0.8):
+        d.rectangle(P(s, (x0 - 0.02, 0.34), (x0 + 0.04, 0.66)), fill=255)
+def home(d, s):
+    d.polygon(P(s, (0.5, 0.1), (0.92, 0.48), (0.08, 0.48)), fill=255)
+    d.rectangle(P(s, (0.2, 0.46), (0.8, 0.9)), fill=255)
+    d.rectangle(P(s, (0.43, 0.62), (0.57, 0.9)), fill=0)
+def luxury(d, s):
+    d.polygon(P(s, (0.22, 0.2), (0.78, 0.2), (0.94, 0.4), (0.5, 0.9), (0.06, 0.4)), fill=255)
+    d.line(P(s, (0.06, 0.4), (0.94, 0.4)), fill=0, width=int(s * 0.03))
+    d.line(P(s, (0.36, 0.2), (0.3, 0.4)), fill=0, width=int(s * 0.03))
+    d.line(P(s, (0.64, 0.2), (0.7, 0.4)), fill=0, width=int(s * 0.03))
+    d.line(P(s, (0.3, 0.4), (0.5, 0.9)), fill=0, width=int(s * 0.03))
+    d.line(P(s, (0.7, 0.4), (0.5, 0.9)), fill=0, width=int(s * 0.03))
+def airport(d, s):
+    d.polygon(P(s, (0.46, 0.06), (0.54, 0.06), (0.56, 0.4), (0.92, 0.6), (0.92, 0.68), (0.56, 0.56),
+                (0.55, 0.8), (0.66, 0.88), (0.66, 0.94), (0.5, 0.9), (0.34, 0.94), (0.34, 0.88),
+                (0.45, 0.8), (0.44, 0.56), (0.08, 0.68), (0.08, 0.6), (0.44, 0.4)), fill=255)
+def landmark(d, s):
+    d.rectangle(P(s, (0.14, 0.28), (0.86, 0.9)), fill=255)
+    d.rectangle(P(s, (0.1, 0.18), (0.9, 0.3)), fill=255)
+    d.pieslice(P(s, (0.32, 0.42), (0.68, 0.78)), 180, 360, fill=0)
+    d.rectangle(P(s, (0.32, 0.6), (0.68, 0.9)), fill=0)
+def cash(d, s):
+    d.ellipse(P(s, (0.08, 0.08), (0.92, 0.92)), fill=255)
+    w = int(s * 0.06)
+    d.line(P(s, (0.32, 0.3), (0.68, 0.3)), fill=0, width=w)
+    d.line(P(s, (0.32, 0.43), (0.68, 0.43)), fill=0, width=w)
+    d.arc(P(s, (0.2, 0.18), (0.6, 0.56)), 270, 90, fill=0, width=w)
+    d.line(P(s, (0.4, 0.56), (0.64, 0.78)), fill=0, width=w)
+def people(d, s):
+    d.ellipse(P(s, (0.16, 0.18), (0.42, 0.44)), fill=255)
+    d.pieslice(P(s, (0.04, 0.48), (0.54, 1.0)), 180, 360, fill=255)
+    d.ellipse(P(s, (0.56, 0.12), (0.84, 0.4)), fill=255)
+    d.pieslice(P(s, (0.44, 0.44), (0.96, 0.98)), 180, 360, fill=255)
+def chart(d, s):
+    for i, h in enumerate((0.35, 0.55, 0.45, 0.75)):
+        x = 0.12 + i * 0.2
+        d.rectangle(P(s, (x, 0.9 - h), (x + 0.14, 0.9)), fill=255)
+    d.line(P(s, (0.06, 0.92), (0.94, 0.92)), fill=255, width=int(s * 0.03))
+def briefcase(d, s):
+    d.rounded_rectangle(P(s, (0.08, 0.3), (0.92, 0.86)), int(s * 0.08), fill=255)
+    d.rounded_rectangle(P(s, (0.34, 0.14), (0.66, 0.34)), int(s * 0.05), outline=255, width=int(s * 0.06))
+    d.rectangle(P(s, (0.08, 0.5), (0.92, 0.54)), fill=0)
+def contacts(d, s):
+    d.rounded_rectangle(P(s, (0.16, 0.08), (0.86, 0.92)), int(s * 0.06), fill=255)
+    d.ellipse(P(s, (0.38, 0.22), (0.64, 0.48)), fill=0)
+    d.pieslice(P(s, (0.28, 0.52), (0.74, 0.96)), 180, 360, fill=0)
+    for y in (0.22, 0.42, 0.62):
+        d.rectangle(P(s, (0.08, y), (0.2, y + 0.07)), fill=255)
+def news(d, s):
+    d.rounded_rectangle(P(s, (0.1, 0.14), (0.9, 0.86)), int(s * 0.05), fill=255)
+    d.rectangle(P(s, (0.18, 0.24), (0.48, 0.48)), fill=0)
+    for y in (0.26, 0.36, 0.46, 0.58, 0.68):
+        x0 = 0.54 if y < 0.5 else 0.18
+        d.rectangle(P(s, (x0, y), (0.82, y + 0.04)), fill=0)
+def user(d, s):
+    d.ellipse(P(s, (0.3, 0.08), (0.7, 0.48)), fill=255)
+    d.pieslice(P(s, (0.12, 0.52), (0.88, 1.2)), 180, 360, fill=255)
+def gear(d, s):
+    c = s / 2
+    for i in range(8):
+        a = i * math.pi / 4
+        d.line([(c, c), (c + math.cos(a) * s * 0.44, c + math.sin(a) * s * 0.44)], fill=255, width=int(s * 0.16))
+    d.ellipse(P(s, (0.18, 0.18), (0.82, 0.82)), fill=255)
+    d.ellipse(P(s, (0.37, 0.37), (0.63, 0.63)), fill=0)
+def help_(d, s):
+    d.ellipse(P(s, (0.06, 0.06), (0.94, 0.94)), fill=255)
+    d.arc(P(s, (0.32, 0.2), (0.68, 0.54)), 180, 90, fill=0, width=int(s * 0.09))
+    d.line(P(s, (0.5, 0.52), (0.5, 0.64)), fill=0, width=int(s * 0.09))
+    d.ellipse(P(s, (0.44, 0.7), (0.56, 0.82)), fill=0)
+def star(d, s):
+    c = s / 2
+    pts = []
+    for i in range(10):
+        a = -math.pi / 2 + i * math.pi / 5
+        r = s * (0.46 if i % 2 == 0 else 0.2)
+        pts.append((c + math.cos(a) * r, c + math.sin(a) * r))
+    d.polygon(pts, fill=255)
+def clock(d, s):
+    d.ellipse(P(s, (0.06, 0.06), (0.94, 0.94)), fill=255)
+    w = int(s * 0.07)
+    d.line(P(s, (0.5, 0.5), (0.5, 0.2)), fill=0, width=w)
+    d.line(P(s, (0.5, 0.5), (0.72, 0.62)), fill=0, width=w)
+def handshake(d, s):
+    d.polygon(P(s, (0.04, 0.4), (0.3, 0.28), (0.56, 0.44), (0.4, 0.74), (0.04, 0.62)), fill=255)
+    d.polygon(P(s, (0.96, 0.4), (0.7, 0.28), (0.44, 0.44), (0.6, 0.74), (0.96, 0.62)), fill=255)
+    d.line(P(s, (0.4, 0.52), (0.6, 0.66)), fill=0, width=int(s * 0.03))
+def rocket(d, s):
+    d.polygon(P(s, (0.5, 0.04), (0.66, 0.3), (0.66, 0.7), (0.34, 0.7), (0.34, 0.3)), fill=255)
+    d.polygon(P(s, (0.34, 0.5), (0.16, 0.76), (0.34, 0.7)), fill=255)
+    d.polygon(P(s, (0.66, 0.5), (0.84, 0.76), (0.66, 0.7)), fill=255)
+    d.polygon(P(s, (0.4, 0.74), (0.6, 0.74), (0.5, 0.96)), fill=255)
+    d.ellipse(P(s, (0.43, 0.3), (0.57, 0.44)), fill=0)
+def warning(d, s):
+    d.polygon(P(s, (0.5, 0.06), (0.96, 0.9), (0.04, 0.9)), fill=255)
+    d.line(P(s, (0.5, 0.36), (0.5, 0.62)), fill=0, width=int(s * 0.09))
+    d.ellipse(P(s, (0.45, 0.7), (0.55, 0.8)), fill=0)
+def lock(d, s):
+    d.rounded_rectangle(P(s, (0.16, 0.44), (0.84, 0.92)), int(s * 0.06), fill=255)
+    d.arc(P(s, (0.28, 0.1), (0.72, 0.6)), 180, 360, fill=255, width=int(s * 0.09))
+    d.line(P(s, (0.28, 0.34), (0.28, 0.46)), fill=255, width=int(s * 0.09))
+    d.line(P(s, (0.72, 0.34), (0.72, 0.46)), fill=255, width=int(s * 0.09))
+def check(d, s):
+    d.line(P(s, (0.14, 0.52), (0.4, 0.78), (0.88, 0.24)), fill=255, width=int(s * 0.13), joint="curve")
+def up(d, s):
+    d.polygon(P(s, (0.5, 0.1), (0.88, 0.52), (0.62, 0.52), (0.62, 0.9), (0.38, 0.9), (0.38, 0.52), (0.12, 0.52)), fill=255)
+def down(d, s):
+    d.polygon(P(s, (0.5, 0.9), (0.88, 0.48), (0.62, 0.48), (0.62, 0.1), (0.38, 0.1), (0.38, 0.48), (0.12, 0.48)), fill=255)
+def mail(d, s):
+    d.rounded_rectangle(P(s, (0.06, 0.2), (0.94, 0.8)), int(s * 0.05), fill=255)
+    d.line(P(s, (0.08, 0.24), (0.5, 0.54), (0.92, 0.24)), fill=0, width=int(s * 0.06))
+def product(d, s):
+    d.polygon(P(s, (0.5, 0.06), (0.92, 0.28), (0.5, 0.5), (0.08, 0.28)), fill=255)
+    d.polygon(P(s, (0.08, 0.34), (0.47, 0.56), (0.47, 0.96), (0.08, 0.74)), fill=255)
+    d.polygon(P(s, (0.92, 0.34), (0.53, 0.56), (0.53, 0.96), (0.92, 0.74)), fill=255)
+def bank(d, s):
+    d.polygon(P(s, (0.5, 0.06), (0.94, 0.3), (0.06, 0.3)), fill=255)
+    for x in (0.14, 0.34, 0.54, 0.74):
+        d.rectangle(P(s, (x, 0.36), (x + 0.12, 0.78)), fill=255)
+    d.rectangle(P(s, (0.06, 0.82), (0.94, 0.92)), fill=255)
+def heart(d, s):
+    d.ellipse(P(s, (0.06, 0.14), (0.52, 0.6)), fill=255)
+    d.ellipse(P(s, (0.48, 0.14), (0.94, 0.6)), fill=255)
+    d.polygon(P(s, (0.1, 0.46), (0.9, 0.46), (0.5, 0.92)), fill=255)
+def bolt(d, s):
+    d.polygon(P(s, (0.58, 0.04), (0.2, 0.56), (0.46, 0.56), (0.38, 0.96), (0.8, 0.4), (0.52, 0.4)), fill=255)
+def calendar(d, s):
+    d.rounded_rectangle(P(s, (0.08, 0.16), (0.92, 0.9)), int(s * 0.06), fill=255)
+    d.rectangle(P(s, (0.08, 0.32), (0.92, 0.36)), fill=0)
+    for x in (0.28, 0.72):
+        d.rectangle(P(s, (x - 0.04, 0.06), (x + 0.04, 0.24)), fill=255)
+    for r in range(3):
+        for c in range(4):
+            x, y = 0.18 + c * 0.18, 0.44 + r * 0.14
+            d.rectangle(P(s, (x, y), (x + 0.1, y + 0.08)), fill=0)
+
+for n, f in [("office", office), ("district", district), ("conference", conference), ("campus", campus),
+             ("golf", golf), ("bar", bar), ("restaurant", restaurant), ("gym", gym), ("home", home),
+             ("luxury", luxury), ("airport", airport), ("landmark", landmark), ("cash", cash),
+             ("people", people), ("chart", chart), ("briefcase", briefcase), ("contacts", contacts),
+             ("news", news), ("user", user), ("gear", gear), ("help", help_), ("star", star),
+             ("clock", clock), ("handshake", handshake), ("rocket", rocket), ("warning", warning),
+             ("lock", lock), ("check", check), ("up", up), ("down", down), ("mail", mail),
+             ("product", product), ("bank", bank), ("heart", heart), ("bolt", bolt), ("calendar", calendar)]:
+    icon(n, f)
+print("ok")

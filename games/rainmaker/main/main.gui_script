@@ -1,0 +1,50 @@
+-- Rainmaker entry point
+local ui = require("game.ui")
+local app = require("game.app")
+require("game.scr_main")
+require("game.scr_city")
+require("game.scr_work")
+require("game.scr_people")
+
+function init(self)
+	msg.post(".", "acquire_input_focus")
+	math.randomseed(os.time())
+	ui.init()
+	local s = sys.load(app.SETTINGS)
+	if s and s.sfx ~= nil then
+		ui.settings.sfx = s.sfx; ui.settings.music = s.music
+		if s.vibrate ~= nil then ui.settings.vibrate = s.vibrate end
+	end
+	-- vibration comes from the subsoap/vibrate native extension (Android builds only)
+	ui.vibrate = function(ms)
+		if ui.settings.vibrate and vibrate and vibrate.vibrate then pcall(vibrate.vibrate, ms or 40) end
+	end
+	if ui.settings.music then msg.post("main:/audio#music", "play_sound") end
+	-- a phone call, the home button or a locked screen: save, and fall silent until we're back
+	window.set_listener(function(_, event)
+		if event == window.WINDOW_EVENT_FOCUS_LOST or event == window.WINDOW_EVENT_ICONFIED then
+			app.save()
+			sound.set_group_gain(hash("master"), 0)
+		elseif event == window.WINDOW_EVENT_FOCUS_GAINED or event == window.WINDOW_EVENT_DEICONIFIED then
+			sound.set_group_gain(hash("master"), 1)
+		end
+	end)
+	app.go("title")
+end
+
+function update(self, dt)
+	ui.update(dt)
+	if app.updater and not app.has_popup() then app.updater(dt) end
+end
+
+function on_input(self, action_id, action)
+	if action_id == hash("touch") or (action_id == nil and action.x) then return ui.on_input(action)
+	elseif app.text_handler then
+		if action_id == hash("text") then app.text_handler("text", action.text)
+		elseif action_id == hash("backspace") and (action.pressed or action.repeated) then app.text_handler("back")
+		elseif action_id == hash("enter") and action.pressed then app.text_handler("enter") end
+	end
+end
+
+-- Android back button: close a pop-up, or go back to the city
+function on_message(self, message_id, message) end

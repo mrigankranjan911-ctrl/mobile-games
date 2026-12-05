@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [hello-test, crown-hearth]
+        game: [hello-test, crown-hearth, rainmaker]
     steps:
       - uses: actions/checkout@v4
 
@@ -32,7 +32,9 @@ jobs:
           # a game with its own key keeps one signature across builds (updates install over each other)
           SIGN=""
           if [ -f signing/release.keystore ]; then
-            SIGN="--keystore signing/release.keystore --keystore-pass signing/release.pass --keystore-alias crownhearth"
+            ALIAS=crownhearth
+            [ -f signing/release.alias ] && ALIAS=$(cat signing/release.alias)
+            SIGN="--keystore signing/release.keystore --keystore-pass signing/release.pass --keystore-alias $ALIAS"
           fi
           java -jar $GITHUB_WORKSPACE/bob.jar $SIGN \
             --platform armv7-android \

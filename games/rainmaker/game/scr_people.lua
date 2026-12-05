@@ -1,0 +1,355 @@
+-- The Rolodex, the News and You.
+local ui = require("game.ui")
+local app = require("game.app")
+local sim = require("game.sim")
+local A = require("game.actions")
+local B = require("game.biz")
+local W = require("game.world")
+local E = require("game.econ")
+local D = require("game.data")
+local U = require("game.util")
+local C, FT = ui.COL, ui.FONT
+
+------------------------------------------------------------------ rolodex
+local filter = "all"
+local KIND = { client = "Client", investor = "Investor", peer = "Peer", press = "Press", talent = "Talent" }
+local function contact_popup(c)
+	local st = sim.state()
+	local where = c.kind == "client" and W.client(c.company).name or c.kind == "investor" and st.investors[c.inv].name or c.title
+	local lines = { c.title .. (c.kind ~= "peer" and c.kind ~= "press" and (", " .. where) or ""), "Relationship " .. math.floor(c.rel) .. "/100 · met " .. U.qname(c.met) }
+	if c.kind == "client" then
+		local cl = W.client(c.company)
+		table.insert(lines, D.size(cl.size).name .. " · " .. require("game.names").industry(cl.ind).name)
+		local status = ({ none = "Not a client", prospect = "In your pipeline", client = "Your client", former = "Former client" })[cl.status] or ""
+		if sim.founder() then table.insert(lines, status) end
+	end
+	table.insert(lines, "\nRelationships fade if you don't stay in touch. Dinner (Restaurant) or golf (Golf Club) keeps them warm" ..
+		(sim.founder() and c.kind == "client" and "; pitch them in Cyber City." or "."))
+	local buttons = {}
+	if c.sex == "f" and (not c.rom or c.rom.status == "unmet") then table.insert(buttons, { "Ask her out", function() app.ask_out(c) end, style = "secondary" }) end
+	if c.rom and c.rom.status ~= "unmet" then table.insert(buttons, { "Love life", function() app.woman_popup(c) end, style = "secondary" }) end
+	table.insert(buttons, { "Close" })
+	app.popup({ title = c.name, portrait = c.pt, name = c.name, text = table.concat(lines, "\n"), buttons = buttons })
+end
+app.screens.rolodex = function()
+	local st = sim.state()
+	ui.background()
+	app.header()
+	app.segments({ { "all", "All" }, { "client", "Clients" }, { "investor", "Investors" }, { "other", "Others" } }, filter, 168, function(f) filter = f; app.refresh() end)
+	local list = A.contacts(function(c)
+		if filter == "all" then return true end
+		if filter == "other" then return c.kind ~= "client" and c.kind ~= "investor" end
+		return c.kind == filter
+	end)
+	ui.text(#st.contacts .. " people in your rolodex", 32, 252, 656, { font = FT.small, color = C.dim, shadow = false })
+	local y0 = ui.scroll_begin("rolodex", 0, 290, 720, 870)
+	local y = y0
+	for _, c in ipairs(list) do
+		ui.button("", 24, y, 672, 100, function() contact_popup(c) end, { style = "card" })
+		ui.portrait(c.pt, 40, y + 14, 72, { name = c.name })
+		ui.text(c.name, 128, y + 12, 380, { font = FT.bold, shadow = false, fit = true })
+		local where = c.kind == "client" and W.client(c.company).name or c.kind == "investor" and st.investors[c.inv].name or c.title
+		ui.text((c.kind == "client" and (c.title .. " · ") or "") .. where, 128, y + 54, 400, { font = FT.tiny, color = C.dim, shadow = false, fit = true })
+		ui.text(KIND[c.kind] or "", 530, y + 14, 140, { font = FT.tiny, align = "right", color = c.kind == "investor" and C.violet or c.kind == "client" and C.info or C.dim, shadow = false })
+		ui.bar(540, y + 52, 130, 24, c.rel, 100, c.rel >= 60 and C.good or c.rel >= 30 and C.warn or C.bad)
+		y = y + 110
+	end
+	if #list == 0 then ui.text("Nobody here yet. Events, golf, the bar and client work all bring new people.", 32, y + 20, 656, { font = FT.body, color = C.dim, shadow = false }) y = y + 120 end
+	ui.scroll_end(y - y0 + 20)
+	app.tabbar("rolodex")
+	app.show_toasts()
+end
+
+------------------------------------------------------------------ news
+local ntab = "news"
+app.screens.news = function()
+	local st = sim.state()
+	ui.background()
+	app.header()
+	app.segments({ { "news", "Headlines" }, { "economy", "Economy" }, { "rank", "Rankings" } }, ntab, 168, function(t) ntab = t; app.refresh() end)
+	local y0 = ui.scroll_begin("news_" .. ntab, 0, 250, 720, 910)
+	local y = y0
+	if ntab == "news" then
+		for _, n in ipairs(st.news) do
+			local th = ui.text_height(n.t, 610, FT.small)
+			ui.card(24, y, 672, th + 64)
+			ui.text(U.qname(n.q), 48, y + 12, 300, { font = FT.tiny, color = C.faint, shadow = false })
+			ui.text(n.t, 48, y + 40, 610, { font = FT.small, color = n.k == "bad" and C.bad or n.k == "good" and C.good or C.text, shadow = false })
+			y = y + th + 76
+		end
+	elseif ntab == "economy" then
+		local d = E.describe(st.econ)
+		ui.card(24, y, 672, 300)
+		local yy = y + 18
+		yy = app.kv("The cycle", d.regime, yy, (d.regime == "Crash" or d.regime == "Slowdown") and C.bad or C.good)
+		yy = app.kv("IT spending", d.demand, yy)
+		yy = app.kv("Clients paying", d.pay, yy)
+		yy = app.kv("Talent market", d.talent, yy)
+		yy = app.kv("Funding", d.vc, yy)
+		yy = app.kv("SaaS revenue multiple", U.round(st.econ.multiple, 1) .. "x", yy, C.gold)
+		yy = app.kv("Bank lending rate", U.pct(E.interest(st.econ), 1), yy)
+		y = y + 316
+		y = app.section("Demand by category", y)
+		for _, cat in ipairs(E.CATEGORIES) do
+			local dem = st.econ.cats[cat.id].demand
+			ui.text(cat.name, 48, y + 4, 300, { font = FT.small, color = C.dim, shadow = false })
+			ui.bar(330, y, 340, 32, dem, 1.8, dem >= 1.15 and C.good or dem >= 0.8 and C.warn or C.bad, (dem >= 1.15 and "hot" or dem >= 0.8 and "steady" or "cooling") .. (st.econ.cats[cat.id].wave > 0 and " · wave" or ""))
+			y = y + 46
+		end
+		y = y + 10
+		-- the multiple over time
+		local h = st.econ.history
+		if #h > 1 then
+			y = app.section("Valuation multiple, recent quarters", y)
+			ui.card(24, y, 672, 200)
+			local n = math.min(16, #h)
+			for k = 1, n do
+				local e = h[#h - n + k]
+				local bh = 150 * e.multiple / 20
+				ui.box(48 + (k - 1) * 39, y + 175 - bh, 28, bh, ({ crash = C.bad, slowdown = C.warn, recovery = C.info, expansion = C.good, boom = C.gold })[e.regime])
+			end
+			y = y + 216
+		end
+	else
+		local list = W.ranking()
+		ui.text("Startups by valuation", 32, y, 656, { font = FT.small, color = C.dim, shadow = false })
+		y = y + 36
+		for i, e in ipairs(list) do
+			if i > 40 then break end
+			ui.card(24, y, 672, 64, e.you and C.card3 or C.card)
+			ui.text("#" .. i, 40, y + 16, 70, { font = FT.num, color = e.you and C.gold or C.faint, shadow = false })
+			ui.text(e.name .. (e.you and "  (you)" or ""), 110, y + 16, 360, { font = FT.bold, color = e.you and C.gold or C.text, shadow = false, fit = true })
+			ui.text(U.money(e.val), 470, y + 16, 200, { font = FT.num, align = "right", shadow = false })
+			y = y + 72
+		end
+	end
+	ui.scroll_end(y - y0 + 20)
+	app.tabbar("news")
+	app.show_toasts()
+end
+
+------------------------------------------------------------------ life: me, love, stuff, family
+local R = require("game.romance")
+local L = require("game.life")
+local city = require("game.scr_city")
+local ltab = "me"
+
+local function me(y)
+	local st = sim.state()
+	local p = st.player
+	ui.card(24, y, 672, 170)
+	ui.portrait(nil, 48, y + 22, 126, { name = p.name })
+	ui.text(p.name, 196, y + 22, 480, { font = FT.head, shadow = false, fit = true })
+	ui.text("Age " .. p.age .. " · Level " .. p.level .. " · " .. p.xp .. " XP (next at " .. sim.xp_for(p.level) .. ")", 196, y + 66, 480, { font = FT.small, color = C.dim, shadow = false, fit = true })
+	ui.text("Net worth " .. U.money(sim.net_worth()) .. " · savings " .. U.money(p.savings), 196, y + 104, 480, { font = FT.bold, color = C.gold, shadow = false, fit = true })
+	y = y + 186
+	if p.points > 0 then
+		ui.text("You have " .. p.points .. " point" .. (p.points > 1 and "s" or "") .. " to spend: tap + (3 per point).", 32, y, 656, { font = FT.small, color = C.violet, shadow = false })
+		y = y + 40
+	end
+	y = app.section("Skills", y)
+	local function stat(label, v, key, col)
+		ui.text(label, 48, y + 6, 230, { font = FT.small, color = C.dim, shadow = false })
+		ui.bar(270, y, 320, 36, v, 100, col or C.info, tostring(math.floor(v)))
+		if key and p.points > 0 then ui.button("+", 604, y - 4, 72, 44, function() sim.spend_point(key); app.save(); app.refresh() end, { style = "gold", font = FT.bold }) end
+		y = y + 50
+	end
+	for _, k in ipairs(D.SKILLS) do stat(D.SKILL_NAME[k], p.skills[k], k) end
+	stat("Charisma", p.charisma, "charisma", C.love)
+	y = y + 6
+	y = app.section("You", y)
+	stat("Looks", p.looks, nil, C.love)
+	stat("Glamour", L.glamour(), nil, C.gold)
+	stat("Reputation", math.min(100, p.reputation), nil, C.gold)
+	stat("Fitness", p.fitness, nil, C.good)
+	stat("Stress", p.stress, nil, p.stress > 75 and C.bad or C.warn)
+	y = y + 10
+	y = app.section("Milestones", y)
+	local all = {}
+	for id, m in pairs(D.MILESTONES) do table.insert(all, { id = id, m = m }) end
+	table.sort(all, function(a, b) return a.m[2] < b.m[2] end)
+	local got = 0
+	for _, e in ipairs(all) do if p.milestones[e.id] then got = got + 1 end end
+	ui.text(got .. " of " .. #all .. " earned", 48, y, 600, { font = FT.small, color = C.dim, shadow = false })
+	y = y + 40
+	for _, e in ipairs(all) do
+		local done = p.milestones[e.id]
+		ui.icon(done and "check" or "star", 60, y + 16, 26, done and C.good or C.card3)
+		ui.text(e.m[1], 90, y, 470, { font = FT.small, color = done and C.text or C.faint, shadow = false, fit = true })
+		ui.text("+" .. e.m[2] .. " XP", 560, y, 110, { font = FT.tiny, align = "right", color = done and C.violet or C.faint, shadow = false })
+		y = y + 40
+	end
+	y = y + 20
+	ui.button("How to play", 24, y, 324, 70, function() app.go("help", { back = "life" }) end, { style = "card", icon = "help", font = FT.small })
+	ui.button("Settings", 372, y, 324, 70, function() app.go("settings", { back = "life" }) end, { style = "card", icon = "gear", font = FT.small })
+	return y + 90
+end
+
+local STATUS = { met = "Just met", dating = "Dating", partner = "Your girlfriend", fwb = "Friends with benefits", engaged = "Engaged", wife = "Your wife", ex = "Ex", rejected = "Not interested" }
+function app.woman_popup(w)
+	local st = sim.state()
+	local p = R.persona(w)
+	local r = w.rom
+	local lines = { (w.age and (w.age .. " · ") or "") .. R.where(w) .. " · " .. D.city(w.city or "delhi").name,
+		p.name .. ": " .. p.text, "Wants: " .. D.WANTS[w.wants or "fun"],
+		STATUS[r.status] .. " · affection " .. math.floor(r.aff) .. " · dates " .. (r.dates or 0),
+		R.chance_line(w) .. "." }
+	table.insert(lines, "\nTake her out from the Restaurant, Lounge Bar, Convention Centre, Luxury Mile or Airport; invite her over from Home.")
+	local buttons = {}
+	if r.status ~= "ex" and r.status ~= "rejected" then
+		if (r.texted or -1) < st.q then
+			table.insert(buttons, { "Message her", function() r.texted = st.q; r.aff = math.min(100, r.aff + 3); r.last = st.q; app.save(); sim.toast(w.name .. " replied with a smile.", "love") end })
+		end
+		if r.status == "dating" then
+			table.insert(buttons, { "Ask her to be exclusive", function() local ok, m = R.ask_exclusive(w); app.save(); app.msg(m, ok and "love" or nil) end, style = "secondary" })
+			table.insert(buttons, { "Keep it casual", function() local ok, m = R.keep_casual(w); app.save(); app.msg(m, ok and "love" or "bad") end, style = "secondary" })
+		elseif r.status == "partner" then
+			local ring = R.ring_cost(w)
+			table.insert(buttons, { "Propose (ring " .. U.money(ring) .. ")", function()
+				if st.player.savings < ring then app.msg("The ring costs " .. U.money(ring) .. ".", "bad") return end
+				st.player.savings = st.player.savings - ring
+				local ok, m = R.propose(w); app.save(); app.msg(m, ok and "love" or "bad")
+			end, style = "secondary", enabled = st.player.savings >= ring })
+		elseif r.status == "engaged" then
+			local cost = R.wedding_cost(w)
+			table.insert(buttons, { "Hold the wedding (" .. U.money(cost) .. ")", function()
+				if st.player.savings < cost then app.msg("The wedding costs " .. U.money(cost) .. ".", "bad") return end
+				st.player.savings = st.player.savings - cost
+				local m = R.wed(w); app.save(); app.msg(m, "love")
+			end, style = "gold", enabled = st.player.savings >= cost })
+		end
+		table.insert(buttons, { r.status == "wife" and "Divorce" or "End it", function()
+			app.popup({ title = "Are you sure?", text = "This can't be undone.", buttons = { { "End it", function() local m = R.break_up(w); app.save(); app.msg(m, "bad") end, style = "danger" }, { "No" } } })
+		end, style = "danger" })
+	end
+	table.insert(buttons, { "Close" })
+	app.popup({ title = w.name, portrait = w.pt, name = w.name, text = table.concat(lines, "\n"), buttons = buttons })
+end
+local woman_popup = app.woman_popup
+
+local function love(y)
+	local st = sim.state()
+	local left = R.swipes_left()
+	ui.button("Open the dating app (" .. left .. " swipes left)", 24, y, 672, 76, function() app.go("swipe") end, { style = "primary", icon = "heart", enabled = left > 0 })
+	y = y + 92
+	ui.card(24, y, 672, 150)
+	local yy = y + 18
+	yy = app.kv("Your appeal", math.floor(R.appeal()) .. " (looks, charisma, glamour)", yy, C.love)
+	yy = app.kv("Gossip", math.floor(st.gossip or 0) .. (st.gossip and st.gossip >= 40 and " · people are talking" or ""), yy, (st.gossip or 0) >= 40 and C.bad or C.text)
+	ui.text("You can also meet women at the bar, gym, campus, events, the golf club and through work.", 48, yy, 624, { font = FT.tiny, color = C.dim, shadow = false })
+	y = y + 166
+	local list = R.known()
+	if #list == 0 then ui.text("No one yet.", 32, y + 10, 656, { font = FT.body, color = C.dim, shadow = false }); return y + 80 end
+	for _, w in ipairs(list) do
+		local r = w.rom
+		local off = r.status == "ex" or r.status == "rejected"
+		ui.button("", 24, y, 672, 104, function() woman_popup(w) end, { style = "card", tint = off and C.card or C.card2 })
+		ui.portrait(w.pt, 40, y + 12, 80, { name = w.name })
+		ui.text(w.name .. (w.age and (", " .. w.age) or ""), 136, y + 12, 360, { font = FT.bold, shadow = false, fit = true })
+		ui.text(STATUS[r.status] .. " · " .. R.where(w), 136, y + 52, 360, { font = FT.tiny, color = off and C.faint or C.dim, shadow = false, fit = true })
+		ui.bar(510, y + 38, 160, 28, r.aff, 100, C.love, math.floor(r.aff))
+		y = y + 114
+	end
+	return y
+end
+
+local function stuff(y)
+	local st = sim.state()
+	local items = L.items()
+	local up = 0
+	for _, it in ipairs(items) do up = up + it.upkeep end
+	ui.text("Home: " .. L.home_name() .. " · upkeep " .. U.money(up) .. " a quarter · glamour " .. math.floor(L.glamour()), 32, y, 656, { font = FT.small, color = C.dim, shadow = false })
+	y = y + 44
+	if #items == 0 then ui.text("Nothing yet. Go shopping at the Luxury Mile.", 32, y, 656, { font = FT.body, color = C.dim, shadow = false }); return y + 60 end
+	for _, it in ipairs(items) do
+		ui.card(24, y, 672, 90)
+		ui.text(it.name, 48, y + 12, 440, { font = FT.bold, shadow = false, fit = true })
+		ui.text(D.KIND_NAME[it.kind] .. " · glamour +" .. it.glam .. " · bought for " .. U.money(it.price), 48, y + 50, 460, { font = FT.tiny, color = C.dim, shadow = false, fit = true })
+		ui.button("Sell", 540, y + 18, 130, 54, function()
+			local got = L.sell(it.id); app.save(); app.msg("Sold for " .. U.money(got) .. ".", "coin")
+		end, { style = "secondary", font = FT.small })
+		y = y + 100
+	end
+	return y
+end
+
+local function family(y)
+	local st = sim.state()
+	local fam = st.family or { kids = {} }
+	local w = R.wife()
+	ui.card(24, y, 672, 120)
+	if w then
+		ui.portrait(w.pt, 40, y + 16, 88, { name = w.name })
+		ui.text("Your wife, " .. w.name, 144, y + 18, 520, { font = FT.bold, shadow = false, fit = true })
+		ui.text("Married " .. U.qname(w.rom.since or st.q) .. " · affection " .. math.floor(w.rom.aff), 144, y + 58, 520, { font = FT.small, color = C.dim, shadow = false, fit = true })
+	else
+		ui.text("Not married.", 48, y + 40, 600, { font = FT.body, color = C.dim, shadow = false })
+	end
+	y = y + 136
+	if fam.pregnant then
+		ui.text("A baby is on the way: due " .. U.qname(fam.pregnant.due) .. ".", 32, y, 656, { font = FT.body, color = C.love, shadow = false })
+		y = y + 48
+	end
+	y = app.section("Children", y)
+	if #fam.kids == 0 then ui.text("None yet.", 48, y, 600, { font = FT.small, color = C.dim, shadow = false }); y = y + 40 end
+	for _, k in ipairs(fam.kids) do
+		local age = math.floor((st.q - k.born) / 4)
+		ui.card(24, y, 672, 70)
+		ui.text(k.name .. " · " .. (k.sex == "f" and "daughter" or "son") .. " · " .. (age == 0 and "baby" or (age .. " years old")), 48, y + 20, 620, { font = FT.bold, shadow = false })
+		y = y + 80
+	end
+	ui.text("Spend Family time at Home: it keeps your marriage strong and your stress low.", 32, y + 10, 656, { font = FT.tiny, color = C.dim, shadow = false })
+	return y + 60
+end
+
+app.screens.life = function()
+	local st = sim.state()
+	ui.background()
+	app.header()
+	app.segments({ { "me", "Me" }, { "love", "Love" }, { "stuff", "Stuff" }, { "family", "Family" } }, ltab, 168, function(t) ltab = t; app.refresh() end)
+	local y0 = ui.scroll_begin("life_" .. ltab, 0, 250, 720, 910)
+	local y = y0
+	if ltab == "me" then y = me(y) elseif ltab == "love" then y = love(y) elseif ltab == "stuff" then y = stuff(y) else y = family(y) end
+	ui.scroll_end(y - y0 + 20)
+	app.tabbar("life")
+	app.show_toasts()
+end
+
+------------------------------------------------------------------ the dating app
+app.screens.swipe = function()
+	local st = sim.state()
+	ui.background()
+	ui.text("Matchmaker", 32, 36, 500, { font = FT.title, shadow = false, color = C.love })
+	ui.button("Done", 560, 40, 130, 60, function() app.go("life") end, { style = "secondary", font = FT.small })
+	local list = R.app_profiles()
+	local left = R.swipes_left()
+	ui.text(left .. " swipes left this quarter · " .. D.city(st.city).name, 32, 104, 656, { font = FT.small, color = C.dim, shadow = false })
+	if left <= 0 or #list == 0 then
+		ui.text(left <= 0 and "That's enough for one quarter." or "No one new around here. Try another city.", 32, 300, 656, { font = FT.head, align = "center", shadow = false })
+		return
+	end
+	local w = list[1]
+	local p = R.persona(w)
+	ui.card(40, 150, 640, 860, C.card2)
+	ui.portrait(w.pt, 70, 180, 580, { name = w.name })
+	ui.text(w.name .. ", " .. w.age, 70, 780, 580, { font = FT.title, shadow = false, fit = true })
+	ui.text(p.name .. " · " .. D.TIERS[w.tier], 70, 840, 580, { font = FT.body, color = C.love, shadow = false, fit = true })
+	ui.text("\"" .. w.bio .. "\"", 70, 884, 580, { font = FT.small, color = C.text, shadow = false })
+	ui.text("Wants: " .. D.WANTS[w.wants] .. " · " .. R.chance_line(w), 70, 950, 580, { font = FT.tiny, color = C.dim, shadow = false, fit = true })
+	ui.button("Pass", 60, 1060, 280, 100, function() R.swipe(w, false); app.save(); app.refresh() end, { style = "secondary", font = FT.head })
+	ui.button("Like", 380, 1060, 280, 100, function()
+		local ok = R.swipe(w, true)
+		app.save()
+		app.refresh()
+		if ok then app.popup({ title = "It's a match!", mood = "love", portrait = w.pt, name = w.name, text = w.name .. " liked you back. Ask her out from the Restaurant, the bar or wherever suits her.", buttons = { { "Nice" } } })
+		else sim.toast("No match this time.", "info") end
+	end, { style = "gold", font = FT.head, icon = "heart", icon_color = C.bg })
+	app.show_toasts()
+end
+
+app.ask_out = function(w)
+	local ok = R.ask_out(w)
+	app.save()
+	if ok then app.popup({ title = "She said yes", mood = "love", portrait = w.pt, name = w.name, text = w.name .. " would love to. Take her out (Restaurant, bar, Luxury Mile...).", buttons = { { "Great" } } })
+	else app.popup({ title = "Not interested", mood = "bad", text = w.name .. " politely declined. Things are a little awkward now.", buttons = { { "OK" } } }) end
+end
