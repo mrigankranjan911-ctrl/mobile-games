@@ -94,6 +94,26 @@ do
 	assert(type(txt) == "string" and m.invited_q == S.q)
 	assert(not R.can_invite(m) or m.city == "delhi", "once a year")
 	print(string.format("invite odds, Mumbai girlfriend at 95: %.0f%%; she %s", p * 100, ok and "came" or "said no"))
+	-- a quarter's visit: a married woman in London you've just met
+	local l
+	R.ensure_city("london")
+	for _, w in ipairs(S.women) do if w.city == "london" and R.marital(w) == "married" then l = w break end end
+	l.rom = { aff = 40, status = "met", since = S.q, last = S.q, dates = 1, nights = 0 }
+	assert(R.can_visit(l), "a married woman can be invited for a quarter")
+	local vo = R.visit_odds(l)
+	local came = R.invite_visit(l)
+	assert(not R.can_visit(l), "once a quarter")
+	for _ = 1, 50 do if came then break end; l.visit_asked = nil; came = R.invite_visit(l) end
+	if came then
+		assert(l.city == "delhi" and l.visiting == "london")
+		R.quarter_end({})
+		assert(l.city == "london" and not l.visiting, "she flies home at quarter end")
+	end
+	print(string.format("visit odds, married London woman you just met (affection 40): %.0f%%; she flew in and home again", vo * 100))
+	-- age is your filter now
+	S.app_ages = { lo = 33, hi = 45 }
+	for _, w in ipairs(R.app_profiles()) do assert(w.age >= 33, "filter") end
+	S.app_ages = nil
 	-- a passed profile comes back as a second look next quarter
 	local d
 	for _, w in ipairs(S.women) do if w.city == S.city and w.rom.status == "unmet" and R.age_ok(w) and not w.passed then d = w break end end

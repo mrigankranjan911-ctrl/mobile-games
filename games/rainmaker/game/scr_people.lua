@@ -27,8 +27,9 @@ local function contact_popup(c)
 		(sim.founder() and c.kind == "client" and "; pitch them in Cyber City." or "."))
 	local buttons = {}
 	if c.sex == "f" and (not c.rom or c.rom.status == "unmet") then
-		if require("game.romance").age_ok(c) then table.insert(buttons, { "Ask her out", function() app.ask_out(c) end, style = "secondary" })
-		elseif c.age then table.insert(lines, "She's " .. c.age .. " and you're " .. st.player.age .. ": too big a gap for her to date you.") end
+		table.insert(buttons, { "Ask her out", function() app.ask_out(c) end, style = "secondary" })
+		local note = R.gap_note(c)
+		if note then table.insert(lines, note) end
 	end
 	if c.rom and c.rom.status ~= "unmet" then table.insert(buttons, { "Love life", function() app.woman_popup(c) end, style = "secondary" }) end
 	table.insert(buttons, { "Close" })
@@ -201,8 +202,11 @@ function app.woman_popup(w)
 		R.chance_line(w) .. "." }
 	if w.preg and w.preg.stage == "keeping" then table.insert(lines, "Expecting your child: due " .. U.qname(w.preg.due) .. ".") end
 	if w.from_city then table.insert(lines, "Moved to Delhi from " .. D.city(w.from_city).name .. " for you.") end
+	if w.visiting then table.insert(lines, "Visiting from " .. D.city(w.visiting).name .. " this quarter.") end
+	local can_visit, visit_why = R.can_visit(w)
+	if not can_visit and visit_why then table.insert(lines, "Invite her to Delhi: " .. visit_why) end
 	local can_inv, inv_why = R.can_invite(w)
-	if not can_inv and inv_why then table.insert(lines, "Invite her to Delhi: " .. inv_why) end
+	if not can_inv and inv_why and not visit_why then table.insert(lines, "Ask her to move to Delhi: " .. inv_why) end
 	table.insert(lines, "\nTake her out from the Restaurant, Lounge Bar, Convention Centre, Luxury Mile or Airport. A night together takes no time slot.")
 	local buttons = {}
 	if r.status ~= "ex" and r.status ~= "rejected" then
@@ -212,9 +216,18 @@ function app.woman_popup(w)
 		if R.night_ready(w) then
 			table.insert(buttons, { "Spend the night", function() app.night_flow(w) end, style = "secondary" })
 		end
+		if can_visit then
+			local fare = R.visit_fare(w)
+			table.insert(buttons, { "Fly her to Delhi for a quarter" .. (fare > 0 and (" (" .. U.money(fare) .. ")") or ""), function()
+				if st.player.savings < fare then app.msg("Her ticket costs " .. U.money(fare) .. ".", "bad") return end
+				local ok, m = R.invite_visit(w)
+				if ok then st.player.savings = st.player.savings - fare end
+				app.save(); app.msg(m, ok and "love" or "bad", ok and "She's coming" or "Not this quarter")
+			end, style = "secondary", enabled = st.player.savings >= fare })
+		end
 		if can_inv then
-			table.insert(buttons, { "Invite her to Delhi", function()
-				local ok, m = R.invite_delhi(w); app.save(); app.msg(m, ok and "love" or "bad", ok and "She's coming" or "Not now")
+			table.insert(buttons, { "Ask her to move to Delhi", function()
+				local ok, m = R.invite_delhi(w); app.save(); app.msg(m, ok and "love" or "bad", ok and "She's moving" or "Not now")
 			end, style = "secondary" })
 		end
 		if r.status == "dating" then
@@ -429,24 +442,41 @@ app.screens.swipe = function()
 	local list = deck == "new" and fresh or second
 	local left = R.swipes_left()
 	ui.text(left .. " swipes left this quarter · " .. D.city(st.city).name, 32, 104, 656, { font = FT.small, color = C.dim, shadow = false })
-	app.segments({ { "new", "New " .. #fresh }, { "second", "Second look " .. #second } }, deck, 146, function(d) deck = d; app.refresh() end)
+	app.segments({ { "new", "New " .. #fresh }, { "second", "Second look " .. #second } }, deck, 140, function(d) deck = d; app.refresh() end)
+	-- who you want to see: your call
+	local ag = R.app_ages()
+	local function set(lo, hi)
+		ag.lo = U.clamp(lo, R.APP_MIN, R.APP_MAX); ag.hi = U.clamp(hi, R.APP_MIN, R.APP_MAX)
+		if ag.lo > ag.hi then ag.lo, ag.hi = ag.hi, ag.lo end
+		app.save(); app.refresh()
+	end
+	local fy = 208
+	ui.text("Ages", 32, fy + 12, 80, { font = FT.small, color = C.dim })
+	ui.button("–", 100, fy, 56, 50, function() set(ag.lo - 1, ag.hi) end, { style = "secondary", font = FT.bold, enabled = ag.lo > R.APP_MIN })
+	ui.text(tostring(ag.lo), 156, fy + 10, 60, { font = FT.bold, align = "center" })
+	ui.button("+", 216, fy, 56, 50, function() set(ag.lo + 1, ag.hi) end, { style = "secondary", font = FT.bold, enabled = ag.lo < ag.hi })
+	ui.text("to", 272, fy + 12, 44, { font = FT.small, color = C.dim, align = "center" })
+	ui.button("–", 316, fy, 56, 50, function() set(ag.lo, ag.hi - 1) end, { style = "secondary", font = FT.bold, enabled = ag.hi > ag.lo })
+	ui.text(tostring(ag.hi), 372, fy + 10, 60, { font = FT.bold, align = "center" })
+	ui.button("+", 432, fy, 56, 50, function() set(ag.lo, ag.hi + 1) end, { style = "secondary", font = FT.bold, enabled = ag.hi < R.APP_MAX })
+	ui.button("Any age", 508, fy, 180, 50, function() set(R.APP_MIN, R.APP_MAX) end, { style = "card", tint = C.card, font = FT.small })
 	if left <= 0 or #list == 0 then
-		ui.text(left <= 0 and "That's enough for one quarter." or "No one new around here. Try another city.", 32, 340, 656, { font = FT.head, align = "center", shadow = false })
+		ui.text(left <= 0 and "That's enough for one quarter." or "No one here in that age range. Widen the ages, try Second look, or another city.", 32, 340, 656, { font = FT.head, align = "center", shadow = false })
 		return
 	end
 	local w = list[1]
 	local p = R.persona(w)
-	ui.card(40, 220, 640, 820, C.card2)
-	ui.portrait(w.pt, 90, 244, 540, { name = w.name, bg = C.card2 })
+	ui.card(40, 272, 640, 772, C.card2)
+	ui.portrait(w.pt, 130, 292, 460, { name = w.name, bg = C.card2 })
 	if deck == "second" then
-		ui.panel("pill", 106, 260, 250, 40, vmath.vector4(0, 0, 0, 0.6))
-		ui.text((w.pass_by or "me") == "her" and "No match last time" or "You passed before", 106, 268, 250, { font = FT.tiny, align = "center", color = C.text })
+		ui.panel("pill", 146, 308, 250, 40, vmath.vector4(0, 0, 0, 0.6))
+		ui.text((w.pass_by or "me") == "her" and "No match last time" or "You passed before", 146, 316, 250, { font = FT.tiny, align = "center", color = C.text })
 	end
-	ui.text(w.name .. ", " .. w.age, 70, 798, 580, { font = FT.title, shadow = false, fit = true })
+	ui.text(w.name .. ", " .. w.age, 70, 770, 580, { font = FT.title, shadow = false, fit = true })
 	local ms = R.marital_label(w)
-	ui.text(p.name .. " · " .. D.TIERS[w.tier] .. (ms and (" · " .. ms) or ""), 70, 856, 580, { font = FT.body, color = C.love, shadow = false, fit = true })
-	ui.text("\"" .. w.bio .. "\"", 70, 896, 580, { font = FT.small, color = C.text, shadow = false })
-	ui.text("Wants: " .. D.WANTS[w.wants] .. " · " .. R.chance_line(w), 70, 996, 580, { font = FT.tiny, color = C.dim, shadow = false, fit = true })
+	ui.text(p.name .. " · " .. D.TIERS[w.tier] .. (ms and (" · " .. ms) or ""), 70, 828, 580, { font = FT.body, color = C.love, shadow = false, fit = true })
+	ui.text("\"" .. w.bio .. "\"", 70, 868, 580, { font = FT.small, color = C.text, shadow = false })
+	ui.text("Wants: " .. D.WANTS[w.wants] .. " · " .. R.chance_line(w), 70, 992, 580, { font = FT.tiny, color = C.dim, shadow = false, fit = true })
 	ui.button("Pass", 60, 1060, 280, 100, function() R.swipe(w, false); app.save(); app.refresh() end, { style = "secondary", font = FT.head })
 	ui.button("Like", 380, 1060, 280, 100, function()
 		local ok = R.swipe(w, true)

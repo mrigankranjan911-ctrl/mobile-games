@@ -248,8 +248,9 @@ local function staff_popup(s)
 	end, style = "danger" })
 	local gap_note = ""
 	if s.sex == "f" and (not s.rom or s.rom.status == "unmet") then
-		if require("game.romance").age_ok(s) then table.insert(buttons, { "Ask her out", function() app.ask_out(s) end, style = "secondary" })
-		elseif s.age then gap_note = "\nShe's " .. s.age .. " and you're " .. sim.state().player.age .. ": too big a gap for her to date you." end
+		table.insert(buttons, { "Ask her out", function() app.ask_out(s) end, style = "secondary" })
+		local note = require("game.romance").gap_note(s)
+		if note then gap_note = "\n" .. note end
 	end
 	table.insert(buttons, { "Close" })
 	local market = B.salary_for(s.role, s.talent)

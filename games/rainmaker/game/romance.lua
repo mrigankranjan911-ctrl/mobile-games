@@ -135,10 +135,32 @@ function M.where(w)
 	return w.title or ""
 end
 -- the age gap that works for both: she is open to men from 5 years younger to 10 years older
+-- Her comfort zone: men from 5 years younger to 10 years older. Outside it nothing is blocked (0.3.5),
+-- but every year outside makes her less likely to say yes.
 function M.age_ok(w)
 	local pa, wa = S.player.age, w.age
-	if not wa then return false end
+	if not wa then return true end
 	return pa >= wa - 5 and pa <= wa + 10
+end
+function M.gap_factor(w)
+	local pa, wa = S.player.age, w.age
+	if not wa then return 1 end
+	local out = math.max(0, (wa - 5) - pa, pa - (wa + 10))
+	return math.max(0.1, 0.85 ^ out)
+end
+function M.gap_note(w)
+	if M.age_ok(w) then return nil end
+	return "She's " .. w.age .. " and you're " .. S.player.age .. ": the age gap makes her less likely to say yes."
+end
+-- the dating app's age filter (your choice)
+M.APP_MIN, M.APP_MAX = 18, 45
+function M.app_ages()
+	S.app_ages = S.app_ages or { lo = 18, hi = math.min(M.APP_MAX, math.max(30, S.player.age + 6)) }
+	return S.app_ages
+end
+local function in_filter(w)
+	local a = M.app_ages()
+	return w.age >= a.lo and w.age <= a.hi
 end
 function M.persona(w)
 	if not w.persona then
@@ -164,7 +186,7 @@ local function standard(w)
 end
 M.standard = standard
 function M.chance_line(w)
-	local gap = M.appeal() - standard(w)
+	local gap = M.appeal() - standard(w) - (1 - M.gap_factor(w)) * 40
 	return gap >= 12 and "She's clearly into you" or gap >= 0 and "You have a real shot" or gap >= -12 and "A stretch, but possible" or "Out of your league, for now"
 end
 
@@ -175,7 +197,7 @@ function M.app_profiles()
 	S.swipes = S.swipes or { q = -1, n = 0 }
 	if S.swipes.q ~= S.q then S.swipes = { q = S.q, n = 0 } end
 	local list = {}
-	for _, w in ipairs(S.women) do if w.city == city and w.rom.status == "unmet" and not w.passed and M.age_ok(w) then table.insert(list, w) end end
+	for _, w in ipairs(S.women) do if w.city == city and w.rom.status == "unmet" and not w.passed and in_filter(w) then table.insert(list, w) end end
 	return list
 end
 -- a second look: women you passed on (any time), and women who didn't match you a year or more ago
@@ -189,7 +211,7 @@ function M.second_profiles()
 	M.ensure_city(city)
 	local list = {}
 	for _, w in ipairs(S.women) do
-		if w.city == city and w.rom.status == "unmet" and M.second_look(w) and M.age_ok(w) then table.insert(list, w) end
+		if w.city == city and w.rom.status == "unmet" and M.second_look(w) and in_filter(w) then table.insert(list, w) end
 	end
 	return list
 end
@@ -197,7 +219,7 @@ function M.swipes_left() if not S.swipes or S.swipes.q ~= S.q then return 8 end 
 function M.swipe(w, like)
 	S.swipes.n = S.swipes.n + 1
 	if not like then w.passed = S.q; w.pass_by = "me" return false end
-	local p = U.clamp(0.3 + (M.appeal() - standard(w)) / 45, 0.04, 0.92)
+	local p = U.clamp(0.3 + (M.appeal() - standard(w)) / 45, 0.04, 0.92) * M.gap_factor(w)
 	if U.chance(p) then
 		w.rom = { aff = U.irnd(8, 18), status = "met", since = S.q, last = S.q, dates = 0, nights = 0, via = "app" }
 		w.passed, w.pass_by = nil, nil
@@ -215,7 +237,7 @@ function M.spark(place, force)
 	M.ensure_city(city)
 	local list = {}
 	for _, w in ipairs(S.women) do
-		if w.city == city and w.rom.status == "unmet" and M.age_ok(w) and (place ~= "campus" or w.age <= 26) then
+		if w.city == city and w.rom.status == "unmet" and (M.age_ok(w) or U.chance(M.gap_factor(w))) and (place ~= "campus" or w.age <= 26) then
 			-- the glitterati turn up at the glamorous places
 			local ok = (place == "luxury" or place == "golf" or place == "conference") and w.tier >= 2 or w.tier <= 3
 			if ok then table.insert(list, w) end
@@ -230,11 +252,10 @@ end
 
 -- asking out a woman you know through work
 function M.ask_out(w)
-	if not M.age_ok(w) then return false end
 	M.persona(w)
 	w.rom = w.rom or { aff = 0, status = "unmet" }
 	local rel = w.rel or 50
-	local p = U.clamp(0.25 + (M.appeal() - standard(w)) / 50 + (rel - 40) / 120, 0.05, 0.85)
+	local p = U.clamp(0.25 + (M.appeal() - standard(w)) / 50 + (rel - 40) / 120, 0.05, 0.85) * M.gap_factor(w)
 	if w.role then p = p * 0.8 end
 	if U.chance(p) then
 		w.rom = { aff = 15 + rel / 6, status = "met", since = S.q, last = S.q, dates = 0, nights = 0, via = "work" }
@@ -365,7 +386,7 @@ local INVITE_ST = { dating = 0.12, fwb = 0.08, partner = 0.35, engaged = 0.6, wi
 local INVITE_PER = { romantic = 0.1, free = 0.08, party = 0.04, glam = 0.02, intellectual = 0, ambitious = -0.1, homebody = -0.15, traditional = -0.05 }
 function M.can_invite(w)
 	local r = w.rom
-	if w.kind ~= "pool" or (w.city or M.HOME_CITY) == M.HOME_CITY then return false end
+	if w.kind ~= "pool" or (M.her_home(w) or M.HOME_CITY) == M.HOME_CITY then return false end
 	if not INVITE_ST[r.status] then return false end
 	if r.aff < 60 then return false, "Get closer first (affection 60+)." end
 	if w.invited_q and S.q - w.invited_q < 4 then return false, "You asked her " .. (S.q - w.invited_q == 0 and "this quarter" or "recently") .. ". Give it a year." end
@@ -376,7 +397,7 @@ function M.invite_odds(w)
 	local p = INVITE_ST[r.status] or 0
 	p = p + (r.aff - 60) / 100
 	p = p + (INVITE_PER[w.persona or "romantic"] or 0)
-	p = p + (INDIA[w.city] and 0.1 or -0.1)                  -- Mumbai to Delhi is a move; New York to Delhi is a new life
+	p = p + (INDIA[M.her_home(w)] and 0.1 or -0.1)                  -- Mumbai to Delhi is a move; New York to Delhi is a new life
 	if w.wants == "commitment" or w.wants == "family" then p = p + 0.05 end
 	p = p + 0.03 * require("game.life").home_tier()
 	if M.marital(w) == "married" then p = p * 0.3 end
@@ -385,12 +406,14 @@ end
 function M.invite_delhi(w)
 	local r = w.rom
 	local first = w.name:match("^(%S+)") or w.name
-	local from = D.city(w.city).name
+	local home = M.her_home(w)
+	local from = D.city(home).name
 	w.invited_q = S.q
 	r.last = S.q
 	if U.chance(M.invite_odds(w)) then
 		local was_married = M.marital(w) == "married"
-		w.from_city = w.city
+		w.visiting = nil
+		w.from_city = home
 		w.city = M.HOME_CITY
 		w.moved_q = S.q
 		r.aff = math.min(100, r.aff + 6)
@@ -403,9 +426,56 @@ function M.invite_delhi(w)
 	local why = (w.persona == "ambitious") and "Her career is in " .. from .. ", and she's not giving it up."
 		or (w.persona == "homebody" or w.persona == "traditional") and "Her family and her whole life are in " .. from .. "."
 		or (r.status == "dating" or r.status == "fwb") and "It's too soon to move cities for this."
-		or not INDIA[w.city] and "Delhi is a long way from home. Maybe one day."
+		or not INDIA[home] and "Delhi is a long way from home. Maybe one day."
 		or "She thinks about it for a week, and says not now."
 	return false, first .. " says no. " .. why
+end
+
+-- Invite her to Delhi for a quarter: any status from "met" up, any marital status. She flies in (you pay),
+-- stays the quarter and flies home at the end of it. Ask again next quarter.
+local VISIT_ST = { met = 0, dating = 0.1, fwb = 0.05, partner = 0.18, engaged = 0.25, wife = 0.3 }
+local VISIT_PER = { free = 0.1, party = 0.08, romantic = 0.05, glam = 0.03, intellectual = 0, ambitious = -0.06, traditional = -0.08, homebody = -0.1 }
+function M.her_home(w) return w.visiting or w.city end
+function M.visit_fare(w)
+	if require("game.life").has_jet() then return 0 end
+	local a, b = D.city(M.her_home(w)).fly, D.city(M.HOME_CITY).fly
+	return math.max(0.08, math.abs(a - b) + math.min(a, b) * 0.3)
+end
+function M.can_visit(w)
+	local r = w.rom
+	if w.kind ~= "pool" or VISIT_ST[r.status] == nil then return false end
+	if w.visiting then return false, "She's in Delhi this quarter." end
+	if (w.city or M.HOME_CITY) == M.HOME_CITY then return false end
+	if r.aff < 30 then return false, "Get to know her a little first (affection 30+)." end
+	if w.visit_asked == S.q then return false, "You asked this quarter. Try again next quarter." end
+	return true
+end
+function M.visit_odds(w)
+	local r = w.rom
+	local p = 0.2 + r.aff / 160 + (VISIT_ST[r.status] or 0) + (VISIT_PER[w.persona or "romantic"] or 0)
+	p = p + (INDIA[w.city] and 0.05 or -0.05)
+	if M.marital(w) == "married" then p = p * 0.6 end     -- she needs a story for her husband
+	return U.clamp(p, 0.05, 0.92)
+end
+function M.invite_visit(w)
+	local r = w.rom
+	local first = w.name:match("^(%S+)") or w.name
+	local from = D.city(w.city).name
+	w.visit_asked = S.q
+	r.last = S.q
+	if U.chance(M.visit_odds(w)) then
+		w.visiting = w.city
+		w.city = M.HOME_CITY
+		r.aff = math.min(100, r.aff + 4)
+		if M.marital(w) == "married" then M.gossip(4) end
+		local story = M.marital(w) == "married" and " She's told her husband it's a work trip." or ""
+		return true, first .. " is flying in from " .. from .. " and staying the quarter." .. story .. " Take her out; she flies home at the end of the quarter."
+	end
+	local why = w.persona == "ambitious" and "Work won't let her get away this quarter."
+		or (w.persona == "homebody" or w.persona == "traditional") and "She can't get away from home right now."
+		or M.marital(w) == "married" and "She can't find a reason her husband would believe."
+		or "Not this quarter, she says. Ask again."
+	return false, first .. " can't come. " .. why
 end
 
 -- exclusive / casual / proposal / wedding / break-up
@@ -643,6 +713,14 @@ function M.quarter_end(rep)
 		W.news("Gossip pages: " .. S.player.name .. "'s complicated love life.", "bad")
 	end
 	S.gossip = math.max(0, (S.gossip or 0) - 4)
+	-- visitors fly home
+	for _, w in ipairs(S.women or {}) do
+		if w.visiting then
+			w.city = w.visiting
+			w.visiting = nil
+			if w.rom.status ~= "ex" then table.insert(ev, w.name .. " flew back to " .. D.city(w.city).name .. ".") end
+		end
+	end
 	-- babies, and news of babies
 	local fam = S.family
 	for _, w in ipairs(M.known()) do
