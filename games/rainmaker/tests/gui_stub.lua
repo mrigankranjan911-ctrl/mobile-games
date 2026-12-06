@@ -79,7 +79,17 @@ function gui.animate(n, prop, to, ease, dur, delay, done)
 	if done then done(nil, n) end
 end
 function gui.cancel_animations() end
-function gui.pick_node(n, x, y) return true end
+-- a real hit test when G.strict_pick is on (box size around its pivot, world position, no scale)
+function gui.pick_node(n, x, y)
+	if not G.strict_pick then return true end
+	if not n.alive or not n.size then return false end
+	x, y = x * (G.pick_kx or 1), y * (G.pick_ky or 1)    -- action coords are stretched per axis; the GUI isn't
+	local wx, wy = world(n)
+	local w, h = n.size.x, n.size.y
+	local px = (n.pivot == "nw" or n.pivot == "w") and 0 or (n.pivot == "ne" or n.pivot == "e") and -w or -w / 2
+	local py = (n.pivot == "nw" or n.pivot == "n" or n.pivot == "ne") and -h or -h / 2
+	return x >= wx + px and x <= wx + px + w and y >= wy + py and y <= wy + py + h
+end
 function gui.new_texture(id, w, h, typ, buf)
 	if G.textures[id] then return false end
 	if G.ntex >= 128 then return false end

@@ -568,18 +568,23 @@ end
 ------------------------------------------------------------------------------
 local pressed, drag
 local DRAG_START = 7
--- Finger position in GUI units, 1:1 with what's drawn. action.x/y are stretched to the project's
--- 720x1280 separately on each axis, but the GUI keeps its shape (fit), so on tall phones they drift
--- from the drawing and lists lagged behind the finger. Physical pixels divided by the GUI scale don't.
-local function gui_scale()
+-- Finger movement in GUI units, 1:1 with what's drawn. Defold stretches action.x/y to the project's
+-- 720x1280 separately on each axis, but the GUI keeps its shape (fit), so on a tall phone a list moved
+-- only ~80% as far as the finger. Scale action.x/y back by (window / project) / GUI scale per axis.
+-- (Only differences of these are used, so the origin doesn't matter.)
+local kx, ky = 1, 1
+local function refresh_k()
 	local ok, ww, wh = pcall(window.get_size)
-	if not ok or not ww or ww == 0 or not wh or wh == 0 then return 1 end
-	return math.min(ww / M.W, wh / M.H)
+	if not ok or not ww or ww <= 0 or not wh or wh <= 0 then kx, ky = 1, 1 return end
+	local s = math.min(ww / M.W, wh / M.H)
+	kx, ky = (ww / M.W) / s, (wh / M.H) / s
 end
-local function fx(action) if action.screen_x then return action.screen_x / gui_scale() end return action.x end
-local function fy(action) if action.screen_y then return action.screen_y / gui_scale() end return action.y end
+local function fx(action) return action.x * kx end
+local function fy(action) return action.y * ky end
 function M.on_input(action)
+	if not action.x or not action.y then return false end
 	if action.pressed then
+		refresh_k()
 		pressed, drag = nil, nil
 		local caught = false
 		-- under a pop-up, only the pop-up's own regions scroll
@@ -679,8 +684,6 @@ function M.on_input(action)
 		local dy = fy(action) - drag.y0
 		if not drag.moving and math.abs(dy) > DRAG_START then
 			drag.moving = true
-			drag.y0 = fy(action) - (dy > 0 and DRAG_START or -DRAG_START)   -- no jump when the drag kicks in
-			dy = fy(action) - drag.y0
 			if pressed then pcall(function() gui.animate(pressed.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end) end
 		end
 		if drag.moving then
