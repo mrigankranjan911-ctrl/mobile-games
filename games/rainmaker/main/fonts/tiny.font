@@ -1,4 +1,4 @@
-font: "/assets/fonts/lato.ttf"
+font: "/assets/fonts/inter_medium.ttf"
 material: "/builtins/fonts/font-df.material"
 size: 19
 antialias: 1

@@ -5,26 +5,29 @@ local M = {}
 
 M.W, M.H = 720, 1280
 local function v4(r, g, b, a) return vmath.vector4(r, g, b, a or 1) end
+-- "Rainmaker Dark": near-black surfaces, hairline edges, an electric violet-to-cyan accent, mint for money
+local function hex(h, a) return v4(tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255, a) end
 M.COL = {
-	bg = v4(0.05, 0.08, 0.14), card = v4(0.11, 0.16, 0.25), card2 = v4(0.15, 0.21, 0.32), card3 = v4(0.2, 0.27, 0.4),
-	line = v4(0.3, 0.38, 0.52),
-	text = v4(0.95, 0.96, 0.98), dim = v4(0.62, 0.68, 0.78), faint = v4(0.42, 0.48, 0.58),
-	gold = v4(0.96, 0.74, 0.3), good = v4(0.33, 0.83, 0.62), bad = v4(0.96, 0.43, 0.4),
-	info = v4(0.45, 0.7, 1.0), teal = v4(0.25, 0.78, 0.76), violet = v4(0.68, 0.55, 1.0), love = v4(0.98, 0.5, 0.68),
-	coin = v4(0.96, 0.74, 0.3), level = v4(0.68, 0.55, 1.0),
-	primary = v4(0.2, 0.52, 0.95), primary2 = v4(0.16, 0.66, 0.74), warn = v4(1.0, 0.66, 0.25),
-	white = v4(1, 1, 1), shade = v4(0.01, 0.02, 0.05, 0.78), clear = v4(1, 1, 1, 0),
-	btn_off = v4(0.22, 0.26, 0.33), btn_sel = v4(0.96, 0.74, 0.3),
+	bg = hex("0A0A10"), card = hex("15151F"), card2 = hex("1C1C29"), card3 = hex("262636"),
+	line = hex("2E2E42"), hair = v4(1, 1, 1, 0.075),
+	text = hex("F5F5FA"), dim = hex("A3A3BA"), faint = hex("66667E"),
+	gold = hex("FFC15C"), good = hex("2EE6A6"), bad = hex("FF5C7C"),
+	info = hex("5AA9FF"), teal = hex("22D3EE"), violet = hex("8B6CFF"), love = hex("FF6FB5"),
+	coin = hex("FFC15C"), level = hex("8B6CFF"), money = hex("2EE6A6"),
+	primary = hex("7C5CFF"), primary2 = hex("22D3EE"), warn = hex("FFA94D"),
+	white = v4(1, 1, 1), shade = v4(0.0, 0.0, 0.02, 0.72), clear = v4(1, 1, 1, 0),
+	btn_off = hex("1E1E2A"), btn_sel = hex("F5F5FA"),
+	glass = hex("0C0C14", 0.88), head_bg = hex("0D0D15"),
 }
 
 M.FONT = {
-	title = { name = "title", size = 44, m = "montserrat_bold" },
-	head = { name = "head", size = 30, m = "montserrat_bold" },
-	body = { name = "body", size = 27, m = "lato" },
-	bold = { name = "bold", size = 27, m = "lato_bold" },
-	small = { name = "small", size = 22, m = "lato" },
-	tiny = { name = "tiny", size = 19, m = "lato" },
-	num = { name = "num", size = 22, m = "lato_bold" },
+	title = { name = "title", size = 46, m = "space_grotesk_bold" },
+	head = { name = "head", size = 30, m = "space_grotesk_bold" },
+	body = { name = "body", size = 26, m = "inter" },
+	bold = { name = "bold", size = 26, m = "inter_semibold" },
+	small = { name = "small", size = 22, m = "inter" },
+	tiny = { name = "tiny", size = 19, m = "inter_medium" },
+	num = { name = "num", size = 24, m = "space_grotesk_bold" },
 }
 local LINE = 1.22
 
@@ -52,13 +55,27 @@ function M.clear()
 	buttons = {}
 	frame_used = {}
 	cur_parent, cur_clip = nil, nil
+	group = nil
 	M.regions = {}
 	M.modal_from = 1
 end
+-- everything drawn between group_begin and group_end hangs off one node, so it can slide as one
+function M.group_begin()
+	local g = gui.new_box_node(vmath.vector3(0, 0, 0), vmath.vector3(1, 1, 0))
+	gui.set_color(g, M.COL.clear)
+	gui.set_parent(g, M.root)
+	table.insert(nodes, g)
+	group = g
+	return g
+end
+function M.group_end() group = nil end
 
+local group   -- a sheet being drawn: its nodes move together
 local function track(n, parent)
-	if parent or not cur_parent then gui.set_parent(n, parent or M.root)
-	else gui.set_parent(n, cur_parent, true) end
+	if parent then gui.set_parent(n, parent)
+	elseif cur_parent then gui.set_parent(n, cur_parent, true)
+	elseif group then gui.set_parent(n, group, true)
+	else gui.set_parent(n, M.root) end
 	table.insert(nodes, n)
 	return n
 end
@@ -106,7 +123,7 @@ local function bar_place(r)
 	local by = r.y + 4 + (r.h - 8 - bh) * f
 	gui.set_position(r.bar, vmath.vector3(r.x + r.w - 7, Y(by + bh / 2), 0))
 	gui.set_size(r.bar, vmath.vector3(5, bh, 0))
-	gui.set_color(r.bar, vmath.vector4(1, 0.85, 0.5, 0.18 + 0.6 * st.bar_a))
+	gui.set_color(r.bar, vmath.vector4(1, 1, 1, 0.12 + 0.45 * st.bar_a))
 end
 
 -- content_h: how tall the laid-out rows are; shows a thin bar when there is more to see
@@ -121,7 +138,8 @@ function M.scroll_end(content_h)
 	end
 	if r.st.max > 0 then
 		r.bar_h = math.max(60, (r.h - 8) * r.h / content_h)
-		r.bar = M.box(r.x + r.w - 10, r.y, 5, r.bar_h, vmath.vector4(1, 0.85, 0.5, 0.2))
+		r.bar = M.box(r.x + r.w - 10, r.y, 5, r.bar_h, vmath.vector4(1, 1, 1, 0.15))
+		local bt = M.ui_tex("pill"); if bt then gui.set_texture(r.bar, bt) end
 		bar_place(r)
 	end
 end
@@ -257,7 +275,8 @@ local BUDGET = 110 * 1024 * 1024
 local tex_bytes, bytes_total = {}, 0
 local tex_dims = {}
 function M.tex_dims(id) local d = tex_dims[id]; if d then return d[1], d[2] end end
-local CHROME = { ui_bar = true, ui_card = true, ui_card_edge = true, ui_btn = true, ui_pill = true, ui_outline = true, ui_round = true, ui_circle = true, ui_ring = true, ui_glow = true }
+local CHROME = { ui_bar = true, ui_card = true, ui_card_edge = true, ui_btn = true, ui_btn_grad = true, ui_hair = true, ui_sheet = true, ui_sheet_hair = true,
+	ui_pmask = true, ui_pmask_circle = true, ui_tile_grad = true, ui_pill = true, ui_outline = true, ui_round = true, ui_circle = true, ui_ring = true, ui_glow = true }
 local function evict(cap, include_ui)
 	local i = 1
 	while #tex_order > cap and i <= #tex_order do
@@ -330,8 +349,9 @@ function M.img(tex, x, y, w, h, color)
 	return n
 end
 
-local SLICE = { card = 24, card_edge = 24, btn = 24, pill = 30, outline = 24, bar = 7 }
-function M.panel(kind, x, y, w, h, color)
+local SLICE = { card = 24, card_edge = 24, btn = 24, btn_grad = 24, pill = 30, outline = 24, hair = 24, bar = 7, sheet = 40 }
+local function lum(c) return c and (0.3 * c.x + 0.59 * c.y + 0.11 * c.z) or 1 end
+function M.panel(kind, x, y, w, h, color, opts)
 	local n = M.box(x, y, w, h, color)
 	local t = ui_tex(kind)
 	if t then
@@ -339,6 +359,16 @@ function M.panel(kind, x, y, w, h, color)
 		local s = SLICE[kind] or 24
 		s = math.min(s, math.floor(math.min(w, h) / 2))
 		gui.set_slice9(n, vmath.vector4(s, s, s, s))
+	end
+	-- dark surfaces get a faint light edge, which is what makes them read as glass and not mud
+	if (kind == "card" or kind == "sheet") and lum(color) < 0.25 and (not color or color.w > 0.5) and not (opts and opts.flat) then
+		local e = M.box(x, y, w, h, M.COL.hair)
+		local et = ui_tex(kind == "sheet" and "sheet_hair" or "hair")
+		if et then
+			gui.set_texture(e, et)
+			local s = math.min(SLICE[kind] or 24, math.floor(math.min(w, h) / 2))
+			gui.set_slice9(e, vmath.vector4(s, s, s, s))
+		end
 	end
 	return n
 end
@@ -413,7 +443,7 @@ function M.text(str, x, y, w, opts)
 		gui.set_pivot(n, pivot)
 		gui.set_scale(n, vmath.vector3(sc, sc, 1))
 		gui.set_color(n, opts.color or M.COL.text)
-		gui.set_shadow(n, opts.shadow ~= false and vmath.vector4(0, 0, 0, 0.85) or vmath.vector4(0, 0, 0, 0))
+		gui.set_shadow(n, opts.shadow == true and vmath.vector4(0, 0, 0, 0.85) or vmath.vector4(0, 0, 0, 0))
 		gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
 		gui.set_line_break(n, false)
 		track(n, opts.parent)
@@ -427,7 +457,7 @@ function M.text(str, x, y, w, opts)
 	gui.set_font(n, font.name)
 	gui.set_pivot(n, pivot)
 	gui.set_color(n, opts.color or M.COL.text)
-	gui.set_shadow(n, opts.shadow ~= false and vmath.vector4(0, 0, 0, 0.85) or vmath.vector4(0, 0, 0, 0))
+	gui.set_shadow(n, opts.shadow == true and vmath.vector4(0, 0, 0, 0.85) or vmath.vector4(0, 0, 0, 0))
 	gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
 	gui.set_line_break(n, false)
 	track(n, opts.parent)
@@ -445,7 +475,7 @@ end
 -- buttons
 ------------------------------------------------------------------------------
 local STYLE = {
-	primary = { "btn", "primary" }, secondary = { "btn", "card3" }, gold = { "btn", "gold" },
+	primary = { "btn_grad", "white" }, secondary = { "btn", "card3" }, gold = { "btn", "btn_sel" },
 	danger = { "btn", "bad" }, good = { "btn", "good" }, card = { "card", "card2" }, outline = { "outline", "line" },
 }
 function M.button(label, x, y, w, h, cb, opts)
@@ -457,15 +487,21 @@ function M.button(label, x, y, w, h, cb, opts)
 		b = M.box(x, y, w, h, vmath.vector4(1, 1, 1, 0.001))
 	else
 		local st = STYLE[style] or STYLE.primary
-		local tint = opts.tint or M.COL[st[2]]
-		if opts.selected then tint = M.COL.btn_sel end
-		if not enabled then tint = M.COL.btn_off end
-		b = M.panel(st[1], x, y, w, h, tint)
+		local kind, tint = st[1], opts.tint or M.COL[st[2]]
+		if kind == "btn_grad" and opts.tint then kind = "btn" end
+		if opts.selected then kind, tint = "btn", M.COL.btn_sel end
+		if not enabled then kind, tint = "btn", M.COL.btn_off end
+		b = M.panel(kind, x, y, w, h, tint)
+		if not enabled then
+			local e = M.box(x, y, w, h, M.COL.hair)
+			local et = ui_tex("hair")
+			if et then gui.set_texture(e, et); local s = math.min(24, math.floor(math.min(w, h) / 2)); gui.set_slice9(e, vmath.vector4(s, s, s, s)) end
+		end
 	end
 	local font = opts.font or M.FONT.bold
-	local dark = (style == "gold" or opts.selected) and enabled
+	local dark = (style == "gold" or style == "good" or opts.selected) and enabled
 	local tcol = opts.text_color or (dark and M.COL.bg or M.COL.text)
-	if not enabled then tcol = vmath.vector4(0.55, 0.58, 0.64, 1) end
+	if not enabled then tcol = M.COL.faint end
 	local tx, tw = x + 14, w - 28
 	if opts.icon then
 		M.icon(opts.icon, x + 30, y + h / 2, 30, enabled and (opts.icon_color or tcol) or M.COL.faint)
@@ -488,32 +524,42 @@ function M.hit(x, y, w, h, cb, name)
 end
 
 function M.bar(x, y, w, h, v, max, color, label)
-	M.panel("bar", x, y, w, h, vmath.vector4(0.04, 0.06, 0.1, 0.9))
+	M.panel("bar", x, y, w, h, vmath.vector4(1, 1, 1, 0.07))
 	local f = math.max(0, math.min(1, v / math.max(1e-9, max)))
 	if f > 0 then M.panel("bar", x, y, math.max(14, w * f), h, color) end
 	if label then M.text(label, x + 12, y + (h - M.line_h(M.FONT.tiny)) / 2 + 1, w - 24, { font = M.FONT.tiny }) end
 end
 
-local PCOL = { {0.36,0.5,0.85}, {0.25,0.66,0.6}, {0.8,0.5,0.3}, {0.62,0.42,0.8}, {0.75,0.38,0.45}, {0.4,0.6,0.35}, {0.55,0.55,0.6} }
+local PCOL = { {0.49,0.36,1.0}, {0.13,0.78,0.9}, {1.0,0.45,0.55}, {0.18,0.85,0.62}, {1.0,0.66,0.3}, {0.36,0.55,1.0}, {0.85,0.4,0.9} }
 local function initials(name)
 	local a, b = (name or "?"):match("^(%S)%S*%s+(%S)")
 	if a then return (a .. b):upper() end
 	return (name or "?"):sub(1, 1):upper()
 end
--- a headshot; until the portrait art lands, a coloured tile with initials
+-- a headshot with rounded corners (or a circle): a mask in the colour of whatever is behind it.
+-- opts: name (for initials), tex (a texture id to use instead), circle, bg (colour behind), tint
 function M.portrait(p, x, y, size, opts)
 	opts = opts or {}
-	local t = p and M.portrait_tex(p)
+	local t = opts.tex or (p and M.portrait_tex(p))
+	local n
 	if t then
-		local n = M.img(t, x, y, size, size, opts.tint)
-		return n
+		n = M.img(t, x, y, size, size, opts.tint)
+	else
+		local h = 0
+		for c in (opts.name or p or "?"):gmatch(".") do h = (h * 31 + c:byte()) % 9973 end
+		local c = PCOL[h % #PCOL + 1]
+		n = M.box(x, y, size, size, vmath.vector4(c[1], c[2], c[3], 1))
+		local g = ui_tex("tile_grad")
+		if g then gui.set_texture(n, g) end
+		local f = size >= 90 and M.FONT.head or M.FONT.bold
+		M.text(initials(opts.name or p), x, y + size / 2 - M.line_h(f) / 2 + 2, size, { font = f, align = "center", fit = true })
 	end
-	local h = 0
-	for c in (opts.name or p or "?"):gmatch(".") do h = (h * 31 + c:byte()) % 9973 end
-	local c = PCOL[h % #PCOL + 1]
-	local n = M.panel("card", x, y, size, size, vmath.vector4(c[1], c[2], c[3], 1))
-	local f = size >= 90 and M.FONT.head or M.FONT.bold
-	M.text(initials(opts.name or p), x, y + size / 2 - M.line_h(f) / 2 + 2, size, { font = f, align = "center", fit = true })
+	local m = M.box(x - 1, y - 1, size + 2, size + 2, opts.bg or M.COL.card)
+	local mt = ui_tex(opts.circle and "pmask_circle" or "pmask")
+	if mt then
+		gui.set_texture(m, mt)
+		if not opts.circle then local s = math.min(24, math.floor(size / 2)); gui.set_slice9(m, vmath.vector4(s, s, s, s)) end
+	else gui.set_color(m, M.COL.clear) end
 	return n
 end
 
@@ -522,6 +568,16 @@ end
 ------------------------------------------------------------------------------
 local pressed, drag
 local DRAG_START = 7
+-- Finger position in GUI units, 1:1 with what's drawn. action.x/y are stretched to the project's
+-- 720x1280 separately on each axis, but the GUI keeps its shape (fit), so on tall phones they drift
+-- from the drawing and lists lagged behind the finger. Physical pixels divided by the GUI scale don't.
+local function gui_scale()
+	local ok, ww, wh = pcall(window.get_size)
+	if not ok or not ww or ww == 0 or not wh or wh == 0 then return 1 end
+	return math.min(ww / M.W, wh / M.H)
+end
+local function fx(action) if action.screen_x then return action.screen_x / gui_scale() end return action.x end
+local function fy(action) if action.screen_y then return action.screen_y / gui_scale() end return action.y end
 function M.on_input(action)
 	if action.pressed then
 		pressed, drag = nil, nil
@@ -531,13 +587,13 @@ function M.on_input(action)
 			if i >= (M.modal_from or 1) and r.pan and gui.pick_node(r.clip, action.x, action.y) then
 				if math.abs(r.st.velx) + math.abs(r.st.vely) > 80 then caught = true end
 				r.st.velx, r.st.vely = 0, 0
-				drag = { r = r, x0 = action.x, y0 = action.y, ox0 = r.st.offx, oy0 = r.st.offy, moving = false, samples = { { now(), action.x, action.y } } }
+				drag = { r = r, x0 = fx(action), y0 = fy(action), ox0 = r.st.offx, oy0 = r.st.offy, moving = false, samples = { { now(), fx(action), fy(action) } } }
 				dragging_region = r
 			elseif i >= (M.modal_from or 1) and not r.pan and r.st.max > 0 and gui.pick_node(r.clip, action.x, action.y) then
 				-- a touch on a gliding list stops it, and is not a tap
 				if math.abs(r.st.vel) > 60 then caught = true end
 				r.st.vel = 0
-				drag = { r = r, y0 = action.y, off0 = r.st.off, moving = false, samples = { { now(), action.y } } }
+				drag = { r = r, y0 = fy(action), off0 = r.st.off, moving = false, samples = { { now(), fy(action) } } }
 				dragging_region = r
 			end
 		end
@@ -558,7 +614,7 @@ function M.on_input(action)
 		dragging_region = nil
 		if d and d.moving and d.r.pan then
 			local smp = d.samples
-			local t1, x1, y1 = now(), action.x, action.y
+			local t1, x1, y1 = now(), fx(action), fy(action)
 			local t0, x0, y0 = t1, x1, y1
 			for i = #smp, 1, -1 do
 				t0, x0, y0 = smp[i][1], smp[i][2], smp[i][3]
@@ -576,7 +632,7 @@ function M.on_input(action)
 		if d and d.moving then
 			-- fling: the finger's speed over its last ~90 ms carries on
 			local smp = d.samples
-			local t1, y1 = now(), action.y
+			local t1, y1 = now(), fy(action)
 			local t0, y0 = t1, y1
 			for i = #smp, 1, -1 do
 				t0, y0 = smp[i][1], smp[i][2]
@@ -598,17 +654,17 @@ function M.on_input(action)
 		pcall(function() gui.animate(b.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end)
 		return true
 	elseif drag and drag.r.pan and action.x then
-		local dx, dy = action.x - drag.x0, action.y - drag.y0
+		local dx, dy = fx(action) - drag.x0, fy(action) - drag.y0
 		if not drag.moving and (dx * dx + dy * dy) > DRAG_START * DRAG_START * 2 then
 			drag.moving = true
-			drag.x0, drag.y0 = action.x, action.y
+			drag.x0, drag.y0 = fx(action), fy(action)
 			drag.ox0, drag.oy0 = drag.r.st.offx, drag.r.st.offy
 			dx, dy = 0, 0
 			if pressed then pcall(function() gui.animate(pressed.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end) end
 		end
 		if drag.moving then
 			local smp = drag.samples
-			table.insert(smp, { now(), action.x, action.y })
+			table.insert(smp, { now(), fx(action), fy(action) })
 			if #smp > 12 then table.remove(smp, 1) end
 			local st = drag.r.st
 			local x, y = drag.ox0 - dx, drag.oy0 + dy
@@ -620,16 +676,16 @@ function M.on_input(action)
 		return true
 	elseif drag and action.y then
 		-- finger moving: past a small threshold it's a scroll, not a tap
-		local dy = action.y - drag.y0
+		local dy = fy(action) - drag.y0
 		if not drag.moving and math.abs(dy) > DRAG_START then
 			drag.moving = true
-			drag.y0 = action.y - (dy > 0 and DRAG_START or -DRAG_START)   -- no jump when the drag kicks in
-			dy = action.y - drag.y0
+			drag.y0 = fy(action) - (dy > 0 and DRAG_START or -DRAG_START)   -- no jump when the drag kicks in
+			dy = fy(action) - drag.y0
 			if pressed then pcall(function() gui.animate(pressed.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end) end
 		end
 		if drag.moving then
 			local smp = drag.samples
-			table.insert(smp, { now(), action.y })
+			table.insert(smp, { now(), fy(action) })
 			if #smp > 12 then table.remove(smp, 1) end
 			local r = drag.r
 			local off = drag.off0 + dy

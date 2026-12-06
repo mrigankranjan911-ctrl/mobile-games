@@ -1,4 +1,4 @@
--- Rainmaker: the game state and the turn. A turn is a quarter with five slots.
+-- Rainmaker: the game state and the turn. A turn is a quarter with eight slots.
 local U = require("game.util")
 local D = require("game.data")
 local N = require("game.names")
@@ -124,11 +124,11 @@ function M.net_worth()
 end
 
 ------------------------------------------------------------------ the turn
-function M.slots_left() return 5 - S.slot end
-function M.slot_name() return D.SLOTS[math.min(5, S.slot + 1)] end
+function M.slots_left() return D.SLOT_COUNT - S.slot end
+function M.slot_name() return D.SLOTS[math.min(D.SLOT_COUNT, S.slot + 1)] end
 function M.use_slot()
 	S.slot = S.slot + 1
-	return S.slot >= 5
+	return S.slot >= D.SLOT_COUNT
 end
 
 -- stress: work piles it on, rest takes it off
@@ -164,7 +164,7 @@ function M.end_quarter()
 	W.step_rivals(heads)
 	for _, h in ipairs(heads) do W.news(h.t, h.k); table.insert(rep.heads, h) end
 	-- body and mind
-	M.stress(-10)
+	M.stress(-14)
 	p.fitness = U.clamp(p.fitness - 2, 0, 100)
 	if S.corp and S.phase == "job" then
 		S.corp.vis = math.max(0, S.corp.vis - 3)

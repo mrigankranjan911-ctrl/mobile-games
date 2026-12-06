@@ -59,7 +59,7 @@ function M.popup(p)
 	table.insert(popups, p)
 	if not current then
 		current = table.remove(popups, 1)
-		ui.scroll_reset("popup_text")
+		ui.scroll_reset("popup_text"); ui.scroll_reset("popup_list")
 		render()
 		M.mood_sound(current.mood)
 	end
@@ -73,7 +73,7 @@ function M.msg(text, mood, title, on_close)
 end
 local function close(fn)
 	current = table.remove(popups, 1)
-	ui.scroll_reset("popup_text")
+	ui.scroll_reset("popup_text"); ui.scroll_reset("popup_list")
 	local r = renders
 	if fn then fn() end
 	if renders == r then render() end
@@ -82,65 +82,77 @@ end
 M.close_popup = close
 function M.has_popup() return current ~= nil end
 
+-- pop-ups are bottom sheets: they slide up from the foot of the screen, thumb-reachable
 function M.draw_popup(p)
 	ui.modal_from = #ui.regions + 1
 	ui.box(-200, -400, 1120, 2080, C.shade)
 	ui.hit(-200, -400, 1120, 2080, function() end)
-	local w, x = 660, 30
-	local tw = w - 72
+	local _, ey = ui.view_extra()
+	local x, w = 0, 720
+	local tw = 600
+	local lx0 = 60
 	local has_pt = p.portrait ~= nil or p.name ~= nil
 	local th = p.text and ui.text_height(p.text, tw, F.body) or 0
-	local bh = #(p.buttons or {}) * 90
+	local bh = #(p.buttons or {}) * 88
 	local lh = p.list and math.min(#p.list * 104, 620) or 0
-	local fixed = 96 + bh + (p.title and 64 or 0) + (has_pt and 150 or 0) + (lh > 0 and lh + 16 or 0)
-	local max_h = ui.H - 80
+	local fixed = 92 + bh + (p.title and 62 or 0) + (has_pt and 152 or 0) + (lh > 0 and lh + 16 or 0)
+	local max_h = ui.H - 90
 	local text_h = th
 	if fixed + th > max_h then text_h = math.max(120, max_h - fixed) end
-	local h = math.max(240, text_h + fixed)
-	local y = math.max(40, (ui.H - h) / 2)
-	local panel = ui.panel("card", x, y, w, h, C.card)
-	local ty = y + 32
+	local h = math.max(260, text_h + fixed)
+	local y = ui.H - h
+	local g = ui.group_begin()
+	ui.panel("sheet", x, y, w, h + ey + 80, C.card2)
+	ui.panel("pill", 332, y + 14, 56, 6, vmath.vector4(1, 1, 1, 0.18))
+	local ty = y + 40
 	if has_pt then
-		ui.portrait(p.portrait, ui.W / 2 - 64, ty, 128, { name = p.name })
-		ty = ty + 150
+		ui.portrait(p.portrait, ui.W / 2 - 64, ty, 128, { name = p.name, tex = p.portrait_tex, circle = true, bg = C.card2 })
+		ty = ty + 152
 	end
 	if p.title then
 		local col = (p.mood == "bad" and C.bad) or (p.mood == "good" or p.mood == "deal") and C.good or (p.mood == "coin" and C.gold) or (p.mood == "level" and C.violet) or C.text
-		ui.text(p.title, x + 36, ty, tw, { font = F.head, align = "center", color = col, shadow = false })
-		ty = ty + 64
+		ui.text(p.title, lx0, ty, tw, { font = F.head, align = "center", color = col })
+		ty = ty + 62
 	end
 	if p.text then
 		if text_h < th then
-			local sy = ui.scroll_begin("popup_text", x + 20, ty - 6, w - 40, text_h + 12)
-			ui.text(p.text, x + 36, sy + 6, tw, { color = C.text, shadow = false })
+			local sy = ui.scroll_begin("popup_text", lx0 - 16, ty - 6, tw + 32, text_h + 12)
+			ui.text(p.text, lx0, sy + 6, tw, { color = C.dim })
 			ui.scroll_end(th + 12)
 		else
-			ui.text(p.text, x + 36, ty, tw, { color = C.text, shadow = false })
+			ui.text(p.text, lx0, ty, tw, { color = C.dim })
 		end
 		ty = ty + text_h + 16
 	end
 	if p.list then
-		local sy = ui.scroll_begin("popup_list", x + 16, ty, w - 32, lh)
+		local sy = ui.scroll_begin("popup_list", 24, ty, 672, lh)
 		for i, e in ipairs(p.list) do
 			local ry = sy + (i - 1) * 104
-			ui.button("", x + 20, ry, w - 40, 94, function() close(e.fn) end, { style = "card", tint = e.enabled ~= false and C.card3 or vmath.vector4(0.09, 0.12, 0.19, 1) })
-			if e.portrait ~= false and e.who then ui.portrait(e.pt, x + 32, ry + 12, 70, { name = e.who }) end
-			local lx = x + 32 + ((e.portrait ~= false and e.who) and 86 or 6)
-			ui.text(e.label, lx, ry + 12, w - (lx - x) - 50, { font = F.bold, fit = true, shadow = false })
-			if e.sub then ui.text(e.sub, lx, ry + 50, w - (lx - x) - 50, { font = F.small, color = e.enabled == false and C.bad or C.dim, fit = true, shadow = false }) end
+			local on = e.enabled ~= false
+			local rt = on and C.card3 or C.card
+			ui.button("", 36, ry, 648, 94, function() close(e.fn) end, { style = "card", enabled = on, tint = rt })
+			if e.portrait ~= false and e.who then ui.portrait(e.pt, 50, ry + 12, 70, { name = e.who, circle = true, bg = on and rt or C.btn_off }) end
+			local lx = 50 + ((e.portrait ~= false and e.who) and 86 or 6)
+			ui.text(e.label, lx, ry + 14, 684 - lx - 20, { font = F.bold, fit = true, color = on and C.text or C.faint })
+			if e.sub then ui.text(e.sub, lx, ry + 52, 684 - lx - 20, { font = F.small, color = on and C.dim or C.bad, fit = true }) end
 		end
 		ui.scroll_end(#p.list * 104)
 		ty = ty + lh + 16
 	end
-	local by = y + h - bh - 22
+	local by = y + h - bh - 26
 	for i, b in ipairs(p.buttons or {}) do
-		ui.button(b[1], x + 50, by + (i - 1) * 90, w - 100, 76, function() close(b[2]) end,
+		ui.button(b[1], 40, by + (i - 1) * 88, 640, 76, function() close(b[2]) end,
 			{ enabled = b.enabled ~= false, style = b.style or (i == 1 and "primary" or "secondary") })
 	end
-	ui.pop(panel)
-	if p.mood == "deal" then ui.burst(360, y + 60, C.good, 30); ui.shake(8)
-	elseif p.mood == "level" then ui.burst(360, y + 60, C.violet, 34)
-	elseif p.mood == "coin" then ui.burst(360, y + 60, C.gold, 20) end
+	ui.group_end()
+	if not p._shown then
+		p._shown = true
+		gui.set_position(g, vmath.vector3(0, -(h + 40), 0))
+		gui.animate(g, "position", vmath.vector3(0, 0, 0), gui.EASING_OUTCUBIC, 0.32)
+		if p.mood == "deal" then ui.burst(360, y + 60, C.good, 30); ui.shake(8)
+		elseif p.mood == "level" then ui.burst(360, y + 60, C.violet, 34)
+		elseif p.mood == "coin" then ui.burst(360, y + 60, C.gold, 20) end
+	end
 end
 
 ------------------------------------------------------------------ toasts
@@ -152,7 +164,7 @@ function M.show_toasts()
 		local t = st.toasts[i]
 		local col = C[t.k] or C.text
 		local th = ui.text_height(t.t, 600, F.small)
-		local n = ui.panel("card", 40, y, 640, th + 28, vmath.vector4(0.06, 0.09, 0.16, 0.96))
+		local n = ui.panel("card", 40, y, 640, th + 28, C.card3)
 		ui.text(t.t, 60, y + 14, 600, { font = F.small, color = col, shadow = false })
 		gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.6, 2.8 + i * 0.4)
 		y = y + th + 36
@@ -193,29 +205,43 @@ end
 function M.header(title)
 	local st = sim.state()
 	local p = st.player
-	ui.box(-200, -300, 1120, 450, vmath.vector4(0.04, 0.07, 0.12, 0.96))
-	ui.box(0, 148, 720, 2, C.line)
-	-- date and time of quarter
-	ui.text(U.qname(st.q), 28, 22, 170, { font = F.head, color = C.gold, shadow = false, fit = true })
-	ui.text(D.city(st.city or "delhi").name, 200, 30, 230, { font = F.small, color = C.teal, shadow = false, fit = true })
-	ui.text("Age " .. p.age .. " · " .. (st.phase == "job" and D.TITLES[st.corp.title].name or (sim.founder() and ("Founder, " .. st.co.name) or "Between jobs")), 28, 62, 420, { font = F.small, color = C.dim, fit = true, shadow = false })
-	-- the five slots
-	for i = 1, 5 do
-		local used = i <= st.slot
-		local cur = i == st.slot + 1
-		local x = 28 + (i - 1) * 62
-		ui.panel("bar", x, 102, 54, 22, used and C.faint or cur and C.gold or C.card3)
+	local photo = require("game.photo")
+	ui.box(-200, -300, 1120, 450, C.glass)
+	ui.box(-200, 150, 1120, 1, vmath.vector4(1, 1, 1, 0.07))
+	-- when: the quarter, and the city you're in
+	local qn = U.qname(st.q)
+	ui.text(qn, 28, 16, 240, { font = F.head, fit = true })
+	local cx = 28 + math.min(240, ui.str_w(F.head, qn)) + 14
+	local city = D.city(st.city or "delhi").name
+	local cw = math.min(200, ui.str_w(F.tiny, city) + 28)
+	ui.panel("pill", cx, 21, cw, 30, vmath.vector4(0.13, 0.83, 0.93, 0.14))
+	ui.text(city, cx, 26, cw, { font = F.tiny, color = C.teal, align = "center", fit = true })
+	ui.text("Age " .. p.age .. " · " .. (st.phase == "job" and D.TITLES[st.corp.title].name or (sim.founder() and ("Founder, " .. st.co.name) or "Between jobs")),
+		28, 60, 330, { font = F.small, color = C.dim, fit = true })
+	-- the quarter's slots: spent, now, still to come
+	local n = D.SLOT_COUNT
+	local sw = (372 - (n - 1) * 6) / n
+	for i = 1, n do
+		local used, cur = i <= st.slot, i == st.slot + 1
+		local x = 28 + (i - 1) * (sw + 6)
+		if cur then ui.panel("btn_grad", x, 104, sw, 10, C.white)
+		else ui.panel("bar", x, 104, sw, 10, used and vmath.vector4(1, 1, 1, 0.08) or vmath.vector4(1, 1, 1, 0.32)) end
 	end
-	ui.text(st.slot < 5 and D.SLOTS[st.slot + 1] or "Quarter over", 346, 101, 160, { font = F.tiny, color = C.dim, shadow = false, fit = true })
+	local left = n - st.slot
+	ui.text(st.slot < n and (D.SLOTS[st.slot + 1] .. " · " .. left .. " left") or "Quarter over", 28, 120, 372, { font = F.tiny, color = C.faint, fit = true })
 	-- money
 	local cash = sim.founder() and st.co.cash or p.savings
-	ui.text(U.money(cash), 440, 20, 250, { font = F.head, color = cash < 0 and C.bad or C.text, align = "right", shadow = false, fit = true })
-	ui.text(sim.founder() and "company cash" or "your savings", 440, 60, 250, { font = F.tiny, color = C.dim, align = "right", shadow = false })
-	-- level
+	ui.text(U.money(cash), 330, 18, 250, { font = F.head, color = cash < 0 and C.bad or C.money, align = "right", fit = true })
+	ui.text(sim.founder() and "company cash" or "your savings", 330, 58, 250, { font = F.tiny, color = C.faint, align = "right" })
+	-- level: a slim violet bar
 	local need = sim.xp_for(p.level)
 	local prev = p.level > 1 and sim.xp_for(p.level - 1) or 0
-	ui.bar(520, 96, 170, 34, p.xp - prev, need - prev, C.violet, "Lv " .. p.level .. (p.points > 0 and ("  +" .. p.points) or ""))
-	ui.button("", 506, 86, 196, 54, function() M.go("life") end, { style = "ghost", name = "level" })
+	ui.text("LV " .. p.level .. (p.points > 0 and ("  ·  +" .. p.points .. " to spend") or ""), 420, 92, 160, { font = F.tiny, color = p.points > 0 and C.gold or C.violet, align = "right", fit = true })
+	ui.bar(440, 122, 140, 6, p.xp - prev, need - prev, C.violet)
+	-- you: your photo (or initials) in a ring, top right
+	ui.img(ui.ui_tex("ring"), 598, 22, 104, 104, C.violet)
+	ui.portrait(nil, 606, 30, 88, { name = p.name, tex = photo.tex(), circle = true, bg = C.head_bg })
+	ui.button("", 590, 10, 120, 130, function() M.go("life") end, { style = "ghost", name = "level" })
 end
 
 M.TABS = {
@@ -225,19 +251,21 @@ M.TABS = {
 	{ id = "news", label = "News", icon = "news" },
 	{ id = "life", label = "Life", icon = "heart" },
 }
+-- a floating glass dock; the current tab sits in a lit pill
 function M.tabbar(active)
 	local st = sim.state()
-	ui.box(-200, 1172, 1120, 400, vmath.vector4(0.04, 0.07, 0.12, 0.98))
-	ui.box(0, 1172, 720, 2, C.line)
-	local w = 720 / #M.TABS
+	ui.panel("pill", 16, 1178, 688, 88, C.glass)
+	ui.panel("outline", 16, 1178, 688, 88, vmath.vector4(1, 1, 1, 0.07))
+	local w = 672 / #M.TABS
 	for i, t in ipairs(M.TABS) do
-		local x = (i - 1) * w
+		local x = 24 + (i - 1) * w
 		local on = active == t.id
 		local label = t.label
 		if t.id == "work" and sim.founder() then label = "Company" end
+		if on then ui.panel("pill", x + 6, 1186, w - 12, 72, vmath.vector4(0.55, 0.42, 1.0, 0.22)) end
 		ui.hit(x, 1174, w, 106, function() M.go(t.id) end, "tab " .. t.id)
-		ui.icon(t.icon, x + w / 2, 1210, 40, on and C.gold or C.faint)
-		ui.text(label, x, 1236, w, { font = F.tiny, align = "center", color = on and C.gold or C.dim, shadow = false })
+		ui.icon(t.icon, x + w / 2, 1210, 34, on and C.white or C.faint)
+		ui.text(label, x, 1232, w, { font = F.tiny, align = "center", color = on and C.white or C.faint })
 		-- alerts: something needs you
 		local alert = false
 		if t.id == "work" and sim.founder() then
@@ -245,8 +273,37 @@ function M.tabbar(active)
 			for _, f in ipairs(st.co.raises or {}) do if f.stage == 4 and not f.signed then alert = true end end
 		end
 		if t.id == "life" and st.player.points > 0 then alert = true end
-		if alert then ui.img(ui.ui_tex("circle"), x + w / 2 + 16, 1184, 18, 18, C.bad) end
+		if alert then ui.img(ui.ui_tex("circle"), x + w / 2 + 14, 1190, 14, 14, C.bad) end
 	end
+end
+
+------------------------------------------------------------------ your photo
+-- pick a picture from the phone; it shows round in the header, on the Me page and in your news
+function M.pick_photo()
+	local photo = require("game.photo")
+	if not photo.available() then
+		M.msg("Choosing a photo works in the Android app. On this build there's no photo picker.", nil, "Your photo")
+		return
+	end
+	photo.pick(function(ok)
+		if ok then ui.sfx("good"); M.refresh()
+		else M.msg("No photo was chosen. Try again, and pick a picture from your gallery or files.", nil, "Your photo") end
+	end)
+end
+-- a card: your photo, with choose / remove
+function M.photo_card(y)
+	local photo = require("game.photo")
+	local st = sim.state()
+	local name = st and st.player and st.player.name or "You"
+	ui.card(24, y, 672, 150)
+	ui.portrait(nil, 46, y + 21, 108, { name = name, tex = photo.tex(), circle = true, bg = C.card })
+	ui.text("Your photo", 178, y + 22, 300, { font = F.bold })
+	ui.text(photo.has() and "Shown top right, round." or "Shown top right. Pick one from your gallery.", 178, y + 58, 490, { font = F.small, color = C.dim, fit = true })
+	ui.button(photo.has() and "Change" or "Choose a photo", 178, y + 92, 240, 46, M.pick_photo, { style = "primary", font = F.small })
+	if photo.has() then
+		ui.button("Remove", 430, y + 92, 140, 46, function() photo.remove(); M.refresh() end, { style = "secondary", font = F.small })
+	end
+	return y + 166
 end
 
 ------------------------------------------------------------------ small widgets
@@ -265,15 +322,15 @@ end
 function M.segments(list, active, y, on)
 	local w = (720 - 48) / #list
 	for i, s in ipairs(list) do
-		ui.button(s[2], 24 + (i - 1) * w + 3, y, w - 6, 60, function() on(s[1]) end,
-			{ style = active == s[1] and "gold" or "card", font = F.small })
+		ui.button(s[2], 24 + (i - 1) * w + 3, y, w - 6, 56, function() on(s[1]) end,
+			{ style = active == s[1] and "gold" or "card", font = F.small, tint = active ~= s[1] and C.card or nil })
 	end
 	return y + 76
 end
 
 M.HELP = {
 	{ "Your goal", "Rise from a fresher at " .. D.FIRM .. " to the top: climb the corporate ladder to the C-suite, or quit at any point and build your own company. There is no single ending: get rich, get famous, build a unicorn, or all three." },
-	{ "Time", "Each turn is a quarter with five slots: Morning, Midday, Afternoon, Evening and Night. Doing something at a place on the map uses one slot. When the five are used, end the quarter. Four quarters make a financial year (April to March)." },
+	{ "Time", "Each turn is a quarter with eight slots, from early morning to late night. Doing something at a place on the map uses one slot. When all eight are used, end the quarter. Four quarters make a financial year (April to March)." },
 	{ "The corporate ladder", "Your performance each quarter comes from the work you do at the Office. The annual appraisal (Q4, January to March) sets your rating, bonus and raise. Promotions also need your boss's opinion, time in the role, and for senior roles, visibility (lead initiatives, speak on panels) and deals you helped win." },
 	{ "Quitting", "From the Work tab you can quit and start your own company at any time. Your savings become its first cash, and your contacts come with you." },
 	{ "Selling", "Leads come three ways: outbound (you prospect in Cyber City; salespeople prospect on their own), inbound (your brand brings them) and your rolodex (pitch people you know). Deals move Lead → Qualified → Discovery → RFP/POC → Proposal. Meetings, dinners and golf with the client push them along; neglected deals go cold." },

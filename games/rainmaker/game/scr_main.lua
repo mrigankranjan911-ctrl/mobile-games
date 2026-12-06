@@ -9,13 +9,16 @@ local C, F = ui.COL, ui.FONT
 ------------------------------------------------------------------ title
 app.screens.title = function()
 	ui.background()
-	ui.img(ui.ui_tex("glow"), 60, 150, 600, 600, vmath.vector4(0.25, 0.55, 1, 0.35))
-	ui.icon("chart", 360, 380, 150, C.gold)
-	ui.text("RAINMAKER", 0, 500, 720, { font = F.title, align = "center", color = C.text })
-	ui.text("From fresher to founder to legend", 0, 566, 720, { font = F.body, align = "center", color = C.dim, shadow = false })
+	ui.img(ui.ui_tex("glow"), 40, 110, 640, 640, vmath.vector4(0.49, 0.36, 1, 0.45))
+	local logo = ui.panel("btn_grad", 285, 290, 150, 150, C.white)
+	ui.icon("chart", 360, 362, 92, C.white)
+	ui.squash(logo)
+	local t = ui.text("Rainmaker", 0, 476, 720, { font = F.title, align = "center", color = C.text })
+	gui.set_scale(t, vmath.vector3(1.45, 1.45, 1))
+	ui.text("From fresher to founder to legend", 0, 572, 720, { font = F.body, align = "center", color = C.dim })
 	local y = 700
 	if app.has_save() then
-		ui.button("Continue", 160, y, 400, 90, function() app.load(); app.go("city") end, { style = "gold", font = F.head })
+		ui.button("Continue", 160, y, 400, 90, function() app.load(); app.go("city") end, { style = "primary", font = F.head })
 		y = y + 110
 	end
 	ui.button("New career", 160, y, 400, 84, function()
@@ -23,12 +26,12 @@ app.screens.title = function()
 			app.popup({ title = "Start over?", text = "Your current career will be replaced.", buttons = {
 				{ "Start a new career", function() app.go("create") end, style = "danger" }, { "Keep playing" } } })
 		else app.go("create") end
-	end, { style = app.has_save() and "secondary" or "gold", font = F.head })
+	end, { style = app.has_save() and "secondary" or "primary", font = F.head })
 	y = y + 104
 	ui.button("How to play", 160, y, 400, 76, function() app.go("help", { back = "title" }) end, { style = "card", icon = "help" })
 	y = y + 92
 	ui.button("Settings", 160, y, 400, 76, function() app.go("settings", { back = "title" }) end, { style = "card", icon = "gear" })
-	ui.text("v0.2.1", 0, 1220, 720, { font = F.tiny, align = "center", color = C.faint, shadow = false })
+	ui.text("v0.3.0", 0, 1220, 720, { font = F.tiny, align = "center", color = C.faint, shadow = false })
 end
 
 ------------------------------------------------------------------ help
@@ -72,7 +75,7 @@ app.screens.settings = function(args)
 	toggle("Sound effects", "sfx")
 	toggle("Vibration", "vibrate", function(on) if on then ui.vibrate(60) end end)
 	y = y + 20
-	ui.text("Your portrait photo (shown top right) arrives in the polish update.", 48, y, 624, { font = F.small, color = C.dim, shadow = false })
+	app.photo_card(y)
 	if sim.state() and sim.state().player then
 		ui.button("Save and go to the title screen", 60, 1040, 600, 80, function() app.save(); app.go("title") end, { style = "secondary" })
 	end
@@ -129,7 +132,7 @@ app.screens.create = function()
 		app.save()
 		app.go("city")
 		app.popup({ title = "Day one", portrait = sim.state().corp.boss.pt, name = sim.state().corp.boss.name, text = "Welcome to " .. D.FIRM .. ". I'm " .. sim.state().corp.boss.name .. ", your boss. " ..
-			"Deliver, help us win deals, and you'll go far. The annual appraisal is in Q4, January to March.\n\nEach quarter you get five time slots. Tap a place on the map to spend one.",
+			"Deliver, help us win deals, and you'll go far. The annual appraisal is in Q4, January to March.\n\nEach quarter you get eight time slots. Tap a place on the map to spend one.",
 			buttons = { { "Let's go" } } })
 	end, { style = "gold", font = F.head })
 	ui.button("Back", 24, 1166, 84, 60, function() app.stop_text(); app.go("title") end, { style = "secondary", font = F.tiny })

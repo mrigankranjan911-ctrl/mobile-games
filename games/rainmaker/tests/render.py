@@ -6,8 +6,8 @@ from PIL import Image, ImageDraw, ImageFont
 dump, out = sys.argv[1], sys.argv[2]
 gdir = sys.argv[3] if len(sys.argv) > 3 else "."
 W, H = 720, 1280
-FONTS = {"title": ("montserrat_bold.ttf", 44), "head": ("montserrat_bold.ttf", 30), "body": ("lato.ttf", 27),
-         "bold": ("lato_bold.ttf", 27), "small": ("lato.ttf", 22), "tiny": ("lato.ttf", 19), "num": ("lato_bold.ttf", 22)}
+FONTS = {"title": ("space_grotesk_bold.ttf", 46), "head": ("space_grotesk_bold.ttf", 30), "body": ("inter.ttf", 26),
+         "bold": ("inter_semibold.ttf", 26), "small": ("inter.ttf", 22), "tiny": ("inter_medium.ttf", 19), "num": ("space_grotesk_bold.ttf", 24)}
 fcache, tcache = {}, {}
 
 def font(name, scale=1.0):

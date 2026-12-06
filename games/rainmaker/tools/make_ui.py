@@ -35,22 +35,84 @@ def rrect(w, h, r, fill=255, grad=None, border=None, bw=0):
     return rgba.resize((w, h), Image.LANCZOS)
 
 
-# panels: tinted in engine
-save(rrect(96, 96, 22, 255, grad=(255, 236)), "card")              # soft top-lit card
-save(rrect(96, 96, 22, 255, border=200, bw=2, grad=(255, 240)), "card_edge")
-save(rrect(96, 96, 22, 255, grad=(255, 214)), "btn")
-save(rrect(64, 64, 31, 255), "pill")
-save(rrect(32, 32, 7, 255), "bar")
-# outline only (a ring with a clear middle)
+# ---------------------------------------------------------------- "Rainmaker Dark" chrome (0.3.0)
 def ring_rect(w, h, r, bw):
     W, H, R = w * SS, h * SS, r * SS
     m = Image.new("L", (W, H), 0)
     d = ImageDraw.Draw(m)
     d.rounded_rectangle([0, 0, W - 1, H - 1], R, fill=255)
-    d.rounded_rectangle([bw * SS, bw * SS, W - 1 - bw * SS, H - 1 - bw * SS], R - bw * SS, fill=0)
+    d.rounded_rectangle([int(bw * SS), int(bw * SS), W - 1 - int(bw * SS), H - 1 - int(bw * SS)], int(R - bw * SS), fill=0)
     white = Image.new("L", (W, H), 255)
     return Image.merge("RGBA", (white, white, white, m)).resize((w, h), Image.LANCZOS)
+
+# panels: white, tinted in engine
+save(rrect(96, 96, 22, 255, grad=(255, 246)), "card")
+save(rrect(96, 96, 22, 255, border=200, bw=2, grad=(255, 240)), "card_edge")
+save(rrect(96, 96, 24, 255), "btn")
+save(rrect(64, 64, 31, 255), "pill")
+save(rrect(32, 32, 7, 255), "bar")
 save(ring_rect(96, 96, 22, 3), "outline")
+save(ring_rect(96, 96, 22, 1.5), "hair")          # the faint light edge on dark cards
+
+# the primary button: violet into electric blue, with a soft top sheen (drawn in colour, tint white)
+def grad_btn(w, h, r, c0, c1):
+    W, H, R = w * SS, h * SS, r * SS
+    m = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, W - 1, H - 1], R, fill=255)
+    col = Image.new("RGB", (W, H))
+    px = col.load()
+    for x in range(W):
+        t = x / (W - 1)
+        c = [int(c0[i] + (c1[i] - c0[i]) * t) for i in range(3)]
+        for y in range(H):
+            k = 1.0 + 0.10 * max(0, 1 - y / (H * 0.5))   # sheen in the top half
+            px[x, y] = tuple(min(255, int(v * k)) for v in c)
+    rgba = col.convert("RGBA"); rgba.putalpha(m)
+    return rgba.resize((w, h), Image.LANCZOS)
+save(grad_btn(96, 96, 24, (124, 92, 255), (64, 132, 255)), "btn_grad")
+
+# bottom sheet: big round top corners, square bottom (it runs off the screen)
+def sheet(sz, r):
+    W, R = sz * SS, r * SS
+    m = Image.new("L", (W, W), 0)
+    d = ImageDraw.Draw(m)
+    d.rounded_rectangle([0, 0, W - 1, W + R * 2], R, fill=255)
+    white = Image.new("L", (W, W), 255)
+    return Image.merge("RGBA", (white, white, white, m)).resize((sz, sz), Image.LANCZOS)
+save(sheet(128, 40), "sheet")
+def sheet_hair(sz, r, bw):
+    W, R = sz * SS, r * SS
+    m = Image.new("L", (W, W), 0)
+    d = ImageDraw.Draw(m)
+    d.rounded_rectangle([0, 0, W - 1, W + R * 2], R, fill=255)
+    d.rounded_rectangle([int(bw * SS), int(bw * SS), W - 1 - int(bw * SS), W + R * 2], int(R - bw * SS), fill=0)
+    white = Image.new("L", (W, W), 255)
+    return Image.merge("RGBA", (white, white, white, m)).resize((sz, sz), Image.LANCZOS)
+save(sheet_hair(128, 40, 1.5), "sheet_hair")
+
+# portrait masks: opaque outside a rounded square / a circle, clear inside (tinted to what's behind)
+def inv_rrect(sz, r):
+    W, R = sz * SS, r * SS
+    m = Image.new("L", (W, W), 255)
+    ImageDraw.Draw(m).rounded_rectangle([SS, SS, W - 1 - SS, W - 1 - SS], R, fill=0)
+    white = Image.new("L", (W, W), 255)
+    return Image.merge("RGBA", (white, white, white, m)).resize((sz, sz), Image.LANCZOS)
+save(inv_rrect(96, 20), "pmask")
+def inv_circle(sz):
+    W = sz * SS
+    m = Image.new("L", (W, W), 255)
+    ImageDraw.Draw(m).ellipse([SS, SS, W - 1 - SS, W - 1 - SS], fill=0)
+    white = Image.new("L", (W, W), 255)
+    return Image.merge("RGBA", (white, white, white, m)).resize((sz, sz), Image.LANCZOS)
+save(inv_circle(256), "pmask_circle")
+
+# initials tiles: a diagonal light-to-dark wash (tinted)
+tg = Image.new("L", (128, 128))
+tgp = tg.load()
+for y in range(128):
+    for x in range(128):
+        tgp[x, y] = int(255 - 95 * ((x + y) / 254))
+save(Image.merge("RGBA", (tg, tg, tg, Image.new("L", (128, 128), 255))), "tile_grad")
 
 # circles
 def circle(sz, ring=0):
@@ -81,21 +143,28 @@ for y in range(320):
         vd.point((x, y), int(max(0, min(1, (dx * dx + dy * dy) ** 1.2 - 0.25)) * 170))
 save(Image.merge("RGBA", (Image.new("L", v.size, 0),) * 3 + (v,)), "vignette")
 
-# the app background: deep navy with a soft teal glow top-right and warm low-left
+# the app background: near-black with slow aurora glows (violet top-left, cyan right, magenta low)
 bw_, bh_ = 360, 640
 bg = Image.new("RGB", (bw_, bh_))
 px = bg.load()
+glows = [((0.05, 0.06), 290, (70, 40, 160)), ((1.0, 0.32), 250, (10, 90, 120)), ((0.25, 1.0), 300, (110, 25, 85))]
 for y in range(bh_):
     for x in range(bw_):
-        t = y / bh_
-        r, gg, b = 12 + 6 * t, 20 + 4 * t, 36 + 6 * t
-        d1 = math.hypot(x - bw_ * 0.85, y - bh_ * 0.08) / 300
-        r += 0; gg += 30 * max(0, 1 - d1); b += 36 * max(0, 1 - d1)
-        d2 = math.hypot(x - bw_ * 0.1, y - bh_ * 0.95) / 300
-        r += 34 * max(0, 1 - d2); gg += 18 * max(0, 1 - d2); b += 6 * max(0, 1 - d2)
-        px[x, y] = (int(r), int(gg), int(b))
-bg = bg.resize((720, 1280), Image.BICUBIC)
-bg.save(os.path.join(OUT, "bg_app.jpg"), quality=88)
+        r, gg, b = 9.0, 9.0, 15.0
+        for (cx, cy), rad, (gr, ggr, gb) in glows:
+            k = max(0.0, 1 - math.hypot(x - bw_ * cx, y - bh_ * cy) / rad) ** 2
+            r += gr * k * 0.55; gg += ggr * k * 0.55; b += gb * k * 0.55
+        px[x, y] = (int(min(255, r)), int(min(255, gg)), int(min(255, b)))
+bg = bg.filter(ImageFilter.GaussianBlur(6)).resize((720, 1280), Image.BICUBIC)
+# a whisper of grain so the gradient doesn't band on cheap screens
+import random
+random.seed(7)
+gp = bg.load()
+for _ in range(60000):
+    x, y = random.randrange(720), random.randrange(1280)
+    c = gp[x, y]; d = random.choice((-3, 3))
+    gp[x, y] = (max(0, c[0] + d), max(0, c[1] + d), max(0, c[2] + d))
+bg.save(os.path.join(OUT, "bg_app.jpg"), quality=90)
 
 # ---------------------------------------------------------------- icons (white, 96px)
 def icon(name, fn, size=96):

@@ -237,8 +237,9 @@ app.screens.report = function()
 	-- the job
 	if rep.corp then
 		local pc = rep.corp
-		local word = pc.perf >= 8 and "Excellent" or pc.perf >= 6 and "Solid" or pc.perf >= 4 and "Patchy" or "Poor"
-		local lines = { { "Performance this quarter: " .. word .. " (" .. U.round(pc.perf, 1) .. " points; 6 meets expectations)." },
+		local T = D.PERF_TARGET
+		local word = pc.perf >= T * 1.35 and "Excellent" or pc.perf >= T and "Solid" or pc.perf >= T * 0.65 and "Patchy" or "Poor"
+		local lines = { { "Performance this quarter: " .. word .. " (" .. U.round(pc.perf, 1) .. " points; " .. T .. " meets expectations)." },
 			{ "Take-home pay " .. U.money(rep.pay.gross - rep.pay.tax) .. ", living costs " .. U.money(rep.pay.living) .. ". Savings now " .. U.money(st.player.savings) .. "." } }
 		card("At " .. D.FIRM, lines)
 		if rep.appraisal then

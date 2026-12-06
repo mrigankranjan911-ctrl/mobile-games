@@ -137,12 +137,13 @@ local ltab = "me"
 local function me(y)
 	local st = sim.state()
 	local p = st.player
-	ui.card(24, y, 672, 170)
-	ui.portrait(nil, 48, y + 22, 126, { name = p.name })
+	ui.card(24, y, 672, 220)
+	ui.portrait(nil, 44, y + 22, 132, { name = p.name, tex = require("game.photo").tex(), circle = true, bg = C.card })
+	ui.button(require("game.photo").has() and "Change photo" or "Add your photo", 196, y + 150, 250, 48, app.pick_photo, { style = "secondary", font = FT.small, icon = "user" })
 	ui.text(p.name, 196, y + 22, 480, { font = FT.head, shadow = false, fit = true })
 	ui.text("Age " .. p.age .. " · Level " .. p.level .. " · " .. p.xp .. " XP (next at " .. sim.xp_for(p.level) .. ")", 196, y + 66, 480, { font = FT.small, color = C.dim, shadow = false, fit = true })
-	ui.text("Net worth " .. U.money(sim.net_worth()) .. " · savings " .. U.money(p.savings), 196, y + 104, 480, { font = FT.bold, color = C.gold, shadow = false, fit = true })
-	y = y + 186
+	ui.text("Net worth " .. U.money(sim.net_worth()) .. " · savings " .. U.money(p.savings), 196, y + 104, 480, { font = FT.bold, color = C.money, shadow = false, fit = true })
+	y = y + 236
 	if p.points > 0 then
 		ui.text("You have " .. p.points .. " point" .. (p.points > 1 and "s" or "") .. " to spend: tap + (3 per point).", 32, y, 656, { font = FT.small, color = C.violet, shadow = false })
 		y = y + 40

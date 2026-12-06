@@ -44,8 +44,10 @@ M.TITLES = {
 }
 M.FIRM = "Saptarishi Infotech"
 
--- five slots a quarter
-M.SLOTS = { "Morning", "Midday", "Afternoon", "Evening", "Night" }
+-- eight slots a quarter
+M.SLOTS = { "Early morning", "Morning", "Midday", "Afternoon", "Late afternoon", "Evening", "Night", "Late night" }
+M.SLOT_COUNT = #M.SLOTS
+M.PERF_TARGET = 9      -- performance points a quarter that "meet expectations" at the job
 
 -- the city map: same 3x4 layout in every city (matches art pack v1)
 M.PLACES = {

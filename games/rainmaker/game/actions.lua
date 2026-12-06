@@ -1,4 +1,4 @@
--- What you can do at each place. Each action uses one of the quarter's five slots.
+-- What you can do at each place. Each action uses one of the quarter's eight slots.
 -- target kinds: contact, deal, product, skill, role, investor, overdue, account
 local U = require("game.util")
 local D = require("game.data")
@@ -530,6 +530,9 @@ end
 -- do it: pay, spend the slot, apply. Returns the result table.
 local NO_SPARK = { shop = true, chase = true, rest = true, chat_up = true, fly = true, interview = true, campus_hire = true }
 function M.run(a, target)
+	-- a stale button can't spend time you don't have
+	local ok, why = M.available(a)
+	if not ok then return { text = why or "Not now.", mood = "bad" } end
 	local cost = a.cost and a.cost() or 0
 	sim().pay(cost)
 	local r = a.run(target) or {}

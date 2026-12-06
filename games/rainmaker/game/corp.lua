@@ -34,7 +34,7 @@ function M.quarter_end(rep)
 	local q = c.perf
 	if p.stress > 75 then q = q * 0.85 end
 	table.insert(c.year, q)
-	rep.corp = { perf = q, expected = 6 }
+	rep.corp = { perf = q, expected = D.PERF_TARGET }
 	c.perf = 0
 	-- the rival keeps climbing on his own
 	c.rival.score = c.rival.score + U.rnd(3.5, 7.5)
@@ -52,8 +52,8 @@ local RATING = { "Needs improvement", "Below expectations", "Meets expectations"
 function M.appraisal(rep)
 	local c = S.corp
 	local avg = U.sum(c.year, function(v) return v end) / math.max(1, #c.year)
-	-- 6 a quarter meets expectations; the boss's opinion tilts it
-	local score = avg / 6 * 3 + (c.boss.opinion - 50) / 40
+	-- D.PERF_TARGET a quarter meets expectations; the boss's opinion tilts it
+	local score = avg / D.PERF_TARGET * 3 + (c.boss.opinion - 50) / 40
 	local rating = U.clamp(math.floor(score + 0.5), 1, 5)
 	c.year = {}
 	table.insert(c.ratings, rating)

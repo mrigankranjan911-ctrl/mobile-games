@@ -31,7 +31,7 @@ local function career()
 	ui.text(D.FIRM .. ", Gurgaon · " .. c.tq .. " quarter" .. (c.tq == 1 and "" or "s") .. " in the role", 48, y + 64, 620, { font = FT.small, color = C.dim, shadow = false })
 	local yy = y + 104
 	yy = app.kv("Salary", U.money(c.salary) .. " a year", yy)
-	yy = app.kv("This quarter's performance", U.round(c.perf, 1) .. " (6 meets expectations)", yy, c.perf >= 6 and C.good or C.text)
+	yy = app.kv("This quarter's performance", U.round(c.perf, 1) .. " (" .. D.PERF_TARGET .. " meets expectations)", yy, c.perf >= D.PERF_TARGET and C.good or C.text)
 	yy = app.kv("Savings", U.money(p.savings), yy)
 	y = y + 260
 	y = app.section("Getting promoted", y)
