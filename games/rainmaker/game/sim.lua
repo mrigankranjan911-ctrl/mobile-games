@@ -178,7 +178,9 @@ function M.end_quarter()
 	if p.age_q % 4 == 0 then
 		p.age = p.age + 1
 		-- everyone else ages too
-		for _, w in ipairs(S.women or {}) do w.age = w.age + 1 end
+		-- women you know age with you; the city's unmet singles keep the age of their photo (new
+		-- people keep arriving in a city, so the pool you can meet moves along with your own age)
+		for _, w in ipairs(S.women or {}) do if w.rom.status ~= "unmet" then w.age = w.age + 1 end end
 		for _, c in ipairs(S.contacts) do if c.age then c.age = c.age + 1 end end
 		if S.co then for _, s in ipairs(S.co.staff) do if s.age then s.age = s.age + 1 end end end
 	end
@@ -242,6 +244,12 @@ function M.migrate()
 			local n = tonumber(w.pt:match("_(%d+)$"))
 			local wd = WD[w.city] and WD[w.city][n]
 			if wd then w.eth = wd[1]; w.name = N.eth_name(wd[1], "f"); w.age = wd[2] end
+		end
+		-- 0.3.4: women you haven't met go back to the age in their photo
+		if w.kind == "pool" and w.rom and w.rom.status == "unmet" then
+			local n = tonumber(w.pt:match("_(%d+)$"))
+			local wd = WD[w.city] and WD[w.city][n]
+			if wd and w.pt:find("^w_" .. w.city .. "_") then w.age = wd[2] end
 		end
 	end
 	bind()

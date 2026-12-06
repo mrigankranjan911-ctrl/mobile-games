@@ -80,4 +80,30 @@ print(string.format("odds of ending it (her call): Delhi girlfriend, ambitious c
 	odds("delhi", "partner", "ambitious", "client") * 100, odds("delhi", "partner", "traditional") * 100,
 	odds("newyork", "partner", "ambitious", "client") * 100, odds("newyork", "partner", "homebody") * 100, odds("delhi", "wife", "homebody") * 100))
 for c, v in pairs(by) do print(string.format("  %-13s women %3d, married %4.1f%%, divorced/separated %4.1f%%", c, v.n, v.married / v.n * 100, v.apart / v.n * 100)) end
+-- second looks and invitations
+do
+	local S = sim.state()
+	R.ensure_city("mumbai")
+	local m
+	for _, w in ipairs(S.women) do if w.city == "mumbai" and R.marital(w) == "single" then m = w break end end
+	m.rom = { aff = 95, status = "partner", since = S.q - 4, last = S.q, dates = 6, nights = 3 }
+	m.persona = "romantic"
+	assert(R.can_invite(m), "a close Mumbai girlfriend can be invited")
+	local p = R.invite_odds(m)
+	local ok, txt = R.invite_delhi(m)
+	assert(type(txt) == "string" and m.invited_q == S.q)
+	assert(not R.can_invite(m) or m.city == "delhi", "once a year")
+	print(string.format("invite odds, Mumbai girlfriend at 95: %.0f%%; she %s", p * 100, ok and "came" or "said no"))
+	-- a passed profile comes back as a second look next quarter
+	local d
+	for _, w in ipairs(S.women) do if w.city == S.city and w.rom.status == "unmet" and R.age_ok(w) and not w.passed then d = w break end end
+	if d then
+		S.swipes = { q = S.q, n = 0 }
+		R.swipe(d, false)
+		assert(not R.second_look(d), "not the same quarter")
+		S.q = S.q + 1
+		assert(R.second_look(d), "back next quarter")
+		S.q = S.q - 1
+	end
+end
 print("love ok")

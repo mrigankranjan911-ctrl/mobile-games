@@ -246,11 +246,15 @@ local function staff_popup(s)
 		app.popup({ title = "Let " .. s.name .. " go?", text = "Severance is two months' pay; the team's morale dips.", buttons = {
 			{ "Let go", function() B.fire(s.id); app.save() end, style = "danger" }, { "Keep" } } })
 	end, style = "danger" })
-	if s.sex == "f" and (not s.rom or s.rom.status == "unmet") and require("game.romance").age_ok(s) then table.insert(buttons, { "Ask her out", function() app.ask_out(s) end, style = "secondary" }) end
+	local gap_note = ""
+	if s.sex == "f" and (not s.rom or s.rom.status == "unmet") then
+		if require("game.romance").age_ok(s) then table.insert(buttons, { "Ask her out", function() app.ask_out(s) end, style = "secondary" })
+		elseif s.age then gap_note = "\nShe's " .. s.age .. " and you're " .. sim.state().player.age .. ": too big a gap for her to date you." end
+	end
 	table.insert(buttons, { "Close" })
 	local market = B.salary_for(s.role, s.talent)
 	app.popup({ title = s.name, portrait = s.pt, name = s.name, text = D.ROLES[s.role].name .. " · talent " .. s.talent .. "\nSalary " .. U.money(s.salary) .. " (market " .. U.money(market) .. ")\nMorale " .. math.floor(s.morale) ..
-		(s.role == "sales" and ("\nDeals closed " .. s.deals) or "") .. ((s.ramp or 1) < 1 and "\nStill ramping up" or ""), buttons = buttons })
+		(s.role == "sales" and ("\nDeals closed " .. s.deals) or "") .. ((s.ramp or 1) < 1 and "\nStill ramping up" or "") .. gap_note, buttons = buttons })
 end
 local function team()
 	local st = sim.state()

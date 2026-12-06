@@ -65,10 +65,13 @@ function M.marital_label(w) return MARITAL_LABEL[M.marital(w)] end
 function M.ensure_city(city)
 	S.women = S.women or {}
 	S.pool_made = S.pool_made or {}
-	if S.pool_made[city] then return end
-	S.pool_made[city] = true
-	for n = 1, M.PER_CITY do
-		local tier = n <= 18 and 1 or n <= 36 and 2 or n <= 48 and 3 or 4
+	-- how many of this city's portraits are already women in the game (older saves stored true = the first 54)
+	local made = S.pool_made[city] == true and M.PER_CITY or (S.pool_made[city] or 0)
+	local have = #WD[city]
+	if made >= have then return end
+	S.pool_made[city] = have
+	for n = made + 1, have do
+		local tier = WD[city][n][3] or (n <= 18 and 1 or n <= 36 and 2 or n <= 48 and 3 or 4)
 		local per = U.pick(D.PERSONAS).id
 		if tier >= 3 and U.chance(0.5) then per = U.pick({ "glam", "party", "ambitious" }) end
 		-- her name and age come from her portrait (ethnicity and apparent age)
@@ -175,16 +178,32 @@ function M.app_profiles()
 	for _, w in ipairs(S.women) do if w.city == city and w.rom.status == "unmet" and not w.passed and M.age_ok(w) then table.insert(list, w) end end
 	return list
 end
+-- a second look: women you passed on (any time), and women who didn't match you a year or more ago
+function M.second_look(w)
+	if not w.passed then return false end
+	if (w.pass_by or "me") == "me" then return w.passed < S.q end
+	return S.q - w.passed >= 4
+end
+function M.second_profiles()
+	local city = W.city()
+	M.ensure_city(city)
+	local list = {}
+	for _, w in ipairs(S.women) do
+		if w.city == city and w.rom.status == "unmet" and M.second_look(w) and M.age_ok(w) then table.insert(list, w) end
+	end
+	return list
+end
 function M.swipes_left() if not S.swipes or S.swipes.q ~= S.q then return 8 end return 8 - S.swipes.n end
 function M.swipe(w, like)
 	S.swipes.n = S.swipes.n + 1
-	if not like then w.passed = S.q return false end
+	if not like then w.passed = S.q; w.pass_by = "me" return false end
 	local p = U.clamp(0.3 + (M.appeal() - standard(w)) / 45, 0.04, 0.92)
 	if U.chance(p) then
 		w.rom = { aff = U.irnd(8, 18), status = "met", since = S.q, last = S.q, dates = 0, nights = 0, via = "app" }
+		w.passed, w.pass_by = nil, nil
 		return true
 	end
-	w.passed = S.q
+	w.passed = S.q; w.pass_by = "her"
 	return false
 end
 
@@ -338,6 +357,55 @@ function M.night(w, protected)
 		w.preg = { stage = "conceived", q = S.q, planned = false, safe = protected }
 	end
 	return M.night_text(w)
+end
+
+-- Invite her to move to Delhi (your home). Her call: how close you are, what she'd leave behind, who she is.
+M.HOME_CITY = "delhi"
+local INVITE_ST = { dating = 0.12, fwb = 0.08, partner = 0.35, engaged = 0.6, wife = 0.85 }
+local INVITE_PER = { romantic = 0.1, free = 0.08, party = 0.04, glam = 0.02, intellectual = 0, ambitious = -0.1, homebody = -0.15, traditional = -0.05 }
+function M.can_invite(w)
+	local r = w.rom
+	if w.kind ~= "pool" or (w.city or M.HOME_CITY) == M.HOME_CITY then return false end
+	if not INVITE_ST[r.status] then return false end
+	if r.aff < 60 then return false, "Get closer first (affection 60+)." end
+	if w.invited_q and S.q - w.invited_q < 4 then return false, "You asked her " .. (S.q - w.invited_q == 0 and "this quarter" or "recently") .. ". Give it a year." end
+	return true
+end
+function M.invite_odds(w)
+	local r = w.rom
+	local p = INVITE_ST[r.status] or 0
+	p = p + (r.aff - 60) / 100
+	p = p + (INVITE_PER[w.persona or "romantic"] or 0)
+	p = p + (INDIA[w.city] and 0.1 or -0.1)                  -- Mumbai to Delhi is a move; New York to Delhi is a new life
+	if w.wants == "commitment" or w.wants == "family" then p = p + 0.05 end
+	p = p + 0.03 * require("game.life").home_tier()
+	if M.marital(w) == "married" then p = p * 0.3 end
+	return U.clamp(p, 0.03, 0.9)
+end
+function M.invite_delhi(w)
+	local r = w.rom
+	local first = w.name:match("^(%S+)") or w.name
+	local from = D.city(w.city).name
+	w.invited_q = S.q
+	r.last = S.q
+	if U.chance(M.invite_odds(w)) then
+		local was_married = M.marital(w) == "married"
+		w.from_city = w.city
+		w.city = M.HOME_CITY
+		w.moved_q = S.q
+		r.aff = math.min(100, r.aff + 6)
+		if was_married then w.marital = "separated"; M.gossip(12) end
+		sim().milestone("she_moved")
+		return true, first .. " says yes. She's packing up her life in " .. from .. " and moving to Delhi" ..
+			(was_married and ", and leaving her husband to do it." or ". She's in town from now on.")
+	end
+	r.aff = math.max(0, r.aff - 2)
+	local why = (w.persona == "ambitious") and "Her career is in " .. from .. ", and she's not giving it up."
+		or (w.persona == "homebody" or w.persona == "traditional") and "Her family and her whole life are in " .. from .. "."
+		or (r.status == "dating" or r.status == "fwb") and "It's too soon to move cities for this."
+		or not INDIA[w.city] and "Delhi is a long way from home. Maybe one day."
+		or "She thinks about it for a week, and says not now."
+	return false, first .. " says no. " .. why
 end
 
 -- exclusive / casual / proposal / wedding / break-up

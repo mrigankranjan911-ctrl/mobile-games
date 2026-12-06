@@ -235,6 +235,7 @@ M.KIND_NAME = { home = "Homes", car = "Cars", watch = "Watches", art = "Art", de
 
 M.MILESTONES.first_date = { "First date", 30 }
 M.MILESTONES.first_night = { "First night together", 30 }
+M.MILESTONES.she_moved = { "She moved cities for you", 60 }
 M.MILESTONES.first_partner = { "In a relationship", 60 }
 M.MILESTONES.married = { "Married", 150 }
 M.MILESTONES.first_child = { "A child is born", 150 }
