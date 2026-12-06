@@ -269,31 +269,74 @@ function app.preg_popup(w)
 		} })
 end
 
+-- Love: a paged grid of faces (no scrolling list), filtered by where things stand
+local lfilter, lpage = "close", 1
+local LOVE_FILTERS = {
+	{ "close", "Close", { partner = true, engaged = true, wife = true, fwb = true, dating = true } },
+	{ "met", "Just met", { met = true } },
+	{ "past", "Past", { ex = true, rejected = true } },
+}
+local PER_PAGE = 12
 local function love(y)
 	local st = sim.state()
 	local left = R.swipes_left()
 	ui.button("Open the dating app (" .. left .. " swipes left)", 24, y, 672, 76, function() app.go("swipe") end, { style = "primary", icon = "heart", enabled = left > 0 })
-	y = y + 92
-	ui.card(24, y, 672, 150)
-	local yy = y + 18
-	yy = app.kv("Your appeal", math.floor(R.appeal()) .. " (looks, charisma, glamour)", yy, C.love)
-	yy = app.kv("Gossip", math.floor(st.gossip or 0) .. (st.gossip and st.gossip >= 40 and " · people are talking" or ""), yy, (st.gossip or 0) >= 40 and C.bad or C.text)
-	ui.text("You can also meet women at the bar, gym, campus, events, the golf club and through work.", 48, yy, 624, { font = FT.tiny, color = C.dim, shadow = false })
-	y = y + 166
-	local list = R.known()
-	if #list == 0 then ui.text("No one yet.", 32, y + 10, 656, { font = FT.body, color = C.dim, shadow = false }); return y + 80 end
-	for _, w in ipairs(list) do
-		local r = w.rom
-		local off = r.status == "ex" or r.status == "rejected"
-		ui.button("", 24, y, 672, 104, function() woman_popup(w) end, { style = "card", tint = off and C.card or C.card2 })
-		ui.portrait(w.pt, 40, y + 12, 80, { name = w.name })
-		ui.text(w.name .. (w.age and (", " .. w.age) or ""), 136, y + 12, 360, { font = FT.bold, shadow = false, fit = true })
-		local ms = R.marital_label(w)
-		ui.text(STATUS[r.status] .. " · " .. R.where(w) .. (ms and (" · " .. ms) or ""), 136, y + 52, 360, { font = FT.tiny, color = off and C.faint or C.dim, shadow = false, fit = true })
-		ui.bar(510, y + 38, 160, 28, r.aff, 100, C.love, math.floor(r.aff))
-		y = y + 114
+	y = y + 88
+	local gossip = math.floor(st.gossip or 0)
+	ui.text("Appeal " .. math.floor(R.appeal()) .. "  ·  Gossip " .. gossip .. (gossip >= 40 and " (people are talking)" or ""), 32, y, 656,
+		{ font = FT.small, color = gossip >= 40 and C.bad or C.dim, fit = true })
+	y = y + 40
+	-- filters, with counts
+	local all = R.known()
+	local groups = {}
+	for _, f in ipairs(LOVE_FILTERS) do
+		local g = {}
+		for _, w in ipairs(all) do if f[3][w.rom.status] then table.insert(g, w) end end
+		groups[f[1]] = g
 	end
-	return y
+	if #groups[lfilter] == 0 then
+		for _, f in ipairs(LOVE_FILTERS) do if #groups[f[1]] > 0 then lfilter = f[1]; lpage = 1 break end end
+	end
+	local fw = 672 / #LOVE_FILTERS
+	for i, f in ipairs(LOVE_FILTERS) do
+		local on = lfilter == f[1]
+		ui.button(f[2] .. " " .. #groups[f[1]], 24 + (i - 1) * fw + 3, y, fw - 6, 52, function() lfilter = f[1]; lpage = 1; app.refresh() end,
+			{ style = on and "gold" or "card", font = FT.small, tint = not on and C.card or nil })
+	end
+	y = y + 66
+	local list = groups[lfilter]
+	if #list == 0 then
+		ui.text("No one yet. Swipe on the dating app, or meet women at the bar, gym, campus, events, the golf club and through work.", 32, y + 20, 656,
+			{ font = FT.body, color = C.dim })
+		return
+	end
+	local pages = math.max(1, math.ceil(#list / PER_PAGE))
+	lpage = U.clamp(lpage, 1, pages)
+	local cw, ch, gap = 162, 200, 8
+	for k = 1, PER_PAGE do
+		local w = list[(lpage - 1) * PER_PAGE + k]
+		if not w then break end
+		local r = w.rom
+		local col, row = (k - 1) % 4, math.floor((k - 1) / 4)
+		local x, cy = 24 + col * (cw + gap), y + row * (ch + 10)
+		local off = r.status == "ex" or r.status == "rejected"
+		local bg = off and C.card or C.card2
+		ui.button("", x, cy, cw, ch, function() woman_popup(w) end, { style = "card", tint = bg })
+		ui.portrait(w.pt, x + (cw - 100) / 2, cy + 12, 100, { name = w.name, circle = true, bg = bg, tint = off and vmath.vector4(0.6, 0.6, 0.65, 1) or nil })
+		local first = w.name:match("^(%S+)") or w.name
+		ui.text(first .. (w.age and (", " .. w.age) or ""), x + 6, cy + 118, cw - 12, { font = FT.tiny, align = "center", fit = true, color = off and C.faint or C.text })
+		local tag = (w.preg and w.preg.stage == "keeping") and "Expecting" or STATUS[r.status]
+		local ms = R.marital_label(w)
+		ui.text(tag .. (ms and (" · " .. ms) or ""), x + 6, cy + 146, cw - 12, { font = FT.tiny, align = "center", fit = true, color = C.dim })
+		ui.bar(x + 20, cy + 178, cw - 40, 8, r.aff, 100, off and C.faint or C.love)
+	end
+	-- pages
+	local py = y + 3 * (ch + 10) + 4
+	if pages > 1 then
+		ui.button("← Prev", 24, py, 170, 56, function() lpage = lpage - 1; app.refresh() end, { style = "secondary", font = FT.small, enabled = lpage > 1 })
+		ui.text("Page " .. lpage .. " of " .. pages, 200, py + 14, 320, { font = FT.small, align = "center", color = C.dim })
+		ui.button("Next →", 526, py, 170, 56, function() lpage = lpage + 1; app.refresh() end, { style = "secondary", font = FT.small, enabled = lpage < pages })
+	end
 end
 
 local function stuff(y)
@@ -350,10 +393,14 @@ app.screens.life = function()
 	ui.background()
 	app.header()
 	app.segments({ { "me", "Me" }, { "love", "Love" }, { "stuff", "Stuff" }, { "family", "Family" } }, ltab, 168, function(t) ltab = t; app.refresh() end)
-	local y0 = ui.scroll_begin("life_" .. ltab, 0, 250, 720, 910)
-	local y = y0
-	if ltab == "me" then y = me(y) elseif ltab == "love" then y = love(y) elseif ltab == "stuff" then y = stuff(y) else y = family(y) end
-	ui.scroll_end(y - y0 + 20)
+	if ltab == "love" then
+		love(250)       -- a paged grid: nothing to scroll
+	else
+		local y0 = ui.scroll_begin("life_" .. ltab, 0, 250, 720, 910)
+		local y = y0
+		if ltab == "me" then y = me(y) elseif ltab == "stuff" then y = stuff(y) else y = family(y) end
+		ui.scroll_end(y - y0 + 20)
+	end
 	app.tabbar("life")
 	app.show_toasts()
 end

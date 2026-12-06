@@ -53,7 +53,10 @@ local st0 = sim.state()
 R.ensure_city("delhi")
 st0.women[3].rom = { aff = 40, status = "dating", since = 0, last = st0.q, dates = 2, nights = 0 }
 st0.women[7].rom = { aff = 15, status = "met", since = 0, last = st0.q, dates = 0, nights = 0 }
+local SS = { "dating", "partner", "fwb", "dating", "dating" }
+for i = 10, 24 do st0.women[i].rom = { aff = 20 + i * 3, status = SS[i % 5 + 1], since = 0, last = st0.q, dates = 2, nights = 0 } end
 app.go("life"); tap("Love"); shot("life_love")
+for i = 10, 24 do st0.women[i].rom = { aff = 0, status = "unmet" } end
 app.go("swipe"); shot("swipe")
 local cityscr = require("game.scr_city")
 cityscr.spark_popup(st0.women[12]); shot("spark"); close_popups()

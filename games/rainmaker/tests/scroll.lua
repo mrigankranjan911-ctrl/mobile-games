@@ -42,13 +42,18 @@ local function check(name, id, x, from, to)
 	assert(max > 0, name .. ": nothing to scroll")
 	assert(math.abs(moved - math.min(max, from - to)) < 2, name .. ": the list didn't follow the finger")
 end
+-- Love is a paged grid now: 14 women in "Just met"/"Close" filters, pages work, a tap opens her card
+for i = 15, 40 do st.women[i].rom = { aff = 10 + i, status = "met", since = 0, last = st.q, dates = 0, nights = 0 } end
 app.go("life"); for _, b in ipairs(ui._buttons()) do if b.label == "Love" then b.cb() break end end
-check("life love", "life_love", 360, 900, 600)
-check("life love row", "life_love", 200, 700, 400)
--- a tap on a row still opens her card; a drag that starts on a row doesn't
-app.go("life"); for _, b in ipairs(ui._buttons()) do if b.label == "Love" then b.cb() break end end
-ui.scrolls.life_love.off = 0; app.refresh()
-ui.on_input(act(200, 700, true, false)); t = t + 0.1; ui.on_input(act(200, 700, false, true))
-assert(app.has_popup(), "tapping a row should open her card")
+local function btn(prefix) for _, b in ipairs(ui._buttons()) do if b.label:sub(1, #prefix) == prefix and b.enabled then return b end end end
+btn("Just met").cb()
+assert(btn("Next"), "a second page")
+btn("Next").cb(); btn("Next").cb()
+assert(not btn("Next"), "three pages of 12 for 36 women")
+for _, b in ipairs(ui._buttons()) do if b.label == "" and b.enabled then b.cb() break end end
+assert(app.has_popup(), "tapping a face opens her card")
 while app.has_popup() do app.close_popup() end
+-- the other lists still scroll with the finger
+st.player.points = 0
+app.go("help"); check("help", "help", 360, 900, 600)
 print("scroll ok")
