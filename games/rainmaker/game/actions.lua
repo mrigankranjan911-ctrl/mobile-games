@@ -428,9 +428,9 @@ for _, dt in ipairs(D.DATES) do
 		end })
 end
 for _, a in ipairs({
-	{ id = "invite", place = "home", label = "Invite someone over", target = "night",
-		desc = function() return "Dinner at yours, and maybe more. Your home: " .. L.home_name() .. "." end,
-		run = function(w) sim().stress(-10); return { text = R.night(w), mood = "love", woman = w } end },
+	{ id = "invite", place = "home", label = "Spend the night with someone", target = "night", free = true,
+		desc = function() return "Takes no time slot. Once a quarter with each woman you're seeing. Your home: " .. L.home_name() .. "." end,
+		run = function(w) return { night = w } end },
 	{ id = "child", place = "home", label = "Try for a child", target = "family_lover",
 		when = function() return R.partner_of() ~= nil, "You need a partner or a wife" end,
 		desc = function() return "Start a family." end,
@@ -460,7 +460,7 @@ function M.available(a)
 	end
 	local cost = a.cost and a.cost() or 0
 	if not sim().can_pay(cost) then return false, "Costs " .. U.money(cost) end
-	if sim().slots_left() <= 0 then return false, "No time left this quarter" end
+	if not a.free and sim().slots_left() <= 0 then return false, "No time left this quarter" end
 	return true
 end
 
@@ -506,7 +506,7 @@ function M.targets(a)
 		for _, w in ipairs(R.known()) do
 			local st = w.rom.status
 			local ok = st ~= "ex" and st ~= "rejected"
-			if a.target == "night" then ok = ok and R.can_night(w) end
+			if a.target == "night" then ok = ok and R.night_ready(w) end
 			if a.target == "family_lover" then ok = st == "partner" or st == "engaged" or st == "wife" end
 			-- you can only take out someone who is in this city
 			if ok and (w.city or "delhi") ~= (s.city or "delhi") and w.kind == "pool" then ok = false end
@@ -536,7 +536,7 @@ function M.run(a, target)
 	local cost = a.cost and a.cost() or 0
 	sim().pay(cost)
 	local r = a.run(target) or {}
-	if r.refund then return r end
+	if r.refund or a.free then return r end
 	sim().use_slot()
 	sim().xp(3)
 	-- now and then, someone catches your eye

@@ -29,6 +29,38 @@ local BIOS = {
 local WANTS_BY = { romantic = { "commitment", "family" }, ambitious = { "status", "intellect" }, free = { "fun" }, homebody = { "security", "family" },
 	party = { "fun", "status" }, intellectual = { "intellect", "commitment" }, traditional = { "family", "commitment" }, glam = { "status", "fun" } }
 
+-- Marital status (0.3.1). Shares are our calibration of regional patterns, not survey figures:
+-- India marries young and rarely divorces, so among women of 18-40 you meet, more are married and
+-- few are divorced; the US, UK and Australia marry later and divorce far more. "Married" here means
+-- married to someone else: she can see you, but she can't marry you unless she leaves her husband.
+local MARITAL = {
+	delhi = { 0.10, 0.03 }, mumbai = { 0.09, 0.04 }, bengaluru = { 0.08, 0.03 },
+	newyork = { 0.06, 0.07 }, losangeles = { 0.06, 0.08 }, sanfrancisco = { 0.05, 0.06 },
+	london = { 0.06, 0.06 }, melbourne = { 0.07, 0.06 },
+}
+local INDIA = { delhi = true, mumbai = true, bengaluru = true }
+function M.in_india(w) return INDIA[w.city or S.city or "delhi"] == true end
+-- set once per woman: nil until asked, then "single", "married", "separated" or "divorced"
+function M.marital(w)
+	if w.marital then return w.marital end
+	if w.kind == "pool" and w.city and S.women then
+		M.assign_marital(w.city)
+		if w.marital then return w.marital end
+	end
+	local m = MARITAL[w.city or "delhi"] or MARITAL.delhi
+	local age = w.age or 30
+	local x = math.random()
+	-- older women are likelier to have married, and only women who have been married can be divorced
+	local married = m[1] * (age >= 30 and 1.5 or age >= 25 and 1.0 or 0.3)
+	local apart = m[2] * (age >= 32 and 1.6 or age >= 26 and 1.0 or 0)
+	if x < married then w.marital = "married"
+	elseif x < married + apart then w.marital = U.chance(0.4) and "separated" or "divorced"
+	else w.marital = "single" end
+	return w.marital
+end
+local MARITAL_LABEL = { married = "Married", separated = "Separated", divorced = "Divorced" }
+function M.marital_label(w) return MARITAL_LABEL[M.marital(w)] end
+
 -- the dating pool for a city (made the first time you need it). Portraits w_<city>_<n> come from art pack v1, thread 3.
 function M.ensure_city(city)
 	S.women = S.women or {}
@@ -44,6 +76,36 @@ function M.ensure_city(city)
 		table.insert(S.women, { id = W.nid("w"), name = N.eth_name(wd[1], "f"), eth = wd[1], age = wd[2], city = city, persona = per,
 			wants = U.pick(WANTS_BY[per]), tier = tier, pt = string.format("w_%s_%02d", city, n), kind = "pool",
 			bio = U.pick(BIOS[per]), rom = { aff = 0, status = "unmet" } })
+	end
+	M.assign_marital(city)
+end
+-- exact shares per city's pool: older women likelier to be married, only 26+ divorced or separated
+function M.assign_marital(city)
+	local m = MARITAL[city] or MARITAL.delhi
+	local list = {}
+	for _, w in ipairs(S.women) do if w.city == city and w.kind == "pool" and not w.marital then table.insert(list, w) end end
+	local n = #list
+	local function draw(count, weight)
+		for _ = 1, count do
+			local tot = 0
+			for _, w in ipairs(list) do if not w.marital then tot = tot + weight(w) end end
+			if tot <= 0 then return end
+			local x = math.random() * tot
+			for _, w in ipairs(list) do
+				if not w.marital then
+					x = x - weight(w)
+					if x <= 0 and weight(w) > 0 then w.marital = "__pick"; break end
+				end
+			end
+			for _, w in ipairs(list) do if w.marital == "__pick" then w.marital = "picked" end end
+		end
+	end
+	draw(math.floor(m[1] * n + 0.5), function(w) return w.age >= 30 and 3 or w.age >= 25 and 2 or 0.3 end)
+	for _, w in ipairs(list) do if w.marital == "picked" then w.marital = "married" end end
+	draw(math.floor(m[2] * n + 0.5), function(w) return w.age >= 32 and 2 or w.age >= 26 and 1 or 0 end)
+	for _, w in ipairs(list) do
+		if w.marital == "picked" then w.marital = U.chance(0.4) and "separated" or "divorced"
+		elseif not w.marital then w.marital = "single" end
 	end
 end
 
@@ -188,15 +250,94 @@ function M.date(w, kind)
 end
 
 function M.can_night(w) local r = w.rom; return r and (r.status == "dating" or r.status == "partner" or r.status == "fwb" or r.status == "engaged" or r.status == "wife") and r.aff >= 45 end
-function M.night(w)
+-- a night together costs no time slot, but it's once a quarter with each woman, and she has to be in town
+function M.night_ready(w)
+	if not M.can_night(w) then return false, "Not yet: get closer first." end
+	if w.rom.night_q == S.q then return false, "You were together already this quarter." end
+	if w.kind == "pool" and (w.city or "delhi") ~= (S.city or "delhi") then return false, "She's in " .. D.city(w.city).name .. "." end
+	return true
+end
+
+-- fade to black: what the night was like (no two the same in a row)
+local NIGHTS = {
+	"Dinner runs late, the wine runs out, and somewhere between the second song and the third, neither of you is talking any more.",
+	"{name} kicks off her heels at the door and says she's only staying for one drink. She stays for breakfast.",
+	"The city hums outside the window. Inside it's just the two of you, and then the lights go out.",
+	"She laughs at your terrible playlist, steals your shirt and doesn't give it back. The rest of the night is nobody's business.",
+	"You meant to ask about her week. You don't get very far.",
+	"Rain on the glass, a blanket on the floor, and {name} pulling you down beside her.",
+	"She traces the line of your jaw and says, \"You think too much.\" You stop thinking.",
+	"Morning comes too soon. {name} is asleep on your shoulder and you don't want to move.",
+	"She makes chai at two in the morning and won't say how she takes it. Then she makes you forget about the chai.",
+	"Slow and unhurried, the way nights go when nobody has anywhere to be.",
+	"Her place this time: fairy lights, too many cushions and a cat that judges you. You stay anyway.",
+	"She says she has an early meeting. She misses it.",
+	"Something expensive in two glasses, the balcony, and the long, quiet kiss that ends the evening and starts the night.",
+	"You wake at four and find her watching you. \"Go back to sleep,\" she whispers. Neither of you does.",
+	"Tangled sheets, an alarm you both ignore, and a breakfast neither of you has time for.",
+	"Your phone buzzes all night with work. You leave it face down. Some things can wait.",
+	"Later, she rests her head on your chest and tells you something she's never told anyone.",
+	"It's easy with {name}: no games, no hurry. Just the two of you and a long night.",
+	"Her lipstick on your collar, your watch on her wrist. You'll sort out what's whose in the morning.",
+	"She dances barefoot in your kitchen to a song only she can hear, then takes your hand and leads you away from it.",
+}
+local NIGHTS_INDIA = {
+	"She puts on an old Kishore Kumar song and pulls you up to dance. You never make it to the end of the song.",
+	"Monsoon outside, the power flickers, and {name} lights a single candle. It's enough.",
+}
+local NIGHTS_WEST = {
+	"She puts on Sinatra, mock-serious, and pulls you up to dance. You never make it to the end of the song.",
+	"Takeout boxes on the floor, a film neither of you is watching, and {name}'s feet in your lap. Then not.",
+}
+local NIGHTS_LUX = {
+	"The city lies under your windows like a jewellery box. {name} stops looking at it after a while.",
+	"Your housekeeper has the night off. {name} approves of the arrangement.",
+}
+local NIGHTS_MARRIED = {
+	"{name} switches her phone off before she comes in. Neither of you mentions her husband.",
+	"She has to be home before his flight lands. You make the hours count.",
+	"She takes off her ring and puts it in her purse without a word. You both pretend you didn't see.",
+}
+local NIGHTS_WIFE = {
+	"No reservations, no dressing up: just you and your wife, an early night, and the door locked.",
+	"Years in, and {name} can still make you forget the office in a single look.",
+}
+function M.night_text(w)
+	local pool = {}
+	local function add(t) for _, x in ipairs(t) do table.insert(pool, x) end end
+	add(NIGHTS)
+	add(M.in_india(w) and NIGHTS_INDIA or NIGHTS_WEST)
+	if require("game.life").home_tier() >= 3 then add(NIGHTS_LUX) end
+	if M.marital(w) == "married" then add(NIGHTS_MARRIED); add(NIGHTS_MARRIED) end
+	if w.rom.status == "wife" then add(NIGHTS_WIFE); add(NIGHTS_WIFE) end
+	local t
+	for _ = 1, 6 do
+		t = U.pick(pool)
+		if t ~= S.last_night then break end
+	end
+	S.last_night = t
+	return (t:gsub("{name}", w.name:match("^(%S+)") or w.name))
+end
+
+-- protected: with a condom (1% chance of a pregnancy) or without (5%)
+M.PREG_RAW, M.PREG_SAFE = 0.05, 0.01
+function M.night(w, protected)
 	local r = w.rom
 	local home = require("game.life").home_tier()
 	r.aff = U.clamp(r.aff + 4 + home, 0, 100)
 	r.nights = (r.nights or 0) + 1
 	r.last = S.q
+	r.night_q = S.q
 	M.cheating_check(w)
 	if w.role and S.co then M.gossip(4) end
-	return "You spend the night together."
+	if M.marital(w) == "married" then M.gossip(3) end
+	sim().stress(-8)
+	sim().milestone("first_night")
+	-- she won't know for a few weeks: the news comes at the end of the quarter
+	if not w.preg and U.chance(protected and M.PREG_SAFE or M.PREG_RAW) then
+		w.preg = { stage = "conceived", q = S.q, planned = false, safe = protected }
+	end
+	return M.night_text(w)
 end
 
 -- exclusive / casual / proposal / wedding / break-up
@@ -208,6 +349,11 @@ function M.wife()
 end
 function M.ask_exclusive(w)
 	local r = w.rom
+	if M.marital(w) == "married" then
+		if r.aff < 70 then return false, "She's married. Whatever this is, she isn't ready to call it anything." end
+		r.status = "partner"; r.since = S.q
+		return true, "She's still married, but she says you're the one she wants. It's an affair now, a serious one."
+	end
 	if w.wants == "fun" then return false, "She likes what you have, but she isn't looking for anything serious." end
 	if r.aff < 55 then return false, "Too soon. She wants to know you better first." end
 	r.status = "partner"; r.since = S.q
@@ -225,6 +371,9 @@ function M.wedding_cost(w) return ({ 15, 60, 250, 1000 })[w.tier or 2] + require
 function M.propose(w)
 	local r = w.rom
 	if M.wife() then return false, "You're already married." end
+	local ms = M.marital(w)
+	if ms == "married" then return false, "She's married to someone else. Unless she leaves him, she can't marry you." end
+	if ms == "separated" then return false, "She's separated, not divorced. She can't marry again until her divorce comes through." end
 	if r.status ~= "partner" or r.aff < 75 or S.q - (r.since or S.q) < 2 then return false, "She isn't ready. Be together longer, and closer." end
 	if U.chance(0.75 + (r.aff - 75) / 100) then
 		r.status = "engaged"
@@ -273,17 +422,106 @@ function M.cheating_check(w)
 	if p and p ~= w then M.gossip(6) end
 end
 
+-- a woman with news you haven't talked through yet
+function M.pending_news()
+	for _, w in ipairs(M.known()) do if w.preg and w.preg.stage == "news" then return w end end
+end
+-- who is expecting your child (she's decided to keep it)
+function M.expecting()
+	local out = {}
+	for _, w in ipairs(M.known()) do if w.preg and w.preg.stage == "keeping" then table.insert(out, w) end end
+	return out
+end
 function M.try_child(w)
-	S.family = S.family or { kids = {} }
-	if S.family.pregnant then return "She's already expecting." end
+	if w.preg then return "She's already expecting." end
 	if U.chance(0.4) then
-		S.family.pregnant = { by = w.id, due = S.q + 3 }
+		w.preg = { stage = "keeping", q = S.q, due = S.q + 3, planned = true }
 		return "She's pregnant! The baby is due in three quarters."
 	end
 	return "Not this time."
 end
 
+-- Unplanned: how likely she is to end the pregnancy. It is her decision; what you say moves it a little.
+-- Region matters (in India a child outside marriage is a far bigger deal than in the West), and so does
+-- who she is: a high-flying professional or a student has more to lose than a homemaker who wants a family.
+local ST_BASE = { wife = 0.06, engaged = 0.18, partner = 0.32, fwb = 0.5, dating = 0.5, met = 0.5 }
+local PER_TERM = { ambitious = 0.18, glam = 0.1, free = 0.08, party = 0.06, intellectual = 0.04, romantic = -0.08, homebody = -0.14, traditional = -0.22 }
+function M.end_odds(w, wish)
+	local r = w.rom
+	local wed = r.status == "wife"
+	local p = ST_BASE[r.status] or 0.5
+	if M.marital(w) == "married" then p = 0.55 end
+	if not wed then p = p + (M.in_india(w) and 0.22 or -0.06)
+	elseif M.in_india(w) then p = p - 0.03 end
+	p = p + (PER_TERM[w.persona or "romantic"] or 0)
+	if w.kind == "client" or w.kind == "investor" or w.role then p = p + 0.12 + ((w.sen or 0) >= 3 and 0.06 or 0) end
+	if w.student or (w.age or 30) < 24 then p = p + 0.15 end
+	if (w.age or 30) >= 35 then p = p - 0.12 end
+	if w.wants == "family" then p = p - 0.15 elseif w.wants == "commitment" then p = p - 0.05 end
+	if wish == "keep" then p = p - 0.15 elseif wish == "end" then p = p + 0.18 end
+	return U.clamp(p, 0.03, 0.95)
+end
+
+-- the talk. wish: "keep" (you'd like to keep it), "open" (her call, you'll support her), "end" (you're not ready)
+function M.preg_talk(w, wish)
+	local r = w.rom
+	local first = w.name:match("^(%S+)") or w.name
+	sim().stress(6)
+	local ends = U.chance(M.end_odds(w, wish))
+	if ends then
+		w.preg = nil
+		local d = wish == "open" and 5 or wish == "end" and 2 or -6
+		r.aff = U.clamp(r.aff + d, 0, 100)
+		r.last = S.q
+		local why = (w.kind == "client" or w.kind == "investor" or w.role) and "Her career is at a point she won't risk."
+			or (w.student or (w.age or 30) < 24) and "She's young, and she isn't ready to be a mother."
+			or (r.status ~= "wife" and M.in_india(w)) and "Not like this, she says, not outside a marriage. Not here."
+			or "She's thought about it hard, and it isn't the right time."
+		local how = wish == "keep" and " You'd hoped otherwise, and she knows it. It sits between you for a while."
+			or wish == "open" and " You stood by her, and she won't forget that."
+			or " You were honest with each other. It was a hard few weeks."
+		return first .. " decides not to go ahead with the pregnancy. " .. why .. how, "bad"
+	end
+	-- she keeps the baby
+	r.last = S.q
+	if wish == "end" then
+		r.aff = U.clamp(r.aff - 15, 0, 100)
+	else
+		r.aff = U.clamp(r.aff + (wish == "keep" and 10 or 6), 0, 100)
+	end
+	if M.marital(w) == "married" then
+		if U.chance(0.5) then
+			w.marital = "separated"
+			r.status = "partner"; r.since = S.q
+			w.preg.stage = "keeping"; w.preg.due = w.preg.q + 3
+			M.gossip(20)
+			return first .. " is keeping the baby, and she's leaving her husband. It will be all over town by the weekend.", "love"
+		end
+		w.preg = nil
+		r.status = "ex"
+		M.gossip(8)
+		return first .. " is keeping the baby, and staying with her husband. She asks you never to contact her again. The child will grow up as his.", "bad"
+	end
+	w.preg.stage = "keeping"; w.preg.due = w.preg.q + 3
+	local tail
+	if r.status == "wife" then tail = "You're going to be a father."
+	elseif wish == "end" then tail = "She's keeping it, with or without you. Things are strained."
+	elseif M.in_india(w) then tail = "There'll be talk: a baby outside marriage still raises eyebrows here. Her family wants to know your intentions."
+	else tail = "Plenty of couples here don't marry first. You're going to be a father." end
+	return first .. " is keeping the baby. It's due " .. U.qname(w.preg.due) .. ". " .. tail, "love"
+end
+
 ------------------------------------------------------------------ the quarter
+-- older saves kept one pregnancy on the family; move it to the mother
+function M.migrate()
+	local fam = S.family
+	if fam and fam.pregnant then
+		local w = M.find(fam.pregnant.by)
+		if w and not w.preg then w.preg = { stage = "keeping", q = fam.pregnant.due - 3, due = fam.pregnant.due, planned = true } end
+		fam.pregnant = nil
+	end
+end
+
 function M.quarter_end(rep)
 	local ev = {}
 	S.family = S.family or { kids = {} }
@@ -337,15 +575,50 @@ function M.quarter_end(rep)
 		W.news("Gossip pages: " .. S.player.name .. "'s complicated love life.", "bad")
 	end
 	S.gossip = math.max(0, (S.gossip or 0) - 4)
-	-- babies
+	-- babies, and news of babies
 	local fam = S.family
-	if fam.pregnant and S.q >= fam.pregnant.due then
-		local sex = U.chance(0.5) and "f" or "m"
-		local first = U.pick(N.REGIONS.delhi[sex == "f" and 2 or 1])
-		table.insert(fam.kids, { name = first, sex = sex, born = S.q })
-		fam.pregnant = nil
-		table.insert(ev, "A " .. (sex == "f" and "daughter" or "son") .. ", " .. first .. ", is born!")
-		sim().milestone("first_child")
+	for _, w in ipairs(M.known()) do
+		local pr = w.preg
+		if pr and pr.stage == "conceived" and S.q > pr.q then
+			pr.stage = "news"
+		elseif pr and pr.stage == "keeping" and S.q >= pr.due then
+			local sex = U.chance(0.5) and "f" or "m"
+			local first
+			if w.eth then first = N.eth_name(w.eth, sex):match("^(%S+)") end
+			first = first or U.pick(N.REGIONS.delhi[sex == "f" and 2 or 1])
+			local wed = w.rom.status == "wife"
+			table.insert(fam.kids, { name = first, sex = sex, born = S.q, mother = w.name, mother_id = w.id, wed = wed })
+			w.preg = nil
+			table.insert(ev, "A " .. (sex == "f" and "daughter" or "son") .. ", " .. first .. ", is born to " .. (wed and "you and " or "") .. w.name .. "!")
+			sim().milestone("first_child")
+			if not wed then
+				M.gossip(M.in_india(w) and 12 or 3)
+				if M.in_india(w) then S.player.reputation = math.max(0, S.player.reputation - 4) end
+			end
+		end
+	end
+	-- marriages that change: an affair that becomes everything, a divorce that comes through, a husband who finds out
+	for _, w in ipairs(M.known()) do
+		local r, ms = w.rom, w.marital
+		if r.status ~= "ex" and r.status ~= "rejected" then
+			if ms == "married" and r.status == "partner" and r.aff >= 85 and U.chance(0.1) then
+				w.marital = "separated"
+				table.insert(ev, w.name .. " has left her husband. For you.")
+				M.gossip(12)
+			elseif ms == "separated" and U.chance(0.25) then
+				w.marital = "divorced"
+				table.insert(ev, w.name .. "'s divorce has come through. She's free to marry again.")
+			elseif ms == "married" and r.last == S.q and U.chance(0.08) then
+				r.aff = math.max(0, r.aff - 30)
+				M.gossip(10)
+				if r.aff < 30 or U.chance(0.4) then
+					r.status = "ex"
+					table.insert(ev, w.name .. "'s husband found out. She's ended it with you.")
+				else
+					table.insert(ev, w.name .. "'s husband found out. There was a scene; she's still seeing you, but it's a mess.")
+				end
+			end
+		end
 	end
 	if #ev > 0 then rep.love = ev end
 end

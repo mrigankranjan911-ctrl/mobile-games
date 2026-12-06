@@ -234,6 +234,7 @@ function M.item(id) for _, e in ipairs(M.ITEMS) do if e.id == id then return e e
 M.KIND_NAME = { home = "Homes", car = "Cars", watch = "Watches", art = "Art", design = "Interiors", jet = "Jets & yachts", collect = "Memorabilia", style = "Style" }
 
 M.MILESTONES.first_date = { "First date", 30 }
+M.MILESTONES.first_night = { "First night together", 30 }
 M.MILESTONES.first_partner = { "In a relationship", 60 }
 M.MILESTONES.married = { "Married", 150 }
 M.MILESTONES.first_child = { "A child is born", 150 }

@@ -191,15 +191,20 @@ function app.woman_popup(w)
 	local st = sim.state()
 	local p = R.persona(w)
 	local r = w.rom
-	local lines = { (w.age and (w.age .. " · ") or "") .. R.where(w) .. " · " .. D.city(w.city or "delhi").name,
+	local ms = R.marital_label(w)
+	local lines = { (w.age and (w.age .. " · ") or "") .. R.where(w) .. " · " .. D.city(w.city or "delhi").name .. (ms and (" · " .. ms) or ""),
 		p.name .. ": " .. p.text, "Wants: " .. D.WANTS[w.wants or "fun"],
 		STATUS[r.status] .. " · affection " .. math.floor(r.aff) .. " · dates " .. (r.dates or 0),
 		R.chance_line(w) .. "." }
-	table.insert(lines, "\nTake her out from the Restaurant, Lounge Bar, Convention Centre, Luxury Mile or Airport; invite her over from Home.")
+	if w.preg and w.preg.stage == "keeping" then table.insert(lines, "Expecting your child: due " .. U.qname(w.preg.due) .. ".") end
+	table.insert(lines, "\nTake her out from the Restaurant, Lounge Bar, Convention Centre, Luxury Mile or Airport. A night together takes no time slot.")
 	local buttons = {}
 	if r.status ~= "ex" and r.status ~= "rejected" then
 		if (r.texted or -1) < st.q then
 			table.insert(buttons, { "Message her", function() r.texted = st.q; r.aff = math.min(100, r.aff + 3); r.last = st.q; app.save(); sim.toast(w.name .. " replied with a smile.", "love") end })
+		end
+		if R.night_ready(w) then
+			table.insert(buttons, { "Spend the night", function() app.night_flow(w) end, style = "secondary" })
 		end
 		if r.status == "dating" then
 			table.insert(buttons, { "Ask her to be exclusive", function() local ok, m = R.ask_exclusive(w); app.save(); app.msg(m, ok and "love" or nil) end, style = "secondary" })
@@ -228,6 +233,42 @@ function app.woman_popup(w)
 end
 local woman_popup = app.woman_popup
 
+-- a night together: no time slot, protection is your call
+function app.night_flow(w)
+	local first = w.name:match("^(%S+)") or w.name
+	app.popup({ title = "Tonight", portrait = w.pt, name = w.name, mood = "love",
+		text = first .. " is staying over.",
+		buttons = {
+			{ "Use a condom", function()
+				local t = R.night(w, true); app.save()
+				app.popup({ title = first, portrait = w.pt, name = w.name, mood = "love", text = t, buttons = { { "Good night" } } })
+			end },
+			{ "Go without", function()
+				local t = R.night(w, false); app.save()
+				app.popup({ title = first, portrait = w.pt, name = w.name, mood = "love", text = t, buttons = { { "Good night" } } })
+			end, style = "secondary" },
+			{ "Not tonight", nil, style = "secondary" },
+		} })
+end
+
+-- she's pregnant: the conversation
+function app.preg_popup(w)
+	local first = w.name:match("^(%S+)") or w.name
+	local r = w.rom
+	local who
+	if r.status == "wife" then who = "Your wife has news."
+	elseif R.marital(w) == "married" then who = "She's married, and the baby is yours. She's frightened."
+	elseif r.status == "partner" or r.status == "engaged" then who = "It wasn't planned."
+	else who = "You haven't been seeing each other long. Neither of you planned this." end
+	app.popup({ title = first .. " is pregnant", portrait = w.pt, name = w.name, mood = "love",
+		text = who .. " She wants to talk about what happens next. It's her decision, but she wants to know where you stand.",
+		buttons = {
+			{ "\"I'd love us to keep it.\"", function() local t, m = R.preg_talk(w, "keep"); app.save(); app.msg(t, m, first) end },
+			{ "\"It's your call. I'm with you either way.\"", function() local t, m = R.preg_talk(w, "open"); app.save(); app.msg(t, m, first) end, style = "secondary" },
+			{ "\"I'm not ready. Would you consider not going ahead?\"", function() local t, m = R.preg_talk(w, "end"); app.save(); app.msg(t, m, first) end, style = "secondary" },
+		} })
+end
+
 local function love(y)
 	local st = sim.state()
 	local left = R.swipes_left()
@@ -247,7 +288,8 @@ local function love(y)
 		ui.button("", 24, y, 672, 104, function() woman_popup(w) end, { style = "card", tint = off and C.card or C.card2 })
 		ui.portrait(w.pt, 40, y + 12, 80, { name = w.name })
 		ui.text(w.name .. (w.age and (", " .. w.age) or ""), 136, y + 12, 360, { font = FT.bold, shadow = false, fit = true })
-		ui.text(STATUS[r.status] .. " · " .. R.where(w), 136, y + 52, 360, { font = FT.tiny, color = off and C.faint or C.dim, shadow = false, fit = true })
+		local ms = R.marital_label(w)
+		ui.text(STATUS[r.status] .. " · " .. R.where(w) .. (ms and (" · " .. ms) or ""), 136, y + 52, 360, { font = FT.tiny, color = off and C.faint or C.dim, shadow = false, fit = true })
 		ui.bar(510, y + 38, 160, 28, r.aff, 100, C.love, math.floor(r.aff))
 		y = y + 114
 	end
@@ -287,8 +329,8 @@ local function family(y)
 		ui.text("Not married.", 48, y + 40, 600, { font = FT.body, color = C.dim, shadow = false })
 	end
 	y = y + 136
-	if fam.pregnant then
-		ui.text("A baby is on the way: due " .. U.qname(fam.pregnant.due) .. ".", 32, y, 656, { font = FT.body, color = C.love, shadow = false })
+	for _, m in ipairs(R.expecting()) do
+		ui.text("A baby is on the way with " .. m.name .. ": due " .. U.qname(m.preg.due) .. ".", 32, y, 656, { font = FT.body, color = C.love, shadow = false })
 		y = y + 48
 	end
 	y = app.section("Children", y)
@@ -296,7 +338,7 @@ local function family(y)
 	for _, k in ipairs(fam.kids) do
 		local age = math.floor((st.q - k.born) / 4)
 		ui.card(24, y, 672, 70)
-		ui.text(k.name .. " · " .. (k.sex == "f" and "daughter" or "son") .. " · " .. (age == 0 and "baby" or (age .. " years old")), 48, y + 20, 620, { font = FT.bold, shadow = false })
+		ui.text(k.name .. " · " .. (k.sex == "f" and "daughter" or "son") .. " · " .. (age == 0 and "baby" or (age .. " years old")) .. (k.mother and (" · with " .. k.mother) or ""), 48, y + 20, 620, { font = FT.bold, shadow = false, fit = true })
 		y = y + 80
 	end
 	ui.text("Spend Family time at Home: it keeps your marriage strong and your stress low.", 32, y + 10, 656, { font = FT.tiny, color = C.dim, shadow = false })
@@ -334,7 +376,8 @@ app.screens.swipe = function()
 	ui.card(40, 150, 640, 860, C.card2)
 	ui.portrait(w.pt, 70, 180, 580, { name = w.name })
 	ui.text(w.name .. ", " .. w.age, 70, 780, 580, { font = FT.title, shadow = false, fit = true })
-	ui.text(p.name .. " · " .. D.TIERS[w.tier], 70, 840, 580, { font = FT.body, color = C.love, shadow = false, fit = true })
+	local ms = R.marital_label(w)
+	ui.text(p.name .. " · " .. D.TIERS[w.tier] .. (ms and (" · " .. ms) or ""), 70, 840, 580, { font = FT.body, color = C.love, shadow = false, fit = true })
 	ui.text("\"" .. w.bio .. "\"", 70, 884, 580, { font = FT.small, color = C.text, shadow = false })
 	ui.text("Wants: " .. D.WANTS[w.wants] .. " · " .. R.chance_line(w), 70, 950, 580, { font = FT.tiny, color = C.dim, shadow = false, fit = true })
 	ui.button("Pass", 60, 1060, 280, 100, function() R.swipe(w, false); app.save(); app.refresh() end, { style = "secondary", font = FT.head })

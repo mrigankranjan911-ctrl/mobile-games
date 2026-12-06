@@ -8,6 +8,7 @@ local L = require("game.life")
 local B = require("game.biz")
 local U = require("game.util")
 math.randomseed(3)
+local nights, news, kept, ended = 0, 0, 0, 0
 for run = 1, 30 do
 	sim.new_game({ school = "elite", ug = "bba", ug_tier = "foreign", mba = "foreign", seed = run })
 	local s = sim.state()
@@ -22,8 +23,15 @@ for run = 1, 30 do
 				local t = nil
 				if a.target then local ts = A.targets(a); if #ts > 0 then t = ts[1].value end end
 				if not a.target or t then
+					local slots = sim.slots_left()
 					local r = A.run(a, t)
 					if r.shop then L.buy(U.pick({ "c2", "h1", "w2", "s1", "a1" })) end
+					if r.night then
+						assert(sim.slots_left() == slots, "a night must not use a slot")
+						local txt = R.night(r.night, math.random() < 0.5)
+						assert(type(txt) == "string" and #txt > 20 and not txt:find("{name}"), "night text")
+						nights = nights + 1
+					end
 				end
 			end
 		end
@@ -40,8 +48,36 @@ for run = 1, 30 do
 		end
 		for _, c in ipairs(s.contacts) do if c.sex == "f" and not c.rom then R.ask_out(c) break end end
 		sim.end_quarter()
+		-- the talk, whenever there's news
+		while R.pending_news() do
+			local w = R.pending_news()
+			local wish = U.pick({ "keep", "open", "end" })
+			local t = R.preg_talk(w, wish)
+			news = news + 1
+			if w.preg then kept = kept + 1 else ended = ended + 1 end
+			assert(not (w.preg and w.preg.stage == "news"))
+		end
 	end
 	io.write(string.format("run %2d: known %2d, wife %s, kids %d, gossip %3d, items %d, glamour %3d, looks %3d, savings %s\n", run, #R.known(),
 		R.wife() and R.wife().name or "-", #s.family.kids, math.floor(s.gossip), #s.player.items, math.floor(L.glamour()), math.floor(s.player.looks), U.money(s.player.savings)))
 end
+print(string.format("nights %d, pregnancies told %d (%.1f%% of nights), kept %d, ended %d", nights, news, news / math.max(1, nights) * 100, kept, ended))
+-- marital status shares by city in the pools that were made
+local by = {}
+for _, w in ipairs(sim.state().women) do
+	local c = by[w.city] or { n = 0, married = 0, apart = 0 }
+	by[w.city] = c
+	c.n = c.n + 1
+	local m = R.marital(w)
+	if m == "married" then c.married = c.married + 1 elseif m ~= "single" then c.apart = c.apart + 1 end
+end
+-- and the odds model, for a few kinds of women
+local function odds(city, status, persona, kind, age, wish)
+	local w = { city = city, rom = { status = status }, persona = persona, kind = kind or "pool", age = age or 28, marital = "single", wants = "fun" }
+	return R.end_odds(w, wish or "open")
+end
+print(string.format("odds of ending it (her call): Delhi girlfriend, ambitious client %.0f%%; Delhi girlfriend, traditional %.0f%%; NY girlfriend, ambitious client %.0f%%; NY girlfriend, homebody %.0f%%; Delhi wife, homebody %.0f%%",
+	odds("delhi", "partner", "ambitious", "client") * 100, odds("delhi", "partner", "traditional") * 100,
+	odds("newyork", "partner", "ambitious", "client") * 100, odds("newyork", "partner", "homebody") * 100, odds("delhi", "wife", "homebody") * 100))
+for c, v in pairs(by) do print(string.format("  %-13s women %3d, married %4.1f%%, divorced/separated %4.1f%%", c, v.n, v.married / v.n * 100, v.apart / v.n * 100)) end
 print("love ok")

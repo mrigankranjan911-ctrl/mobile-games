@@ -93,6 +93,19 @@ for _, t in ipairs({ "Pipeline", "Team", "Offer", "Money", "Funds" }) do
 end
 -- a negotiation
 for _, d in ipairs(st.co.deals) do d.ready = true; app.go("negotiate", { deal = d.id }); shot("negotiate"); break end
+-- a night, and news
+local R = require("game.romance")
+local w0 = st.women[3]
+w0.rom = { aff = 70, status = "partner", since = st.q - 2, last = st.q, dates = 5, nights = 1 }
+w0.city = st.city
+close_popups(); app.go("life"); app.night_flow(w0); shot("night_choice")
+tap("Go without"); shot("night_text")
+close_popups()
+w0.preg = { stage = "news", q = st.q - 1 }
+app.go("city"); shot("preg_news")
+tap("\"It's your call. I'm with you either way.\""); shot("preg_outcome")
+assert(not (w0.preg and w0.preg.stage == "news"))
+close_popups()
 app.go("help"); shot("help")
 app.go("settings"); shot("settings")
 print("screens ok, textures in use: " .. G.ntex)

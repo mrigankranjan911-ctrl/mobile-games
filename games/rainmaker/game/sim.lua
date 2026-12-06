@@ -245,6 +245,7 @@ function M.migrate()
 		end
 	end
 	bind()
+	require("game.romance").migrate()
 end
 
 return M

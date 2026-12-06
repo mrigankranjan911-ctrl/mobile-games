@@ -79,6 +79,7 @@ M.spark_popup = spark_popup
 
 ------------------------------------------------------------------ running an action
 local function result(r, a)
+	if r.night then app.night_flow(r.night) return end
 	if r.hire then hire_list(r.hire, r.role) return end
 	if r.shop then app.save(); shop() return end
 	app.save()
@@ -90,6 +91,13 @@ local function result(r, a)
 	if r.negotiate then
 		app.popup({ title = "Ready to close", text = r.text, mood = "good", buttons = {
 			{ "Negotiate now", function() app.go("negotiate", { deal = r.negotiate.id, back = "city" }) end }, { "Later" } } })
+		return
+	end
+	-- after a good date, the evening can carry on (a night costs no time slot)
+	local w = r.woman
+	if a.date and w and R.night_ready(w) then
+		app.popup({ title = a.label, text = r.text .. "\n\nShe doesn't want the evening to end.", mood = r.mood, portrait = w.pt, name = w.name, buttons = {
+			{ "Spend the night", function() app.night_flow(w) end }, { "Call it a night", nil, style = "secondary" } } })
 		return
 	end
 	app.popup({ title = a.label, text = r.text, mood = r.mood, portrait = r.woman and r.woman.pt, name = r.woman and r.woman.name, buttons = { { "OK" } } })
@@ -202,6 +210,8 @@ app.screens.city = function()
 		st.levelled = nil
 		app.popup({ title = "Level " .. lv .. "!", mood = "level", text = "You have " .. st.player.points .. " points to spend on your skills.", buttons = {
 			{ "Spend them", function() app.go("life") end }, { "Later" } } })
+	elseif not app.has_popup() and R.pending_news() then
+		app.preg_popup(R.pending_news())
 	elseif st.press_call and sim.slots_left() > 0 then
 		press_call()
 	end
