@@ -201,6 +201,11 @@ function app.woman_popup(w)
 		STATUS[r.status] .. " · affection " .. math.floor(r.aff) .. " · dates " .. (r.dates or 0),
 		R.chance_line(w) .. "." }
 	if w.preg and w.preg.stage == "keeping" then table.insert(lines, "Expecting your child: due " .. U.qname(w.preg.due) .. ".") end
+	if r.back then table.insert(lines, "She came back to you, years after it ended.") end
+	if r.status == "ex" or r.status == "rejected" then
+		table.insert(lines, r.how == "never" and "She asked you never to contact her. Years from now, maybe." or
+			"It's over, for now. If your life changes a lot, and your fortune most of all, she may get in touch.")
+	end
 	if w.from_city then table.insert(lines, "Moved to Delhi from " .. D.city(w.from_city).name .. " for you.") end
 	if w.visiting then table.insert(lines, "Visiting from " .. D.city(w.visiting).name .. " this quarter.") end
 	local can_visit, visit_why = R.can_visit(w)

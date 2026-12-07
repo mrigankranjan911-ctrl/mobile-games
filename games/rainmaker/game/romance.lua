@@ -261,7 +261,7 @@ function M.ask_out(w)
 		w.rom = { aff = 15 + rel / 6, status = "met", since = S.q, last = S.q, dates = 0, nights = 0, via = "work" }
 		return true
 	end
-	w.rom.status = "rejected"; w.rom.when = S.q
+	w.rom.status = "rejected"; w.rom.when = S.q; w.rom.how = "no"
 	if w.rel then w.rel = math.max(0, w.rel - 8) end
 	M.gossip(3)
 	return false
@@ -285,7 +285,7 @@ function M.date(w, kind)
 	if w.rel then w.rel = math.min(100, w.rel + 5) end
 	M.cheating_check(w)
 	local mood = gain >= 8 and "She had a wonderful time." or gain >= 3 and "A nice evening." or "It didn't really click."
-	if r.aff <= 0 then r.status = "rejected"; r.when = S.q; return "She's not interested in seeing you again.", gain end
+	if r.aff <= 0 then r.status = "rejected"; r.when = S.q; r.how = "no"; return "She's not interested in seeing you again.", gain end
 	return mood, gain
 end
 
@@ -531,6 +531,7 @@ function M.break_up(w)
 	local r = w.rom
 	local was = r.status
 	r.status = "ex"; r.aff = math.max(0, r.aff - 30)
+	r.how = r.how or (was == "wife" and "divorce" or "split")
 	local out = "It's over."
 	if was == "wife" then
 		local p = S.player
@@ -636,7 +637,7 @@ function M.preg_talk(w, wish)
 			return first .. " is keeping the baby, and she's leaving her husband. It will be all over town by the weekend.", "love"
 		end
 		w.preg = nil
-		r.status = "ex"
+		r.status = "ex"; r.how = "never"
 		M.gossip(8)
 		return first .. " is keeping the baby, and staying with her husband. She asks you never to contact her again. The child will grow up as his.", "bad"
 	end
@@ -673,7 +674,7 @@ function M.quarter_end(rep)
 				r.aff = math.max(0, r.aff - d)
 				if r.aff <= 5 and r.status ~= "wife" then
 					table.insert(ev, w.name .. " has moved on.")
-					r.status = "ex"
+					r.status = "ex"; r.how = "faded"
 				elseif r.status == "wife" and r.aff <= 10 and U.chance(0.4) then
 					table.insert(ev, w.name .. " has filed for divorce. " .. M.break_up(w))
 				end
@@ -687,6 +688,7 @@ function M.quarter_end(rep)
 	if p and g > 10 and U.chance(g / 160 * (1 - discretion)) then
 		p.rom.aff = math.max(0, p.rom.aff - 40)
 		table.insert(ev, p.name .. " found out about the other women. She's furious.")
+		p.rom.how = "cheated"
 		if p.rom.aff < 25 and U.chance(0.6) then table.insert(ev, M.break_up(p)) end
 		S.gossip = g * 0.5
 	end
@@ -758,7 +760,7 @@ function M.quarter_end(rep)
 				r.aff = math.max(0, r.aff - 30)
 				M.gossip(10)
 				if r.aff < 30 or U.chance(0.4) then
-					r.status = "ex"
+					r.status = "ex"; r.how = "husband"
 					table.insert(ev, w.name .. "'s husband found out. She's ended it with you.")
 				else
 					table.insert(ev, w.name .. "'s husband found out. There was a scene; she's still seeing you, but it's a mess.")
@@ -766,7 +768,76 @@ function M.quarter_end(rep)
 			end
 		end
 	end
+	M.comebacks(ev)
 	if #ev > 0 then rep.love = ev end
 end
 
+
+------------------------------------------------------------------ second chances
+-- Women who said no, and exes, can come back years later, more likely the further you've come
+-- since. Exes care a lot about money; a dollar-billionaire gets calls he never expected.
+-- Net worth is in lakh: 10,000 = ₹100 Cr, 1,00,000 = ₹1,000 Cr, 8,30,000 = ₹8,300 Cr (US$1 bn).
+function M.wealth_tier(nw)
+	nw = nw or sim().net_worth()
+	return nw >= 830000 and 3 or nw >= 100000 and 2 or nw >= 10000 and 1 or 0
+end
+local WAIT = { no = 8, faded = 4, split = 4, divorce = 8, cheated = 6, husband = 6, never = 12 }
+local WARM = { no = 1, faded = 1.2, split = 1, divorce = 0.6, cheated = 0.5, husband = 0.6, never = 0.3 }
+function M.comeback_odds(w)
+	local r = w.rom
+	local f = r.fell
+	if not f or (r.status ~= "ex" and r.status ~= "rejected") then return 0 end
+	if S.q - f.q < (WAIT[r.how or "split"] or 4) then return 0 end
+	local tier, was = M.wealth_tier(), f.tier or 0
+	local rise = math.max(0, M.appeal() - f.pull)
+	local ex = r.status == "ex"
+	local money = (w.wants == "status" or w.wants == "security") and 1.6 or (w.wants == "fun" and 1 or 0.6)
+	local p = (ex and 0.015 or 0.02) + rise / 250
+	-- money talks louder to someone who knew you before it
+	p = p + math.max(0, tier - was) * (ex and 0.05 or 0.03) * money
+	p = p * (WARM[r.how or "split"] or 1) * M.gap_factor(w)
+	return math.min(p, 0.4), tier
+end
+local BACK_NO = {
+	"%s turned you down %d years ago. She's seen how far you've come, and she's messaged you: coffee sometime?",
+	"%s, who once said no to you, sends a message out of the blue. \"I think I was wrong about you.\"",
+}
+local BACK_EX = {
+	"%s got in touch. She's been thinking about you, and wants to meet.",
+	"%s messaged late at night. \"Do you ever think about us?\"",
+}
+local BACK_RICH = {
+	"%s saw you on the rich list. She's \"just checking in\", and very keen to meet.",
+	"%s turns up at your office reception, unannounced. She'd like to try again.",
+}
+function M.comebacks(ev)
+	local tier = M.wealth_tier()
+	local cand = {}
+	for _, w in ipairs(M.known()) do
+		local r = w.rom
+		if r.status == "ex" or r.status == "rejected" then
+			-- the moment she walked away: how you stood then, to measure how far you've come since
+			if not r.fell then r.fell = { q = r.when or S.q, pull = M.appeal(), tier = tier } end
+			local p = M.comeback_odds(w)
+			if p > 0 and U.chance(p) then table.insert(cand, { w = w, p = p }) end
+		end
+	end
+	table.sort(cand, function(a, b) return a.p > b.p end)
+	for i = 1, math.min(2, #cand) do     -- at most two a quarter, so each one is an event
+		local w = cand[i].w
+		local r = w.rom
+		local years = math.max(1, math.floor((S.q - r.fell.q) / 4 + 0.5))
+		local line
+		if r.status == "rejected" then
+			line = string.format(BACK_NO[U.irnd(1, #BACK_NO)], w.name, years)
+			w.rom = { aff = 20, status = "met", since = S.q, last = S.q, dates = 0, nights = 0, via = "back", back = true }
+		else
+			local rich = tier >= 2 and tier > (r.fell.tier or 0)
+			line = string.format((rich and BACK_RICH or BACK_EX)[U.irnd(1, 2)], w.name)
+			w.rom = { aff = rich and 40 or 32, status = "dating", since = S.q, last = S.q, dates = r.dates or 1, nights = r.nights or 0, via = "back", back = true }
+		end
+		table.insert(ev, line)
+		sim().milestone("comeback")
+	end
+end
 return M

@@ -121,6 +121,7 @@ M.ROUNDS = { [0] = "Friends & family", "Angel", "Seed", "Series A", "Series B", 
 
 -- milestones: id -> { text, xp }
 M.MILESTONES = {
+	comeback = { "One who walked away came back", 60 },
 	first_review = { "First appraisal", 40 },
 	promo_1 = { "First promotion", 80 },
 	title_manager = { "Became a Manager", 60 },

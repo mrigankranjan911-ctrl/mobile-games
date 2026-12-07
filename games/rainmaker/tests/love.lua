@@ -127,3 +127,39 @@ do
 	end
 end
 print("love ok")
+-- second chances: a woman who said no and an ex come back once you've risen; a nobody rarely gets calls
+do
+	local S = sim.state()
+	local R2 = require("game.romance")
+	local function setup()
+		local a, b = S.women[30], S.women[31]
+		a.rom = { aff = 0, status = "rejected", when = S.q, how = "no", dates = 0, nights = 0 }
+		b.rom = { aff = 0, status = "ex", when = S.q, how = "split", dates = 4, nights = 2 }
+		a.wants, b.wants = "status", "status"
+		a.rom.fell = { q = S.q - 12, pull = 20, tier = 0 }
+		b.rom.fell = { q = S.q - 12, pull = 20, tier = 0 }
+		return a, b
+	end
+	local p0 = S.player.savings
+	local a, b = setup()
+	S.player.savings = 0
+	local poor = R2.comeback_odds(b)
+	S.player.savings = 900000      -- ₹9,000 Cr: a dollar billionaire
+	local rich = R2.comeback_odds(b)
+	print(string.format("ex comeback odds a quarter: broke %.3f, billionaire %.3f", poor, rich))
+	assert(rich > poor * 3, "money brings exes back")
+	local backs = 0
+	for _ = 1, 40 do
+		a, b = setup()
+		local ev = {}
+		R2.comebacks(ev)
+		if a.rom.status == "met" then backs = backs + 1 end
+		if b.rom.status == "dating" then backs = backs + 1 end
+	end
+	print("comebacks in 40 tries (2 women, billionaire): " .. backs)
+	assert(backs > 10, "they do come back")
+	a, b = setup(); a.rom.fell.q = S.q; b.rom.fell.q = S.q
+	assert(R2.comeback_odds(a) == 0 and R2.comeback_odds(b) == 0, "not straight away")
+	S.player.savings = p0
+	print("second chances ok")
+end
