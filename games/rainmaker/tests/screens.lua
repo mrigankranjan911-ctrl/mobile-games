@@ -91,9 +91,15 @@ city.open_place(require("game.data").place("district")); shot("district_popup")
 close_popups()
 print("phase", st.phase, st.co and st.co.cash)
 local wk = require("game.scr_work")
+-- a CSM, someone resigning, and where deals come from
+B.hire(B.candidates("csm", "office", 1)[1])
+local quitter = st.co.staff[1]
+quitter.notice = st.q; quitter.why = "pay"
 for _, t in ipairs({ "Pipeline", "Team", "Offer", "Money", "Funds" }) do
 	app.go("work"); tap(t); shot("company_" .. t:lower())
 end
+app.go("work"); tap("Team"); app.origin_popup(); shot("origin")
+close_popups()
 -- a negotiation
 for _, d in ipairs(st.co.deals) do d.ready = true; app.go("negotiate", { deal = d.id }); shot("negotiate"); break end
 -- a night, and news

@@ -92,7 +92,7 @@ local SPRING = 14           -- pull back from an over-stretch
 local STRETCH = 0.42        -- how far past the ends the finger can pull (resistance)
 local function now() return socket and socket.gettime and socket.gettime() or os.clock() end
 
-function M.scroll_begin(id, x, y, w, h)
+function M.scroll_begin(id, x, y, w, h, opts)
 	local st = M.scrolls[id] or { off = 0, max = 0, vel = 0, bar_a = 0 }
 	st.vel = st.vel or 0; st.bar_a = st.bar_a or 0
 	M.scrolls[id] = st
@@ -106,7 +106,8 @@ function M.scroll_begin(id, x, y, w, h)
 	gui.set_parent(content, clip, true)
 	table.insert(nodes, content)
 	local base = gui.get_position(content)
-	local r = { id = id, clip = clip, content = content, base = base, st = st, x = x, y = y, w = w, h = h }
+	local r = { id = id, clip = clip, content = content, base = base, st = st, x = x, y = y, w = w, h = h,
+		hard = {}, soft = {}, opts = opts or {} }
 	table.insert(M.regions, r)
 	cur_parent, cur_clip = content, r
 	gui.set_position(content, vmath.vector3(base.x, base.y + st.off, base.z))
@@ -126,22 +127,67 @@ local function bar_place(r)
 	gui.set_color(r.bar, vmath.vector4(1, 1, 1, 0.12 + 0.45 * st.bar_a))
 end
 
--- content_h: how tall the laid-out rows are; shows a thin bar when there is more to see
+-- Lists are paged (0.4.0): when the rows don't fit, the region shows one page at a time, broken
+-- between rows, with Previous / Next under it. No dragging, so nothing depends on the finger.
+local BAR_H = 64
+local function page_starts(r, content_h, vh)
+	local starts = { 0 }
+	local s = 0
+	local guard = 0
+	while s + vh < content_h - 2 and guard < 200 do
+		guard = guard + 1
+		local limit = s + vh
+		local function first_cut(items)
+			local best
+			for _, it in ipairs(items) do
+				if it[1] > s + 20 and it[1] <= limit and it[2] > limit + 1 then
+					if not best or it[1] < best then best = it[1] end
+				end
+			end
+			return best
+		end
+		local nxt = first_cut(r.hard) or first_cut(r.soft) or limit
+		if nxt <= s + 40 then nxt = limit end
+		s = nxt
+		table.insert(starts, s)
+	end
+	return starts
+end
+-- content_h: how tall the laid-out rows are
 function M.scroll_end(content_h)
 	local r = cur_clip
 	cur_parent, cur_clip = nil, nil
 	if not r then return end
-	r.st.max = math.max(0, content_h - r.h)
-	if r.st.off > r.st.max and r.st.vel == 0 then
-		r.st.off = r.st.max
-		gui.set_position(r.content, vmath.vector3(r.base.x, r.base.y + r.st.off, r.base.z))
+	local st = r.st
+	st.vel = 0
+	if content_h <= r.h + 2 then
+		st.max, st.off, st.pages, st.page = 0, 0, nil, 1
+		gui.set_position(r.content, vmath.vector3(r.base.x, r.base.y, r.base.z))
+		return
 	end
-	if r.st.max > 0 then
-		r.bar_h = math.max(60, (r.h - 8) * r.h / content_h)
-		r.bar = M.box(r.x + r.w - 10, r.y, 5, r.bar_h, vmath.vector4(1, 1, 1, 0.15))
-		local bt = M.ui_tex("pill"); if bt then gui.set_texture(r.bar, bt) end
-		bar_place(r)
+	local vh = r.h - BAR_H
+	local starts = page_starts(r, content_h, vh)
+	st.pages = starts
+	st.page = math.max(1, math.min(#starts, st.page or 1))
+	st.off = starts[st.page]
+	st.max = 0                -- nothing to drag
+	gui.set_position(r.content, vmath.vector3(r.base.x, r.base.y + st.off, r.base.z))
+	-- the page bar covers the last strip of the region
+	local by = r.y + r.h - BAR_H
+	M.box(r.x, by, r.w, BAR_H + 2, r.opts.bg or M.COL.head_bg)
+	M.box(r.x, by, r.w, 1, vmath.vector4(1, 1, 1, 0.07))
+	M.hit(r.x, by, r.w, BAR_H + 2, function() end)      -- rows hidden under the bar can't be tapped
+	local id = r.id
+	local function go(d)
+		local s2 = M.scrolls[id]
+		s2.page = math.max(1, math.min(#starts, (s2.page or 1) + d))
+		M.sfx("tap")
+		if M.on_page then M.on_page() end
 	end
+	local bw = math.min(190, (r.w - 40) / 3)
+	M.button("← Prev", r.x + 12, by + 6, bw, BAR_H - 14, function() go(-1) end, { style = "secondary", font = M.FONT.small, enabled = st.page > 1 })
+	M.text("Page " .. st.page .. " of " .. #starts, r.x + 12 + bw, by + 20, r.w - 24 - bw * 2, { font = M.FONT.small, align = "center", color = M.COL.dim })
+	M.button("Next →", r.x + r.w - 12 - bw, by + 6, bw, BAR_H - 14, function() go(1) end, { style = "secondary", font = M.FONT.small, enabled = st.page < #starts })
 end
 function M.scroll_reset(id) M.scrolls[id] = nil end
 
@@ -349,9 +395,18 @@ function M.img(tex, x, y, w, h, color)
 	return n
 end
 
+-- items drawn inside a paged region, so pages can break between rows instead of through them
+local function note_item(kind, y, h)
+	local r = cur_clip
+	if not r or r.pan or not r.hard then return end
+	table.insert(kind == "hard" and r.hard or r.soft, { y - r.y, y - r.y + h })
+end
+M.note_item = note_item
+local HARD_KIND = { card = true, card_edge = true, btn = true, btn_grad = true, outline = true }
 local SLICE = { card = 24, card_edge = 24, btn = 24, btn_grad = 24, pill = 30, outline = 24, hair = 24, bar = 7, sheet = 40 }
 local function lum(c) return c and (0.3 * c.x + 0.59 * c.y + 0.11 * c.z) or 1 end
 function M.panel(kind, x, y, w, h, color, opts)
+	if HARD_KIND[kind] then note_item("hard", y, h) end
 	local n = M.box(x, y, w, h, color)
 	local t = ui_tex(kind)
 	if t then
@@ -447,6 +502,7 @@ function M.text(str, x, y, w, opts)
 		gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
 		gui.set_line_break(n, false)
 		track(n, opts.parent)
+		note_item("soft", y, M.line_h(font))
 		return n, M.line_h(font)
 	end
 	local s, lines = M.wrap(str, w, font)
@@ -461,6 +517,7 @@ function M.text(str, x, y, w, opts)
 	gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
 	gui.set_line_break(n, false)
 	track(n, opts.parent)
+	note_item("soft", y, lines * M.line_h(font))
 	return n, lines * M.line_h(font)
 end
 

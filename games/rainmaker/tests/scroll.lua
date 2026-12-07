@@ -53,7 +53,14 @@ assert(not btn("Next"), "three pages of 12 for 36 women")
 for _, b in ipairs(ui._buttons()) do if b.label == "" and b.enabled then b.cb() break end end
 assert(app.has_popup(), "tapping a face opens her card")
 while app.has_popup() do app.close_popup() end
--- the other lists still scroll with the finger
-st.player.points = 0
-app.go("help"); check("help", "help", 360, 900, 600)
+-- long lists are paged: Next moves to the next page, which starts at a row boundary
+app.go("help")
+local st0 = ui.scrolls.help
+assert(st0 and st0.pages and #st0.pages > 1, "help is paged")
+local p1 = st0.pages[2]
+local function btn2(label) for _, b in ipairs(ui._buttons()) do if b.label == label and b.enabled then return b end end end
+btn2("Next →").cb()
+assert(ui.scrolls.help.page == 2 and ui.scrolls.help.off == p1, "page 2")
+assert(btn2("← Prev"), "can go back")
+print("help pages: " .. #ui.scrolls.help.pages)
 print("scroll ok")

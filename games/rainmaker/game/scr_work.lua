@@ -150,6 +150,9 @@ local function overview()
 	local _, od = B.receivables()
 	if od > 0 then table.insert(todo, { U.money(od) .. " overdue from clients.", function() tab = "money"; app.refresh() end }) end
 	if #co.staff + 2 > B.seats() then table.insert(todo, { "The office is full.", nil }) end
+	for _, s in ipairs(co.staff) do
+		if s.notice then table.insert(todo, { s.name .. " has resigned. Talk them round?", function() tab = "team"; app.refresh() end }) end
+	end
 	if #todo > 0 then
 		y = app.section("Needs you", y)
 		for _, t in ipairs(todo) do
@@ -174,9 +177,12 @@ local function deal_popup(d)
 	local cl = W.client(d.client)
 	local c = d.contact and W.contact(d.contact)
 	local owner = d.owner == "you" and "You" or ((U.find(st.co.staff, d.owner) or {}).name or "You")
+	local finder = d.by == "inbound" and "inbound lead (brand)" or d.by == "referral" and "a referral" or d.by == "you" and "you"
+		or ((U.find(st.co.staff, d.by) or {}).name or "a former colleague")
 	local txt = D.offering(d.oid).name .. "\nValue " .. U.money(d.tcv) .. (d.kind == "services" and (" (" .. d.fte .. " engineers, " .. d.months .. " months)") or " a year") ..
 		"\nStage: " .. (d.ready and "Ready to close" or (D.STAGES[d.stage] .. ", " .. math.floor(d.prog / B.need(d) * 100) .. "% through")) ..
-		"\nHeat " .. math.floor(d.heat) .. " (deals go cold without attention) · Source: " .. d.source ..
+		"\nHeat " .. math.floor(d.heat) .. " (deals go cold without attention)" ..
+		"\nOrigin: " .. D.city(d.city or cl.city).name .. ", found by " .. finder .. " (" .. d.source .. ")" ..
 		"\nOwner: " .. owner .. (c and ("\nContact: " .. c.name .. ", " .. c.title .. " (relationship " .. math.floor(c.rel) .. ")") or "")
 	local buttons = {}
 	if d.ready then table.insert(buttons, { "Negotiate", function() app.go("negotiate", { deal = d.id, back = "work" }) end }) end
@@ -195,22 +201,43 @@ local function deal_popup(d)
 	app.popup({ title = cl.name, portrait = c and c.pt, name = c and c.name or cl.name, text = txt, buttons = buttons })
 end
 
+local pfilter, psort = 0, "stage"
+local PFILTERS = { { 0, "All" }, { 50, "₹50L+" }, { 100, "₹1 Cr+" }, { 500, "₹5 Cr+" } }
+local FLOORS = { 0, 50, 100, 500 }
 local function pipeline()
 	local st = sim.state()
 	local co = st.co
 	local y = 250
 	local won, lost, cold = co.counts.contracts, co.counts.lost, co.counts.cold
-	ui.text(#co.deals .. " open deals · won " .. won .. " · lost " .. lost .. " · went cold " .. cold, 32, y, 656, { font = FT.small, color = C.dim, shadow = false })
-	y = y + 40
+	ui.text(#co.deals .. " open · won " .. won .. " · lost " .. lost .. " · went cold " .. cold, 32, y, 656, { font = FT.small, color = C.dim, shadow = false, fit = true })
+	y = y + 38
+	-- size filter and order
+	local fw = 672 / (#PFILTERS + 1)
+	for i, f in ipairs(PFILTERS) do
+		ui.button(f[2], 24 + (i - 1) * fw + 2, y, fw - 4, 50, function() pfilter = f[1]; ui.scroll_reset("pipeline"); app.refresh() end,
+			{ style = pfilter == f[1] and "gold" or "card", tint = pfilter ~= f[1] and C.card or nil, font = FT.tiny })
+	end
+	ui.button(psort == "stage" and "By stage" or "Biggest", 24 + #PFILTERS * fw + 2, y, fw - 4, 50, function()
+		psort = psort == "stage" and "size" or "stage"; ui.scroll_reset("pipeline"); app.refresh() end, { style = "secondary", font = FT.tiny })
+	y = y + 60
+	-- what you handle yourself
+	local floor = co.founder_floor or 0
+	local fi = 1
+	for i, v in ipairs(FLOORS) do if v == floor then fi = i end end
+	local nxt = FLOORS[fi % #FLOORS + 1]
+	ui.button(floor == 0 and "You take every deal · tap: sales takes deals under ₹50L" or ("Sales takes deals under " .. U.money(floor) .. " · tap to change"), 24, y, 672, 48, function()
+		co.founder_floor = nxt; app.save(); app.refresh() end, { style = "card", tint = C.card, font = FT.tiny, enabled = #B.staff_of("sales") > 0 })
+	y = y + 58
 	local list = {}
-	for _, d in ipairs(co.deals) do table.insert(list, d) end
+	for _, d in ipairs(co.deals) do if d.tcv >= pfilter then table.insert(list, d) end end
 	table.sort(list, function(a, b)
+		if psort == "size" then return a.tcv > b.tcv end
 		if a.ready ~= b.ready then return a.ready == true end
 		if a.stage ~= b.stage then return a.stage > b.stage end
 		return a.tcv > b.tcv
 	end)
 	if #list == 0 then
-		ui.text("No deals. Prospect in Cyber City, pitch someone you know, or build the brand for inbound leads.", 32, y + 20, 656, { font = FT.body, color = C.dim, shadow = false })
+		ui.text(#co.deals == 0 and "No deals. Prospect in Cyber City, pitch someone you know, or build the brand for inbound leads." or "No deals that size.", 32, y + 20, 656, { font = FT.body, color = C.dim, shadow = false })
 		return
 	end
 	local y0 = ui.scroll_begin("pipeline", 0, y, 720, 1160 - y)
@@ -221,8 +248,8 @@ local function pipeline()
 		ui.text(cl.name, 48, yy + 14, 430, { font = FT.bold, shadow = false, fit = true })
 		ui.text(U.money(d.tcv), 470, yy + 14, 200, { font = FT.num, align = "right", color = C.gold, shadow = false })
 		local stage = d.ready and "Ready to close" or D.STAGES[d.stage]
-		ui.text(stage .. " · " .. D.size(cl.size).name .. " · " .. (d.owner == "you" and "you" or "sales"), 48, yy + 52, 430, { font = FT.tiny, color = d.ready and C.good or C.dim, shadow = false, fit = true })
-		-- stage dots and heat
+		local who = d.owner == "you" and "you" or ((U.find(co.staff, d.owner) or {}).name or "sales"):match("^(%S+)")
+		ui.text(stage .. " · " .. D.city(d.city or cl.city).name .. " · " .. who, 48, yy + 52, 430, { font = FT.tiny, color = d.ready and C.good or C.dim, shadow = false, fit = true })
 		for s = 1, 5 do ui.panel("bar", 48 + (s - 1) * 52, yy + 88, 44, 14, s < d.stage and C.teal or (s == d.stage and C.gold or C.card3)) end
 		ui.bar(470, yy + 82, 200, 26, d.heat, 100, d.heat > 50 and C.warn or C.info, "heat")
 		yy = yy + 132
@@ -234,6 +261,34 @@ end
 local function staff_popup(s)
 	local st = sim.state()
 	local buttons = {}
+	local extra = ""
+	if s.notice then
+		local why = ({ pay = "says she's paid below the market", offer = "has a better offer", unhappy = "is unhappy here", unpaid = "hasn't been paid on time" })[s.why or "offer"]
+		why = s.sex == "m" and why:gsub("she's", "he's") or why
+		extra = extra .. "\nHAS RESIGNED: leaves at the end of " .. U.qname(s.notice + 1) .. ". " .. s.name:match("^(%S+)") .. " " .. why .. "."
+		if not s.talked then table.insert(buttons, { "Talk it out", function()
+			local ok = B.retain(s, "talk"); app.save()
+			app.msg(ok and (s.name .. " is staying.") or (s.name .. " has made up their mind... for now."), ok and "good" or "bad")
+		end }) end
+		if not s.countered then
+			local offer = U.round(math.max(s.salary * 1.2, B.salary_for(s.role, s.talent) * 1.1), 1)
+			table.insert(buttons, { "Counter-offer: " .. U.money(offer) .. "/yr", function()
+				local ok = B.retain(s, "counter"); app.save()
+				app.msg(ok and (s.name .. " accepts and stays.") or (s.name .. " turns it down. The raise stands until they leave."), ok and "good" or "bad")
+			end, style = "secondary" })
+		end
+	end
+	if s.role == "csm" then
+		local _, books = B.csm_books()
+		local b = books[s.id]
+		extra = extra .. "\nLooks after " .. (b and b.n or 0) .. " account" .. ((b and b.n == 1) and "" or "s") .. " worth " .. U.money(b and b.total or 0) .. " a year (capacity " .. U.money(D.CSM_BOOK) .. ")"
+	end
+	if s.role == "sales" or s.role == "csm" then
+		local found, won = 0, 0
+		for _, w in ipairs(st.co.wins or {}) do if w.q >= st.q - 3 and w.by == s.id then found = found + 1; won = won + w.acv end end
+		extra = extra .. "\nLast 4 quarters: found " .. found .. " won deal" .. (found == 1 and "" or "s") .. " worth " .. U.money(won) .. " a year" ..
+			(s.salary > 0 and (" (" .. U.round(won / (s.salary * 1.12), 1) .. "x their cost)") or "")
+	end
 	if s.role == "eng" then
 		local opts = { { "delivery", "Client delivery" } }
 		for _, pr in ipairs(st.co.products) do if not pr.retired then table.insert(opts, { pr.id, "Build " .. pr.name }) end end
@@ -254,8 +309,23 @@ local function staff_popup(s)
 	end
 	table.insert(buttons, { "Close" })
 	local market = B.salary_for(s.role, s.talent)
-	app.popup({ title = s.name, portrait = s.pt, name = s.name, text = D.ROLES[s.role].name .. " · talent " .. s.talent .. "\nSalary " .. U.money(s.salary) .. " (market " .. U.money(market) .. ")\nMorale " .. math.floor(s.morale) ..
-		(s.role == "sales" and ("\nDeals closed " .. s.deals) or "") .. ((s.ramp or 1) < 1 and "\nStill ramping up" or "") .. gap_note, buttons = buttons })
+	app.popup({ title = s.name, portrait = s.pt, name = s.name, text = D.ROLES[s.role].name .. " · talent " .. s.talent .. " · " .. D.city(s.city or "delhi").name .. "\nSalary " .. U.money(s.salary) .. " (market " .. U.money(market) .. ")\nMorale " .. math.floor(s.morale) ..
+		(s.role == "sales" and ("\nDeals closed " .. s.deals) or "") .. ((s.ramp or 1) < 1 and "\nStill ramping up" or "") .. extra .. gap_note, buttons = buttons })
+end
+function app.origin_popup()
+	local by, cities = B.origin_report()
+	local list = {}
+	table.insert(list, { label = "BY WHO FOUND THEM", sub = "a year's value won · their yearly cost", header = true })
+	for _, r in ipairs(by) do
+		table.insert(list, { label = r.label .. ": " .. U.money(r.acv), sub = r.n .. " deal" .. (r.n == 1 and "" or "s") ..
+			(r.cost > 0 and (" · costs " .. U.money(r.cost) .. " · " .. U.round(r.acv / r.cost, 1) .. "x") or ""), portrait = false, info = true })
+	end
+	table.insert(list, { label = "BY CITY", sub = "a year's value won · salespeople + office there", header = true })
+	for _, r in ipairs(cities) do
+		table.insert(list, { label = r.label .. ": " .. U.money(r.acv), sub = r.n .. " deal" .. (r.n == 1 and "" or "s") ..
+			(r.cost > 0 and (" · costs " .. U.money(r.cost) .. " · " .. U.round(r.acv / r.cost, 1) .. "x") or ""), portrait = false, info = true })
+	end
+	app.popup({ title = "Where deals come from", text = "Contracts won in the last four quarters, by who found them and where. Roughly 3x their cost or better pays for itself.", list = list, buttons = { { "Close" } } })
 end
 local function team()
 	local st = sim.state()
@@ -275,8 +345,10 @@ local function team()
 		end, { style = "secondary", font = FT.tiny })
 		y = y + 72
 	end
+	ui.button("Where deals come from (last 4 quarters)", 24, y, 672, 56, function() app.origin_popup() end, { style = "card", tint = C.card, font = FT.small, icon = "chart" })
+	y = y + 66
 	ui.text("Hire at the Office (interviews) or the Campus (graduates).", 32, y, 656, { font = FT.tiny, color = C.dim, shadow = false })
-	y = y + 40
+	y = y + 36
 	local y0 = ui.scroll_begin("team", 0, y, 720, 1160 - y)
 	local yy2 = y0
 	local list = {}
@@ -286,8 +358,9 @@ local function team()
 		ui.button("", 24, yy2, 672, 96, function() staff_popup(s) end, { style = "card" })
 		ui.portrait(s.pt, 40, yy2 + 12, 72, { name = s.name })
 		ui.text(s.name, 128, yy2 + 12, 360, { font = FT.bold, shadow = false, fit = true })
-		local where = s.role == "eng" and (s.assign == "delivery" and "delivery" or ((B.product(s.assign) or {}).name or "unassigned")) or D.ROLES[s.role].name
-		ui.text(D.ROLES[s.role].name .. " · " .. where, 128, yy2 + 52, 360, { font = FT.tiny, color = C.dim, shadow = false, fit = true })
+		local where = s.role == "eng" and (s.assign == "delivery" and "delivery" or ((B.product(s.assign) or {}).name or "unassigned")) or D.city(s.city or "delhi").name
+		ui.text(s.notice and ("Resigned · leaves end of " .. U.qname(s.notice + 1)) or (D.ROLES[s.role].name .. " · " .. where), 128, yy2 + 52, 360,
+			{ font = FT.tiny, color = s.notice and C.bad or C.dim, shadow = false, fit = true })
 		ui.text("talent " .. s.talent, 490, yy2 + 14, 180, { font = FT.num, align = "right", shadow = false })
 		ui.text(U.money(s.salary) .. "/yr", 490, yy2 + 52, 180, { font = FT.tiny, align = "right", color = s.morale < 45 and C.bad or C.dim, shadow = false })
 		yy2 = yy2 + 106
@@ -432,8 +505,23 @@ local function money()
 	y = y + 186
 	-- your own pay
 	y = app.section("Paying yourself", y)
+	ui.card(24, y, 672, 136)
+	ui.text("Your salary: " .. U.money(co.founder_salary) .. " a year (from next month). The board notices if it's out of line with the company.", 48, y + 12, 624, { font = FT.tiny, color = C.dim, shadow = false })
+	local SAL = { 0, 12, 24, 50, 100, 200 }
+	for i, v in ipairs(SAL) do
+		ui.button(v == 0 and "Nil" or U.money(v), 48 + (i - 1) * 104, y + 70, 96, 52, function()
+			co.founder_salary = v
+			-- investors frown at a founder paying himself more than the business can carry
+			if co.round > 0 and v > math.max(24, (co.runrate or 0) * 0.08) then
+				for _, f in ipairs(co.cap) do f.mood = (f.mood or 0) - 1 end
+				sim.toast("Your investors raise an eyebrow at your salary.", "bad")
+			end
+			app.save(); app.refresh()
+		end, { style = co.founder_salary == v and "gold" or "card", tint = co.founder_salary ~= v and C.card or nil, font = FT.tiny })
+	end
+	y = y + 150
 	ui.card(24, y, 672, 130)
-	ui.text("Take money out of the company as a bonus (taxed at 30%). Your salary is " .. U.money(co.founder_salary) .. " a year.", 48, y + 14, 624, { font = FT.tiny, color = C.dim, shadow = false })
+	ui.text("Or take money out as a bonus (taxed at 30%).", 48, y + 14, 624, { font = FT.tiny, color = C.dim, shadow = false })
 	for i, amt in ipairs({ 10, 50, 200, 1000 }) do
 		ui.button(U.money(amt), 48 + (i - 1) * 156, y + 62, 144, 54, function()
 			app.popup({ title = "Pay yourself " .. U.money(amt) .. "?", text = "You keep " .. U.money(amt * 0.7) .. " after tax. Cash left in the company: " .. U.money(co.cash - amt) .. ".", buttons = {

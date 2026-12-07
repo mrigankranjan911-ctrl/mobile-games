@@ -67,7 +67,7 @@ function M.salary_for(role, talent)
 end
 -- candidates for a role. source: "office" (mixed), "campus" (juniors, cheap, raw)
 local PTCAT = { eng = { "eng_young", "eng_senior" }, pm = { "eng_senior", "creative" }, sales = { "sales_in", "firm_junior" },
-	mkt = { "creative", "firm_junior" }, fin = { "helper", "firm_junior" } }
+	mkt = { "creative", "firm_junior" }, fin = { "helper", "firm_junior" }, csm = { "sales_in", "firm_junior" } }
 function M.candidates(role, source, n, city)
 	local out = {}
 	city = city or "delhi"
@@ -145,8 +145,24 @@ end
 function M.delivery_quality()
 	local t, n = 0, 0
 	for _, s in ipairs(S.co.staff) do if s.role == "eng" and s.assign == "delivery" then t = t + s.talent; n = n + 1 end end
-	return n > 0 and t / n or 40
+	local _, d_cov, pmt = M.pm_cover()
+	return (n > 0 and t / n or 40) + d_cov * (6 + pmt / 12)      -- PMs run delivery tighter
 end
+-- product managers: each covers about six engineers (product teams first, then delivery)
+function M.pm_cover()
+	local pms = M.staff_of("pm")
+	local cap, tal = 0, 0
+	for _, s in ipairs(pms) do cap = cap + D.PM_COVER * (s.ramp or 1); tal = tal + s.talent end
+	local prod, deliv = 0, 0
+	for _, s in ipairs(S.co.staff) do
+		if s.role == "eng" then if s.assign == "delivery" then deliv = deliv + 1 else prod = prod + 1 end end
+	end
+	local p_cov = prod > 0 and math.min(1, cap / prod) or 0
+	local d_cov = deliv > 0 and math.min(1, math.max(0, cap - prod) / deliv) or 0
+	return p_cov, d_cov, #pms > 0 and tal / #pms or 0
+end
+-- a contract's yearly value
+function M.acv(k) return k.kind == "services" and k.fee * 12 or k.sub end
 local function best(role)
 	local b = 0
 	for _, s in ipairs(S.co.staff) do if s.role == role then b = math.max(b, s.talent) end end
@@ -159,7 +175,8 @@ function M.product(id) return U.find(S.co.products, id) end
 function M.product_capacity(pr)
 	local cap = 0
 	for _, s in ipairs(S.co.staff) do if s.role == "eng" and s.assign == pr.id then cap = cap + (8 + s.talent * 0.16) * (s.ramp or 1) end end
-	return cap * (1 + best("pm") / 160)
+	local p_cov, _, pmt = M.pm_cover()
+	return cap * (1 + p_cov * (0.25 + pmt / 200))          -- up to ~+75% with a strong PM on every team
 end
 function M.work_product(pr, pts)
 	if not pr.live then
@@ -168,7 +185,7 @@ function M.work_product(pr, pts)
 			pr.dev = 100
 			pr.live = true
 			pr.launched = S.q
-			pr.quality = U.clamp(35 + pts * 0.3 + best("pm") * 0.15 + S.player.skills.product * 0.15, 30, 75)
+			pr.quality = U.clamp(35 + pts * 0.3 + best("pm") * 0.2 + S.player.skills.product * 0.15, 30, 78)
 			W.news(S.co.name .. " launches " .. pr.name .. ".", "good")
 			sim().toast("Launched: " .. pr.name .. "! You can sell it now.", "good")
 			sim().xp(60)
@@ -184,6 +201,38 @@ function M.customers(pr)
 end
 -- how a product stands against the market (positive: ahead)
 function M.edge(pr) return pr.quality - E.bar(S.econ, pr.cat) end
+
+------------------------------------------------------------------ customer success
+-- Each CSM looks after about ₹10 Cr a year of accounts: one mega account, or many small ones.
+-- Biggest accounts are covered first; returns client id -> CSM, and each CSM's book.
+function M.csm_books()
+	local csms = M.staff_of("csm")
+	local by_client, books = {}, {}
+	if #csms == 0 then return by_client, books end
+	local acv = {}
+	for _, k in ipairs(S.co.contracts) do acv[k.client] = (acv[k.client] or 0) + M.acv(k) end
+	local clients = {}
+	for id, v in pairs(acv) do table.insert(clients, { id = id, v = v }) end
+	table.sort(clients, function(a, b) return a.v > b.v end)
+	for _, s in ipairs(csms) do books[s.id] = { csm = s, total = 0, n = 0 } end
+	table.sort(csms, function(a, b) return a.talent > b.talent end)
+	for _, c in ipairs(clients) do
+		local pick
+		for _, s in ipairs(csms) do
+			local b = books[s.id]
+			if b.n == 0 or b.total + c.v <= D.CSM_BOOK * 1.05 then
+				if not pick or books[pick.id].total > b.total then pick = s end
+			end
+		end
+		if pick then
+			by_client[c.id] = pick
+			books[pick.id].total = books[pick.id].total + c.v
+			books[pick.id].n = books[pick.id].n + 1
+		end
+	end
+	return by_client, books
+end
+function M.csm_for(client_id) return (M.csm_books())[client_id] end
 
 ------------------------------------------------------------------ brand and leads
 -- capability to deliver an offering: product quality, or the delivery team's strength
@@ -237,7 +286,7 @@ function M.new_deal(client, oid, source, contact, stage)
 		local want = U.irnd(sz.fte[1], sz.fte[2])
 		d.fte = math.max(1, math.floor(math.min(want, math.max(sz.fte[1] * 0.5, cred)) + 0.5))
 		d.fee = U.round(d.fte * U.rnd(sz.rate[1], sz.rate[2]) * cm * (0.85 + r.size * 0.15) * S.econ.wage_index ^ 0.8, 1)
-		d.months = U.irnd(sz.months[1], sz.months[2])
+		d.months = 12                        -- every contract runs a year, then renews or ends
 		d.tcv = d.fee * d.months
 	else
 		d.sub = U.round(U.rnd(sz.sub[1], sz.sub[2]) * cm * r.size * U.clamp(cred / 10, 0.3, 1), 1)
@@ -252,6 +301,23 @@ function M.new_deal(client, oid, source, contact, stage)
 	if source == "inbound" or source == "referral" then d.stage = math.max(d.stage, 2); d.heat = d.heat + 10 end
 	if source == "rolodex" and contact then d.heat = U.clamp(30 + contact.rel * 0.6, 30, 95); d.stage = math.max(d.stage, 2) end
 	if source == "upsell" or source == "renewal" then d.stage = 3; d.heat = 80 end
+	-- where it came from: the city, and who found it
+	d.city = client.city
+	d.by = (source == "inbound" or source == "referral") and source or "you"
+	-- deals under your threshold go straight to sales
+	local floor = co.founder_floor or 0
+	if floor > 0 and d.tcv < floor and (source == "inbound" or source == "referral" or source == "outbound") then
+		local best_s, load = nil, 1e9
+		for _, s in ipairs(M.staff_of("sales")) do
+			if not s.notice then
+				local n = 0
+				for _, o in ipairs(co.deals) do if o.owner == s.id then n = n + 1 end end
+				if (s.city or "delhi") == client.city then n = n - 2 end
+				if n < load then best_s, load = s, n end
+			end
+		end
+		if best_s then d.owner = best_s.id end
+	end
 	client.status = client.status == "client" and "client" or "prospect"
 	table.insert(co.deals, d)
 	co.counts.leads = co.counts.leads + 1
@@ -364,7 +430,8 @@ function M.close(d, price, terms)
 	local adv = terms == "advance" and 0.2 or 0
 	if terms == "advance" then mult = mult * 0.95 end
 	local k = { id = nid("k"), client = d.client, contact = d.contact, oid = d.oid, kind = d.kind, start = S.month,
-		months = d.months, left = d.months, net = net, adv = adv, sat = 65, renewals = 0 }
+		months = d.months, left = d.months, net = net, adv = adv, sat = 65, renewals = 0,
+		by = d.by or "you", city = d.city or cl.city, source = d.source, closer = d.owner }
 	if d.kind == "services" then
 		k.fee = U.round(d.fee * mult, 1); k.fte = d.fte; k.tcv = k.fee * k.months
 	else
@@ -372,6 +439,12 @@ function M.close(d, price, terms)
 		k.billing = (adv > 0 or cl.size == "sme") and "annual" or "quarterly"
 	end
 	table.insert(co.contracts, k)
+	-- the record for "where do deals come from"
+	co.wins = co.wins or {}
+	local finder = U.find(co.staff, k.by)
+	table.insert(co.wins, { q = S.q, acv = M.acv(k), by = k.by, by_name = finder and finder.name or nil, by_role = finder and finder.role or nil,
+		city = k.city, source = k.source, closer = d.owner })
+	if #co.wins > 300 then table.remove(co.wins, 1) end
 	cl.status = "client"; cl.since = cl.since or S.q
 	if D.city(cl.city).country ~= "IN" then sim().milestone("client_abroad") end
 	local cities = {}
@@ -527,7 +600,10 @@ local function month(rep)
 	local cap, need = M.delivery_capacity(), M.delivery_need()
 	local fill = need > 0 and math.min(1, cap / need) or 1
 	local q = M.delivery_quality()
+	local cover = M.csm_books()
 	for _, k in ipairs(co.contracts) do
+		local csm = cover[k.client]
+		local care = csm and (6 + csm.talent / 8) * (csm.ramp or 1) or 0
 		if k.left > 0 then
 			if k.kind == "services" then
 				local billed = k.fee * fill * (1 - k.adv)
@@ -535,7 +611,7 @@ local function month(rep)
 				co.mis.rev = co.mis.rev + rec; co.mis.rev_svc = co.mis.rev_svc + rec
 				if billed > 0 then M.invoice(k, billed, m, k.net, "Services, " .. U.mname(m)) end
 				-- satisfaction: staffing and quality
-				local target = 35 + fill * 30 + (q - 45) * 0.5
+				local target = 35 + fill * 30 + (q - 45) * 0.5 + care
 				k.sat = U.clamp(k.sat + (target - k.sat) * 0.12, 0, 100)
 			else
 				local pr = M.product_for(k.oid)
@@ -545,7 +621,7 @@ local function month(rep)
 				co.cash = co.cash - rec * 0.18; co.mis.paid_out = co.mis.paid_out + rec * 0.18
 				if k.billing == "quarterly" and (m - k.start) % 3 == 2 then M.invoice(k, k.sub / 4, m, k.net, "Subscription, quarter to " .. U.mname(m)) end
 				local edge = pr and M.edge(pr) or -30
-				local target = 60 + edge * 0.8
+				local target = 60 + edge * 0.8 + care
 				if pr and pr.retired then target = 25 end
 				k.sat = U.clamp(k.sat + (target - k.sat) * 0.1, 0, 100)
 			end
@@ -596,7 +672,10 @@ local function staff_work(rep)
 			local cap = M.product_capacity(pr)
 			if cap > 0 then M.work_product(pr, cap) end
 			-- every customer adds support and maintenance load: quality slips unless engineers keep up
-			if pr.live then pr.quality = math.max(0, pr.quality - 1.5 - 0.25 * M.customers(pr)) end
+			if pr.live then
+				local p_cov = M.pm_cover()
+				pr.quality = math.max(0, pr.quality - (1.5 + 0.25 * M.customers(pr)) * (1 - 0.4 * p_cov))
+			end
 		end
 	end
 	-- salespeople work their deals and find new ones
@@ -608,10 +687,10 @@ local function staff_work(rep)
 		-- pick up unowned deals the founder isn't working
 		for _, d in ipairs(co.deals) do
 			if #mine >= slots then break end
-			if d.owner == "you" and d.worked < S.q and not d.ready then d.owner = s.id; table.insert(mine, d) end
+			if d.owner == "you" and not d.ready and (d.worked < S.q or d.tcv < (co.founder_floor or 0)) then d.owner = s.id; table.insert(mine, d) end
 		end
 		for _, d in ipairs(mine) do
-			local pts = (55 + s.talent * 0.9) * (s.ramp or 1) * (0.6 + s.morale / 250)
+			local pts = (55 + s.talent * 0.9) * (s.ramp or 1) * (0.6 + s.morale / 250) * (s.notice and 0.7 or 1)
 			if d.stage == 4 then pts = pts + (M.capability(D.offering(d.oid)) - 50) * 0.4 end
 			M.advance(d, pts, false)
 		end
@@ -619,8 +698,28 @@ local function staff_work(rep)
 		if #offers > 0 then
 			for _ = 1, U.poisson((0.5 + s.talent / 90) * E.r(S.econ).leads) do
 				local cl = pick_client(co.brand + s.talent / 2, s.city or "delhi")
-				if cl then local d = M.new_deal(cl, U.pick(offers).id, "outbound"); d.owner = s.id end
+				if cl then local d = M.new_deal(cl, U.pick(offers).id, "outbound"); d.owner = s.id; d.by = s.id end
 			end
+		end
+	end
+	-- customer success: find more work inside their accounts, and work those deals
+	local cover, books = M.csm_books()
+	local offers_now = M.live_offerings()
+	for _, k in ipairs(co.contracts) do
+		local csm = cover[k.client]
+		if csm and #offers_now > 0 and k.sat >= 55 then
+			local busy = false
+			for _, d in ipairs(co.deals) do if d.client == k.client then busy = true end end
+			if not busy and U.chance((0.06 + csm.talent / 700) * (csm.ramp or 1) * (k.sat / 80)) then
+				local d = M.new_deal(W.client(k.client), U.pick(offers_now).id, "upsell", k.contact and W.contact(k.contact), 3)
+				d.owner = csm.id; d.by = csm.id
+				rep.upsell = (rep.upsell or 0) + 1
+			end
+		end
+	end
+	for _, s in ipairs(M.staff_of("csm")) do
+		for _, d in ipairs(co.deals) do
+			if d.owner == s.id then M.advance(d, (45 + s.talent * 0.7) * (s.ramp or 1) * (s.notice and 0.7 or 1), false) end
 		end
 	end
 	-- marketing builds the brand; brand fades without it
@@ -678,37 +777,53 @@ local function happy_client(k, cl, rep)
 		end
 	end
 end
+-- the chance a contract renews at the end of its year
+function M.renew_chance(k, cover)
+	local csm = cover and cover[k.client] or M.csm_for(k.client)
+	local p
+	if csm then p = 0.61 + k.sat / 400 + csm.talent / 500      -- around 80% with a decent CSM on a happy account
+	else p = 0.2 + k.sat / 250 end
+	if k.kind == "product" then
+		local pr = M.product_for(k.oid)
+		if pr and pr.retired then return 0 end
+		if pr then p = p + U.clamp(M.edge(pr), -30, 20) / 200 end
+	end
+	return U.clamp(p * E.r(S.econ).close ^ 0.5, 0.05, 0.95)
+end
 local function contracts_review(rep)
 	local co = S.co
+	local cover = M.csm_books()
 	for i = #co.contracts, 1, -1 do
 		local k = co.contracts[i]
 		local cl = W.client(k.client)
 		local gone = false
-		if k.kind == "services" then
-			if k.left <= 0 then
-				gone = true
-				if k.sat >= 55 and U.chance(0.35 + k.sat / 200) then
-					M.new_deal(cl, k.oid, "renewal", k.contact and W.contact(k.contact), 3)
-					rep.renewals = (rep.renewals or 0) + 1
-				else
-					rep.ended = (rep.ended or 0) + 1
-				end
+		local csm = cover[k.client]
+		-- a product that keeps failing them: a CSM can usually hold the line
+		if k.kind == "product" and k.left > 0 and k.sat < 30 and U.chance(csm and 0.08 or 0.25) then
+			gone = true
+			rep.churned = (rep.churned or 0) + 1
+			W.news(cl.name .. " cancels its " .. D.offering(k.oid).name .. " subscription.", "bad")
+		elseif k.left <= 0 then
+			if U.chance(M.renew_chance(k, cover)) then
+				k.left = 12; k.renewals = k.renewals + 1
+				-- a renewal with someone minding the account usually comes with a small uplift
+				local up = csm and 1.05 or 1
+				if k.kind == "services" then k.fee = U.round(k.fee * up, 1) else k.sub = U.round(k.sub * up, 1) end
+				k.tcv = M.acv(k)
+				rep.renewed = (rep.renewed or 0) + 1
+				local key = csm and "renew_csm" or "renew_alone"
+				co.counts[key] = (co.counts[key] or 0) + 1
+				if k.kind == "product" and k.billing == "annual" then M.invoice(k, k.sub, S.month, k.net, "Annual renewal") end
+				if csm then csm.deals = (csm.deals or 0) + 1 end
 			else
-				happy_client(k, cl, rep)
+				gone = true
+				rep.ended = (rep.ended or 0) + 1
+				local key = csm and "walk_csm" or "walk_alone"
+				co.counts[key] = (co.counts[key] or 0) + 1
+				W.news(cl.name .. " walks away at renewal.", "bad")
 			end
 		else
-			local pr = M.product_for(k.oid)
-			if (k.sat < 30 and U.chance(0.25)) or (k.left <= 0 and not U.chance(0.45 + k.sat / 150)) or (pr and pr.retired and k.left <= 0) then
-				gone = true
-				rep.churned = (rep.churned or 0) + 1
-				W.news(cl.name .. " cancels its " .. D.offering(k.oid).name .. " subscription.", "bad")
-			elseif k.left <= 0 then
-				k.left = 12; k.renewals = k.renewals + 1
-				rep.renewed = (rep.renewed or 0) + 1
-				if k.billing == "annual" then M.invoice(k, k.sub, S.month, k.net, "Annual renewal") end
-			else
-				happy_client(k, cl, rep)
-			end
+			happy_client(k, cl, rep)
 		end
 		if gone then
 			table.remove(co.contracts, i)
@@ -732,14 +847,87 @@ local function people(rep)
 		s.morale = U.clamp(s.morale + (target - s.morale) * 0.3, 0, 100)
 		local p = r.attr * (s.morale < 40 and 2.2 or s.morale < 55 and 1.4 or 0.8) * (s.talent > 75 and 1.4 or 1)
 		if co.missed_pay >= 2 then p = p + 0.25 end
-		if U.chance(p) then
+		if s.notice and S.q > s.notice then
+			-- notice served: gone
 			table.remove(co.staff, i)
 			for _, d in ipairs(co.deals) do if d.owner == s.id then d.owner = "you" end end
 			rep.quit = rep.quit or {}
 			table.insert(rep.quit, s.name .. " (" .. D.ROLES[s.role].name .. ")")
+		elseif not s.notice and U.chance(p) then
+			-- a quarter's notice: time to talk them round
+			s.notice = S.q
+			s.why = co.missed_pay > 0 and "unpaid" or (paygap < -0.08 and "pay") or (s.morale < 45 and "unhappy") or "offer"
+			rep.resigned = rep.resigned or {}
+			table.insert(rep.resigned, s.name .. " (" .. D.ROLES[s.role].name .. ")")
 		end
 	end
 	co.morale = U.clamp(co.morale + (60 - co.morale) * 0.15, 0, 100)
+end
+
+-- Where wins came from over the last four quarters: by who found them, and by city, against what they cost.
+function M.origin_report()
+	local co = S.co
+	local since = S.q - 3
+	local by, cities = {}, {}
+	local function row(t, key, label)
+		t[key] = t[key] or { key = key, label = label, acv = 0, n = 0, cost = 0 }
+		return t[key]
+	end
+	for _, w in ipairs(co.wins or {}) do
+		if w.q >= since then
+			local key, label = w.by, nil
+			if key == "you" then label = "You"
+			elseif key == "inbound" then label = "Inbound (brand)"
+			elseif key == "referral" then label = "Referrals"
+			else
+				local s = U.find(co.staff, key)
+				label = (s and s.name or w.by_name or "Former staff") .. ((w.by_role == "csm" or (s and s.role == "csm")) and " (CSM)" or "")
+			end
+			local r = row(by, key, label); r.acv = r.acv + w.acv; r.n = r.n + 1
+			local c = row(cities, w.city, D.city(w.city).name); c.acv = c.acv + w.acv; c.n = c.n + 1
+		end
+	end
+	-- a year of what they cost: the person's salary; for a city, its salespeople and its office rent
+	for _, s in ipairs(co.staff) do
+		if s.role == "sales" or s.role == "csm" then
+			local r = row(by, s.id, s.name .. (s.role == "csm" and " (CSM)" or "")); r.cost = s.salary * 1.12
+			if s.role == "sales" then local c = row(cities, s.city or "delhi", D.city(s.city or "delhi").name); c.cost = c.cost + s.salary * 1.12 end
+		end
+	end
+	for city in pairs(co.branches) do
+		if city ~= "delhi" then local c = row(cities, city, D.city(city).name); c.cost = c.cost + D.BRANCH[D.city(city).country].rent * 12 end
+	end
+	local a, b = {}, {}
+	for _, r in pairs(by) do table.insert(a, r) end
+	for _, r in pairs(cities) do table.insert(b, r) end
+	table.sort(a, function(x, y) return x.acv > y.acv end)
+	table.sort(b, function(x, y) return x.acv > y.acv end)
+	return a, b
+end
+
+-- someone has resigned: talk (free) or counter-offer (a raise). One try each.
+function M.retain(s, how)
+	if not s.notice then return true end
+	local market = M.salary_for(s.role, s.talent)
+	local p
+	if how == "talk" then
+		if s.talked then return false, "You've already talked." end
+		s.talked = true
+		p = s.why == "unhappy" and 0.45 or s.why == "offer" and 0.2 or s.why == "unpaid" and 0.1 or 0.15
+		p = p + S.player.charisma / 400
+	else
+		if s.countered then return false, "You've already made an offer." end
+		s.countered = true
+		local new = U.round(math.max(s.salary * 1.2, market * 1.1), 1)
+		s.salary = new
+		p = s.why == "pay" and 0.8 or s.why == "offer" and 0.6 or s.why == "unhappy" and 0.45 or 0.3
+	end
+	if U.chance(p) then
+		s.notice, s.why, s.talked, s.countered = nil, nil, nil, nil
+		s.morale = math.min(100, s.morale + 25)
+		return true
+	end
+	return false
 end
 
 -- valuation: run-rate revenue x the market multiple, adjusted for kind and growth; a floor from the last round

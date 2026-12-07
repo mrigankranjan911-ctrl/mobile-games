@@ -284,11 +284,12 @@ app.screens.report = function()
 		if rep.referrals then table.insert(s, { rep.referrals .. " referral" .. (rep.referrals > 1 and "s" or "") .. " from happy clients.", C.good }) end
 		if rep.upsell then table.insert(s, { rep.upsell .. " client" .. (rep.upsell > 1 and "s want" or " wants") .. " to buy more.", C.good }) end
 		if rep.renewals then table.insert(s, { rep.renewals .. " contract" .. (rep.renewals > 1 and "s are" or " is") .. " up for renewal.", C.text }) end
-		if rep.renewed then table.insert(s, { rep.renewed .. " subscription" .. (rep.renewed > 1 and "s" or "") .. " renewed.", C.good }) end
-		if rep.ended then table.insert(s, { rep.ended .. " contract" .. (rep.ended > 1 and "s" or "") .. " ended without renewal.", C.warn }) end
+		if rep.renewed then table.insert(s, { rep.renewed .. " contract" .. (rep.renewed > 1 and "s" or "") .. " renewed for another year.", C.good }) end
+		if rep.ended then table.insert(s, { rep.ended .. " client" .. (rep.ended > 1 and "s" or "") .. " walked away at renewal." .. (#B.staff_of("csm") == 0 and " A Customer Success Manager would keep most of them." or ""), C.warn }) end
+		if rep.resigned then table.insert(s, { "Resigned, serving a quarter's notice: " .. table.concat(rep.resigned, ", ") .. ". Talk to them on the Team tab.", C.warn }) end
 		if rep.churned then table.insert(s, { rep.churned .. " customer" .. (rep.churned > 1 and "s" or "") .. " cancelled.", C.bad }) end
 		if rep.cold then table.insert(s, { rep.cold .. " deal" .. (rep.cold > 1 and "s" or "") .. " went cold.", C.warn }) end
-		if rep.quit then table.insert(s, { "Resigned: " .. table.concat(rep.quit, ", ") .. ".", C.bad }) end
+		if rep.quit then table.insert(s, { "Left today: " .. table.concat(rep.quit, ", ") .. ".", C.bad }) end
 		for _, a in ipairs(rep.alerts or {}) do table.insert(s, { a, C.bad }) end
 		if #s > 0 then card("Sales and people", s) end
 	end

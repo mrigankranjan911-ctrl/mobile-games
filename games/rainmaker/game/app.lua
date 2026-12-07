@@ -52,6 +52,7 @@ function M.go(name, args)
 	render()
 end
 function M.refresh() render() end
+ui.on_page = function() render() end
 
 ------------------------------------------------------------------ pop-ups
 -- popup { title=, text=, mood=, portrait=, name=, buttons = { {label, fn, style=}, ... }, list = { {label, sub, fn} } }
@@ -116,7 +117,7 @@ function M.draw_popup(p)
 	end
 	if p.text then
 		if text_h < th then
-			local sy = ui.scroll_begin("popup_text", lx0 - 16, ty - 6, tw + 32, text_h + 12)
+			local sy = ui.scroll_begin("popup_text", lx0 - 16, ty - 6, tw + 32, text_h + 12, { bg = C.card2 })
 			ui.text(p.text, lx0, sy + 6, tw, { color = C.dim })
 			ui.scroll_end(th + 12)
 		else
@@ -125,16 +126,22 @@ function M.draw_popup(p)
 		ty = ty + text_h + 16
 	end
 	if p.list then
-		local sy = ui.scroll_begin("popup_list", 24, ty, 672, lh)
+		local sy = ui.scroll_begin("popup_list", 24, ty, 672, lh, { bg = C.card2 })
 		for i, e in ipairs(p.list) do
 			local ry = sy + (i - 1) * 104
 			local on = e.enabled ~= false
+			if e.header then
+				ui.text(e.label, 40, ry + 40, 640, { font = F.small, color = C.violet, fit = true })
+				if e.sub then ui.text(e.sub, 40, ry + 70, 640, { font = F.tiny, color = C.faint, fit = true }) end
+			else
 			local rt = on and C.card3 or C.card
-			ui.button("", 36, ry, 648, 94, function() close(e.fn) end, { style = "card", enabled = on, tint = rt })
+			if e.info then ui.card(36, ry, 648, 94, C.card3)          -- a line to read, not a button
+			else ui.button("", 36, ry, 648, 94, function() close(e.fn) end, { style = "card", enabled = on, tint = rt }) end
 			if e.portrait ~= false and e.who then ui.portrait(e.pt, 50, ry + 12, 70, { name = e.who, circle = true, bg = on and rt or C.btn_off }) end
 			local lx = 50 + ((e.portrait ~= false and e.who) and 86 or 6)
 			ui.text(e.label, lx, ry + 14, 684 - lx - 20, { font = F.bold, fit = true, color = on and C.text or C.faint })
 			if e.sub then ui.text(e.sub, lx, ry + 52, 684 - lx - 20, { font = F.small, color = on and C.dim or C.bad, fit = true }) end
+			end
 		end
 		ui.scroll_end(#p.list * 104)
 		ty = ty + lh + 16
@@ -337,6 +344,8 @@ M.HELP = {
 	{ "Closing and terms", "When a deal is ready you negotiate: price (discount, list or premium) and payment terms (the client's terms, Net 30, or 20% advance for a 5% discount). Better terms mean less cash stuck with clients, but a lower chance of winning." },
 	{ "Cash is king", "Revenue is earned as you deliver, invoiced monthly and paid on the client's terms, usually late. Big companies pay in 60-90 days, public-sector firms later still. Salaries go out every month regardless. If you can't pay salaries for three months, the company folds. Chase payments, discount invoices with the bank, draw on a credit line, or raise money." },
 	{ "Delivery", "Services contracts need engineers on delivery. If you're short, you bill less and clients get unhappy. Products need engineers to build them, then to keep up with the market as it moves." },
+	{ "Your team", "Engineers deliver services or build products. Product managers each cover about six engineers: on product teams they speed up building (up to about 75% faster with a strong PM on every team) and slow the quality decay that comes with every customer; on delivery they lift quality, which keeps clients happy. Salespeople find and work deals in their own city. Customer Success Managers each look after about ₹10 Cr a year of accounts (biggest first): they keep clients happy, find more work inside them, and win most renewals. People who resign give a quarter's notice: talk to them or counter-offer from the Team tab." },
+	{ "Renewals", "Every contract runs a year. At the end it renews (with a small uplift if a CSM minds the account) or the client walks away. Without a CSM about half renew; with a good one, about four in five. Team > Where deals come from shows who found each won deal and which cities pay for their salespeople and office." },
 	{ "Fundraising", "Meet investors at events and the golf club. Pitch them (video call, dinner or golf) through Intro, Pitch and Partner meeting. If they like your traction, they send a term sheet: accept, counter or decline. Money lands at the end of the quarter, after due diligence." },
 	{ "The economy", "The economy runs in cycles: recovery, expansion, boom, slowdown, crash. It moves deal flow, deal sizes, how late clients pay, wages, attrition and what investors will pay. Technology waves lift some categories and age others. Check the News tab." },
 	{ "Cities", "Fly from the Airport to Bengaluru, Mumbai, San Francisco, Los Angeles, New York, London or Melbourne (one slot; you come home at the end of the quarter). Prospect and pitch wherever you are. Open an office in a city to hire local salespeople who sell to local clients. Clients abroad pay far more for the same engineers, and usually pay on time." },

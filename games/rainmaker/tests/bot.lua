@@ -8,6 +8,7 @@ local B = require("game.biz")
 local F = require("game.fund")
 local W = require("game.world")
 local D = require("game.data")
+CSM_ON = os.getenv("NO_CSM") == nil
 local U = require("game.util")
 
 local function act(id, target)
@@ -63,6 +64,10 @@ for run = 1, runs do
 			if #co.products > 0 and not co.products[1].live and #B.staff_of("eng") < 2 and runway > 8 then act("interview", "eng") end
 			if #co.contracts >= 1 and #B.staff_of("sales") < 1 + math.floor((co.runrate or 0) / 150) and runway > 6 then act("interview", "sales") end
 			if #co.staff >= 15 and #B.staff_of("fin") == 0 and runway > 6 then act("interview", "fin") end
+			local book = 0
+			for _, k in ipairs(co.contracts) do book = book + B.acv(k) end
+			if CSM_ON and book > (#B.staff_of("csm") + 0.6) * D.CSM_BOOK * 0.5 and runway > 6 then act("interview", "csm") end
+			for _, s in ipairs(co.staff) do if s.notice and not s.countered and s.talent > 60 then B.retain(s, "counter") end end
 			if #co.staff >= 12 and #B.staff_of("mkt") < math.floor(#co.staff / 15) and runway > 8 then act("interview", "mkt") end
 			if #co.staff + 1 > B.seats() and co.office < #D.OFFICES and runway > 6 then co.office = co.office + 1 end
 			-- negotiate anything ready
@@ -115,6 +120,7 @@ for run = 1, runs do
 		table.insert(agg.contracts, s.co.counts.contracts)
 		agg.leads = (agg.leads or 0) + s.co.counts.leads; agg.won = (agg.won or 0) + s.co.counts.contracts
 		agg.lost = (agg.lost or 0) + s.co.counts.lost; agg.cold = (agg.cold or 0) + s.co.counts.cold
+		for _, k in ipairs({ "renew_csm", "walk_csm", "renew_alone", "walk_alone" }) do agg[k] = (agg[k] or 0) + (s.co.counts[k] or 0) end
 	end
 	table.insert(agg.levels, s.player.level)
 	table.insert(agg.nw, sim.net_worth())
@@ -123,6 +129,9 @@ for run = 1, runs do
 		s.co and U.money(s.co.runrate or 0) or "-", s.co and U.money(s.co.valuation or 0) or "-", s.co and s.co.round or 0,
 		s.co and #s.co.staff or 0, s.co and s.co.counts.contracts or 0, s.co and U.money(s.co.cash) or "-", s.player.level, s.econ.regime))
 end
+local function pct(a, b) return (agg[a] or 0) / math.max(1, (agg[a] or 0) + (agg[b] or 0)) * 100 end
+print(string.format("renewals: with a CSM %.0f%% of %d, without %.0f%% of %d", pct("renew_csm", "walk_csm"), (agg.renew_csm or 0) + (agg.walk_csm or 0),
+	pct("renew_alone", "walk_alone"), (agg.renew_alone or 0) + (agg.walk_alone or 0)))
 print(string.format("deals: leads %d, won %d, lost %d, went cold %d", agg.leads or 0, agg.won or 0, agg.lost or 0, agg.cold or 0))
 local function med(t) table.sort(t); return t[math.max(1, math.floor(#t / 2 + 0.5))] or 0 end
 print(string.format("founded %d, folded %d; median run-rate %s, median valuation %s, median rounds %d, median staff %d, median contracts %d, profitable quarters %d, median level %d, median net worth %s",

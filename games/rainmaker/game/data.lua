@@ -73,8 +73,11 @@ M.ROLES = {
 	sales = { name = "Salesperson", plural = "Sales", bands = { { 8, 13 }, { 16, 28 }, { 32, 55 }, { 65, 140 } } },
 	mkt = { name = "Marketer", plural = "Marketing", bands = { { 6, 10 }, { 12, 20 }, { 24, 40 }, { 48, 85 } } },
 	fin = { name = "Finance", plural = "Finance", bands = { { 6, 10 }, { 12, 20 }, { 24, 45 }, { 60, 120 } } },
+	csm = { name = "Customer Success Manager", plural = "Customer Success", bands = { { 8, 12 }, { 14, 24 }, { 26, 45 }, { 50, 100 } } },
 }
-M.ROLE_ORDER = { "eng", "pm", "sales", "mkt", "fin" }
+M.ROLE_ORDER = { "eng", "pm", "sales", "csm", "mkt", "fin" }
+M.CSM_BOOK = 1000          -- each CSM looks after about ₹10 Cr a year of accounts (lakh)
+M.PM_COVER = 6             -- each product manager covers about six engineers
 M.LEVEL_NAME = { "Junior", "Mid-level", "Senior", "Leader" }
 
 -- what your company can sell. kind: services (people billed monthly) or product (subscriptions)
