@@ -276,7 +276,8 @@ local function set_off(r, off, free)
 	bar_place(r)
 end
 
--- called every frame from main.gui_script: glide, spring back, fade the bar
+-- called every frame from main.gui_script: only the map glides. Lists are paged and never move
+-- between renders (0.4.3: the old list glide/spring ran here every frame and undid each page).
 local dragging_region
 function M.update(dt)
 	for _, r in ipairs(M.regions) do
@@ -301,28 +302,6 @@ function M.update(dt)
 					moved = true
 				end
 				if moved then set_pan(r, x, y) end
-			end
-		elseif r ~= dragging_region then
-			local moved = false
-			if st.vel ~= 0 then
-				st.off = st.off + st.vel * dt
-				st.vel = st.vel * math.exp(-FRICTION * dt)
-				if math.abs(st.vel) < 8 then st.vel = 0 end
-				moved = true
-			end
-			if st.off < 0 or st.off > st.max then
-				local target = st.off < 0 and 0 or st.max
-				st.vel = st.vel * math.exp(-10 * dt)
-				st.off = st.off + (target - st.off) * math.min(1, SPRING * dt)
-				if math.abs(st.off - target) < 0.6 then st.off = target; st.vel = 0 end
-				moved = true
-			end
-			if moved then
-				st.bar_a = 1
-				set_off(r, st.off, true)
-			elseif st.bar_a > 0 then
-				st.bar_a = math.max(0, st.bar_a - dt * 1.6)
-				bar_place(r)
 			end
 		end
 	end
@@ -672,12 +651,6 @@ function M.on_input(action)
 				r.st.velx, r.st.vely = 0, 0
 				drag = { r = r, x0 = fx(action), y0 = fy(action), ox0 = r.st.offx, oy0 = r.st.offy, moving = false, samples = { { now(), fx(action), fy(action) } } }
 				dragging_region = r
-			elseif i >= (M.modal_from or 1) and not r.pan and r.st.max > 0 and gui.pick_node(r.clip, action.x, action.y) then
-				-- a touch on a gliding list stops it, and is not a tap
-				if math.abs(r.st.vel) > 60 then caught = true end
-				r.st.vel = 0
-				drag = { r = r, y0 = fy(action), off0 = r.st.off, moving = false, samples = { { now(), fy(action) } } }
-				dragging_region = r
 			end
 		end
 		if caught then drag.moving = true; return true end
@@ -755,25 +728,6 @@ function M.on_input(action)
 			if x < st.minx then x = st.minx + (x - st.minx) * STRETCH elseif x > st.maxx then x = st.maxx + (x - st.maxx) * STRETCH end
 			if y < st.miny then y = st.miny + (y - st.miny) * STRETCH elseif y > st.maxy then y = st.maxy + (y - st.maxy) * STRETCH end
 			set_pan(drag.r, x, y)
-		end
-		return true
-	elseif drag and action.y then
-		-- finger moving: past a small threshold it's a scroll, not a tap
-		local dy = fy(action) - drag.y0
-		if not drag.moving and math.abs(dy) > DRAG_START then
-			drag.moving = true
-			if pressed then pcall(function() gui.animate(pressed.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18) end) end
-		end
-		if drag.moving then
-			local smp = drag.samples
-			table.insert(smp, { now(), fy(action) })
-			if #smp > 12 then table.remove(smp, 1) end
-			local r = drag.r
-			local off = drag.off0 + dy
-			-- past either end the list stretches with resistance
-			if off < 0 then off = off * STRETCH elseif off > r.st.max then off = r.st.max + (off - r.st.max) * STRETCH end
-			r.st.bar_a = 1
-			set_off(r, off, true)
 		end
 		return true
 	end

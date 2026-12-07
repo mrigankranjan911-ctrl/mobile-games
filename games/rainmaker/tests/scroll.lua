@@ -82,11 +82,20 @@ app.go("life")
 app.popup({ title = "Pick one", list = list, buttons = { { "Cancel" } } })
 local pr = ui.scrolls.popup_list
 assert(pr and pr.pages and #pr.pages > 1, "a long popup list is paged")
+-- where page 2's first row actually is on screen: at the top of the list, not where it sits on page 1
+local function row_top(label)
+	for _, n in pairs(G.nodes) do if n.alive and n.text == label and shown(n) then local _, y = G.world(n) return 1280 - y end end
+end
 local p1 = visible_rows("Row ")
+local top1 = row_top("Row 1")
 btn2("Next →").cb()
 app.refresh(); app.refresh()
+for _ = 1, 120 do t = t + 0.016; ui.update(0.016) end     -- two seconds of frames, as on the phone
 assert(ui.scrolls.popup_list.page == 2, "page 2 survives re-renders")
 local p2 = visible_rows("Row ")
+local top2 = row_top("Row " .. p2[1])
+print(string.format("page 1: Row 1 drawn at y %.0f; page 2: Row %d drawn at y %.0f", top1, p2[1], top2))
+assert(math.abs(top2 - top1) < 2, "page 2's first row must sit where page 1's first row was")
 assert(#p2 > 0 and p2[1] == p1[#p1] + 1, "page 2 starts right after page 1's last row")
 -- no row on page 2 hangs below the page bar, and nothing from page 1 is tappable
 local r = ui.scrolls.popup_list
@@ -110,3 +119,32 @@ if lid then
 	print("milestones pages: " .. #pg)
 end
 print("paging regression ok")
+-- every paged list: after Next and two seconds of frames, everything shown lies inside the list box
+local function inside_check(id)
+	local r
+	for _, rr in ipairs(ui.regions) do if rr.id == id then r = rr end end
+	assert(r, "no region " .. id)
+	local bad, n = 0, 0
+	for _, it in ipairs(r.all) do
+		if shown(it[1]) then
+			n = n + 1
+			local _, y = G.world(it[1]); local top = 1280 - y
+			if top < r.y - 60 or top > r.y + r.h + 4 then bad = bad + 1 end
+		end
+	end
+	print(string.format("  %-12s page %d of %d: %d parts shown, %d outside the list", id, ui.scrolls[id].page, #ui.scrolls[id].pages, n, bad))
+	assert(n > 0 and bad == 0, id .. ": rows drawn outside the list")
+end
+local function page_through(id)
+	while true do
+		inside_check(id)
+		local nb = btn2("Next →"); if not nb then break end
+		nb.cb(); for _ = 1, 120 do t = t + 0.016; ui.update(0.016) end
+	end
+end
+app.go("help"); page_through("help")
+app.go("life"); for _, b in ipairs(ui._buttons()) do if b.label == "Me" then b.cb() break end end
+for id, s in pairs(ui.scrolls) do if id:match("^life_") and s.pages then page_through(id) end end
+app.go("city"); app.popup({ title = "Pick one", list = list, buttons = { { "Cancel" } } }); page_through("popup_list")
+while app.has_popup() do app.close_popup() end
+print("every page inside its list ok")
