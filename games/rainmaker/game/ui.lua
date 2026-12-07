@@ -73,7 +73,13 @@ function M.group_end() group = nil end
 local group   -- a sheet being drawn: its nodes move together
 local function track(n, parent)
 	if parent then gui.set_parent(n, parent)
-	elseif cur_parent then gui.set_parent(n, cur_parent, true)
+	elseif cur_parent then
+		-- remember where each row part sits on the page, so scroll_end can hide other pages' rows
+		if cur_clip and cur_clip.all and cur_parent == cur_clip.content and not cur_clip.seen[n] then
+			local ly = M.H - gui.get_position(n).y - cur_clip.y
+			table.insert(cur_clip.all, { n, ly, ly, center = true })
+		end
+		gui.set_parent(n, cur_parent, true)
 	elseif group then gui.set_parent(n, group, true)
 	else gui.set_parent(n, M.root) end
 	table.insert(nodes, n)
@@ -107,10 +113,12 @@ function M.scroll_begin(id, x, y, w, h, opts)
 	table.insert(nodes, content)
 	local base = gui.get_position(content)
 	local r = { id = id, clip = clip, content = content, base = base, st = st, x = x, y = y, w = w, h = h,
-		hard = {}, soft = {}, opts = opts or {} }
+		hard = {}, soft = {}, all = {}, seen = {}, opts = opts or {} }
 	table.insert(M.regions, r)
 	cur_parent, cur_clip = content, r
-	gui.set_position(content, vmath.vector3(base.x, base.y + st.off, base.z))
+	-- Rows are attached keeping their on-screen place, so the content must sit at zero while they
+	-- are drawn; the page offset is applied in scroll_end. (Offsetting it here cancelled out: every
+	-- row was drawn unscrolled, so lists snapped back on each refresh and Next did nothing.)
 	return y      -- lay rows out from here, as if unscrolled
 end
 
@@ -172,6 +180,16 @@ function M.scroll_end(content_h)
 	st.off = starts[st.page]
 	st.max = 0                -- nothing to drag
 	gui.set_position(r.content, vmath.vector3(r.base.x, r.base.y + st.off, r.base.z))
+	-- rows from other pages are hidden and can't be tapped (no half rows peeking under the bar)
+	local s0, e0 = starts[st.page], starts[st.page + 1] or math.huge
+	local hidden = {}
+	for _, it in ipairs(r.all) do
+		local out
+		if it.center then out = it[2] >= e0 or it[2] < s0
+		else out = it[2] >= e0 - 0.5 or it[3] <= s0 + 0.5 end
+		if out then gui.set_enabled(it[1], false); hidden[it[1]] = true end
+	end
+	for i = #buttons, 1, -1 do if hidden[buttons[i].node] then table.remove(buttons, i) end end
 	-- the page bar covers the last strip of the region
 	local by = r.y + r.h - BAR_H
 	M.box(r.x, by, r.w, BAR_H + 2, r.opts.bg or M.COL.head_bg)
@@ -386,6 +404,7 @@ function M.portrait_tex(p) return M.texture("pt_" .. p, "/assets/portraits/" .. 
 function M.box(x, y, w, h, color, parent)
 	local n = gui.new_box_node(vmath.vector3(x + w / 2, Y(y + h / 2), 0), vmath.vector3(w, h, 0))
 	gui.set_color(n, color or M.COL.white)
+	if cur_clip and not parent and cur_clip.all then table.insert(cur_clip.all, { n, y - cur_clip.y, y - cur_clip.y + h }); cur_clip.seen[n] = true end
 	return track(n, parent)
 end
 
@@ -503,6 +522,7 @@ function M.text(str, x, y, w, opts)
 		gui.set_line_break(n, false)
 		track(n, opts.parent)
 		note_item("soft", y, M.line_h(font))
+		if cur_clip and cur_clip.all and not opts.parent then table.insert(cur_clip.all, { n, y - cur_clip.y, y - cur_clip.y + M.line_h(font) }); cur_clip.seen[n] = true end
 		return n, M.line_h(font)
 	end
 	local s, lines = M.wrap(str, w, font)
@@ -518,6 +538,7 @@ function M.text(str, x, y, w, opts)
 	gui.set_line_break(n, false)
 	track(n, opts.parent)
 	note_item("soft", y, lines * M.line_h(font))
+	if cur_clip and cur_clip.all and not opts.parent then table.insert(cur_clip.all, { n, y - cur_clip.y, y - cur_clip.y + lines * M.line_h(font) }); cur_clip.seen[n] = true end
 	return n, lines * M.line_h(font)
 end
 

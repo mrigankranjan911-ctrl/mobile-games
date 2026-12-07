@@ -64,3 +64,49 @@ assert(ui.scrolls.help.page == 2 and ui.scrolls.help.off == p1, "page 2")
 assert(btn2("← Prev"), "can go back")
 print("help pages: " .. #ui.scrolls.help.pages)
 print("scroll ok")
+-- regression (0.4.1): paged lists must stay on their page through re-renders, show only whole rows
+-- of that page, and the hidden rows can't be tapped
+local function shown(n) local q = n while q do if q.off or not q.alive then return false end q = q.parent end return true end
+local function visible_rows(prefix)
+	local out = {}
+	for _, n in pairs(G.nodes) do
+		if n.alive and n.text and n.text:sub(1, #prefix) == prefix and shown(n) then
+			table.insert(out, tonumber(n.text:match("(%d+)$")))
+		end
+	end
+	table.sort(out); return out
+end
+local list = {}
+for i = 1, 24 do table.insert(list, { label = "Row " .. i, fn = function() end }) end
+app.go("life")
+app.popup({ title = "Pick one", list = list, buttons = { { "Cancel" } } })
+local pr = ui.scrolls.popup_list
+assert(pr and pr.pages and #pr.pages > 1, "a long popup list is paged")
+local p1 = visible_rows("Row ")
+btn2("Next →").cb()
+app.refresh(); app.refresh()
+assert(ui.scrolls.popup_list.page == 2, "page 2 survives re-renders")
+local p2 = visible_rows("Row ")
+assert(#p2 > 0 and p2[1] == p1[#p1] + 1, "page 2 starts right after page 1's last row")
+-- no row on page 2 hangs below the page bar, and nothing from page 1 is tappable
+local r = ui.scrolls.popup_list
+for _, b in ipairs(ui._buttons()) do if b.label:match("^Row") then
+	local n = tonumber(b.label:match("%d+")); assert(n >= p2[1] and n <= p2[#p2], "row " .. n .. " is tappable off its page")
+end end
+local taps = 0
+local content
+for _, n in pairs(G.nodes) do if n.alive and n.text == "Row 6" then content = n.parent end end
+for _, b in ipairs(ui._buttons()) do if b.node.parent == content then taps = taps + 1 end end
+assert(taps == #p2, "only this page's rows take taps, got " .. taps)
+print(string.format("popup pages: %d  page1 rows %d-%d  page2 rows %d-%d", #pr.pages, p1[1], p1[#p1], p2[1], p2[#p2]))
+while app.has_popup() do app.close_popup() end
+-- the Milestones list (Life > Me) pages the same way
+app.go("life"); for _, b in ipairs(ui._buttons()) do if b.label == "Me" then b.cb() break end end
+local lid; for id, s in pairs(ui.scrolls) do if id:match("^life_") and s.pages and #s.pages > 1 then lid = id end end
+if lid then
+	local pg = ui.scrolls[lid].pages
+	btn2("Next →").cb(); app.refresh(); app.refresh()
+	assert(ui.scrolls[lid].page == 2, "milestones page 2 survives re-renders")
+	print("milestones pages: " .. #pg)
+end
+print("paging regression ok")

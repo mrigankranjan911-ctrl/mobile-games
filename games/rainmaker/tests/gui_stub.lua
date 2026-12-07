@@ -37,6 +37,8 @@ function gui.new_text_node(pos, text) return new("text", pos, { text = text, siz
 function gui.set_color(n, c) n.color = vmath.vector4(c.x, c.y, c.z, c.w) end
 function gui.get_color(n) return n.color end
 function gui.set_position(n, p) n.pos = vmath.vector3(p.x, p.y, p.z) end
+function gui.set_enabled(n, on) n.off = not on end
+function gui.is_enabled(n) return not n.off end
 function gui.get_position(n) return vmath.vector3(n.pos.x, n.pos.y, 0) end
 function gui.set_size(n, s) n.size = { x = s.x, y = s.y } end
 function gui.set_scale(n, s) n.scale = vmath.vector3(s.x, s.y, 1) end
@@ -83,6 +85,8 @@ function gui.cancel_animations() end
 function gui.pick_node(n, x, y)
 	if not G.strict_pick then return true end
 	if not n.alive or not n.size then return false end
+	local q = n
+	while q do if q.off then return false end q = q.parent end
 	x, y = x * (G.pick_kx or 1), y * (G.pick_ky or 1)    -- action coords are stretched per axis; the GUI isn't
 	local wx, wy = world(n)
 	local w, h = n.size.x, n.size.y
@@ -147,7 +151,7 @@ local function esc(s) return (s or ""):gsub("\\", "\\\\"):gsub('"', '\\"'):gsub(
 function G.dump(path, root)
 	local out = {}
 	local function walk(n, clip)
-		if not n.alive then return end
+		if not n.alive or n.off then return end
 		local x, y = world(n)
 		local myclip = clip
 		if n.clip then
