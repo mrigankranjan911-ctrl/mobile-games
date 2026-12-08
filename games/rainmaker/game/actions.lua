@@ -47,6 +47,10 @@ local function social(c, rel, deal_pts, pitch_pts)
 	local out = {}
 	W.touch(c, rel)
 	table.insert(out, c.name .. " +" .. rel .. " relationship.")
+	if c.si then
+		local si = require("game.partners").get(c.si)
+		if si then require("game.partners").touch(si, rel * 0.6); table.insert(out, si.name .. " partnership " .. math.floor(si.rel) .. ".") end
+	end
 	local d = c.kind == "client" and deal_at(c.company)
 	if d and not d.ready then
 		local st = B.advance(d, deal_pts, true)
@@ -136,6 +140,20 @@ M.LIST = {
 			sim().stress(4)
 			if not at_home() then role = "sales" end
 			return { hire = B.candidates(role, "office", 4, at_home() and "delhi" or S().city), role = role }
+		end },
+	{ id = "exec_search", place = "office", label = "Executive search", when = function()
+			if not founder() then return false end
+			if #S().co.staff < 15 then return false, "Leaders make sense from 15 people" end
+			for _, r in ipairs(D.EXEC_ORDER) do if require("game.cxo").seat_open(r) then return true end end
+			return false, "Your leadership team is complete"
+		end, target = "exec_role",
+		desc = function() return "A search firm brings you three candidates for a leadership seat. Their fee is a fifth of the first year's pay." end,
+		run = function(role)
+			local X = require("game.cxo")
+			local fee = X.search_fee(role)
+			B.spend(fee, "search")
+			sim().stress(3)
+			return { hire = X.candidates(role, 3), role = role, text = "Search fee " .. U.money(fee) .. "." }
 		end },
 	{ id = "rally", place = "office", label = "Rally the team", when = function() if not founder() then return false end return #S().co.staff > 0, "No team yet" end,
 		desc = function() return "All-hands, one-on-ones, pizza. Team morale: " .. math.floor(S().co.morale) .. "." end,
@@ -233,6 +251,15 @@ M.LIST = {
 			B.work_deal(d, 10)
 			sim().stress(5)
 			return { text = c.name .. " is interested in your " .. o.name .. ". New deal: " .. W.client(c.company).name .. ".", mood = "good" }
+		end },
+	{ id = "meet_si", place = "district", label = "Meet a systems integrator", when = function()
+			if not founder() then return false end return #B.live_offerings() > 0, "Nothing to sell yet" end,
+		target = "si",
+		desc = function() return "Alliance meetings with consulting and SI firms. Partners resell your licences in bulk and pull you into big programmes, for a cut." end,
+		run = function(si)
+			local t, mood = require("game.partners").meet(si)
+			sim().stress(4)
+			return { text = t, mood = mood }
 		end },
 	{ id = "visit_client", place = "district", label = "Visit a client", when = function()
 			if not founder() then return false end return #S().co.contracts > 0, "No clients yet" end,
@@ -428,18 +455,25 @@ for _, dt in ipairs(D.DATES) do
 		end })
 end
 for _, a in ipairs({
-	{ id = "invite", place = "home", label = "Spend the night with someone", target = "night", free = true,
+	{ id = "invite", place = "home", label = "Spend the night with someone", target = "night", free = true, when = function() return R.mature() end,
 		desc = function() return "Takes no time slot. Once a quarter with each woman you're seeing. Your home: " .. L.home_name() .. "." end,
 		run = function(w) return { night = w } end },
-	{ id = "child", place = "home", label = "Try for a child", target = "family_lover",
-		when = function() return R.partner_of() ~= nil, "You need a partner or a wife" end,
-		desc = function() return "Start a family." end,
-		run = function(w) w.rom.last = S().q; return { text = R.try_child(w), mood = "love" } end },
+	{ id = "child", place = "home", label = "Try for a baby", target = "baby", free = true,
+		when = function()
+			for _, w in ipairs(R.known()) do if R.can_try_baby(w) then return true end end
+			return false, R.mature() and "Nobody you're close to is in town tonight" or "You need a wife"
+		end,
+		desc = function() return "Ask her if she wants a child with you. Takes no time slot. It's her call." end,
+		run = function(w)
+			local ok, t = R.try_baby(w)
+			return { text = t, mood = ok and "love" or "bad", woman = w }
+		end },
 	{ id = "family", place = "home", label = "Family time", when = function() return R.wife() ~= nil or #S().family.kids > 0, "No family yet" end,
 		desc = function() return "A day with the people who matter." end,
 		run = function()
 			local w = R.wife()
 			if w then w.rom.aff = math.min(100, w.rom.aff + 8); w.rom.last = S().q end
+			for _, k in ipairs(S().family.kids) do if not k.secret then k.time = math.min(4, (k.time or 0) + 1) end end
 			sim().stress(-18)
 			return { text = "A day off with the family. Everyone's happier, you included." }
 		end },
@@ -512,6 +546,25 @@ function M.targets(a)
 			if ok and (w.city or "delhi") ~= (s.city or "delhi") and w.kind == "pool" then ok = false end
 			if ok then table.insert(out, { label = w.name, sub = R.where(w) .. " · " .. st .. " · affection " .. math.floor(w.rom.aff), value = w, contact = w }) end
 		end
+	elseif a.target == "exec_role" then
+		local X = require("game.cxo")
+		for _, r in ipairs(D.EXEC_ORDER) do
+			local ok, why = X.seat_open(r)
+			table.insert(out, { label = D.ROLES[r].name, sub = ok and ("Search fee " .. U.money(X.search_fee(r)) .. " · " .. D.EXEC_JOB[r]) or why, value = r, enabled = ok })
+		end
+	elseif a.target == "si" then
+		local P = require("game.partners")
+		for _, si in ipairs(P.ensure()) do
+			local t = P.tier(si)
+			table.insert(out, { label = si.name, sub = t.name .. " · " .. (si.status == "partner" and "Partner" or si.status == "lapsed" and "Lapsed" or "Not a partner") ..
+				" · relationship " .. math.floor(si.rel) .. " · keeps " .. math.floor(t.disc * 100) .. "%", value = si })
+		end
+	elseif a.target == "baby" then
+		for _, w in ipairs(R.known()) do
+			if R.can_try_baby(w) then
+				table.insert(out, { label = w.name, sub = R.where(w) .. " · " .. w.rom.status .. " · affection " .. math.floor(w.rom.aff), value = w, contact = w })
+			end
+		end
 	elseif a.target == "city" then
 		for _, c in ipairs(D.CITIES) do
 			if c.id ~= s.city then
@@ -542,6 +595,11 @@ function M.run(a, target)
 	-- now and then, someone catches your eye
 	if not r.spark and not a.date and not NO_SPARK[a.id] and a.place ~= "office" and a.place ~= "home" then
 		local w = R.spark(a.place)
+		if w then r.spark = w end
+	end
+	-- the famous notice the rich and famous (0.5.0)
+	if not r.spark and not r.hire then
+		local w = R.celeb_approach(a.id)
 		if w then r.spark = w end
 	end
 	return r

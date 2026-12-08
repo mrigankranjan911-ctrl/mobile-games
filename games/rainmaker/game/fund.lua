@@ -19,7 +19,18 @@ M.FLOOR = { 400, 1500, 6000, 25000, 80000, 200000 }
 -- typical round sizes (lakh)
 M.SIZE = { { 25, 200 }, { 150, 800 }, { 800, 4000 }, { 3000, 15000 }, { 10000, 50000 }, { 30000, 200000 } }
 
-function M.next_round() return math.min(6, (S.co.round or 0) + 1) end
+-- The round a company of this size raises (0.5.0): a ₹1,600 Cr business doesn't go back to seed.
+-- It's the next round up, or the round that fits the revenue and valuation, whichever is later.
+function M.round_for_size()
+	local co = S.co
+	local rr, v = co.runrate or 0, co.valuation or 0
+	local fit = 1
+	for r = 2, 6 do
+		if rr >= M.NEED[r] * 0.7 or v >= M.FLOOR[r] * 1.5 then fit = r end
+	end
+	return fit
+end
+function M.next_round() return math.min(6, math.max((S.co.round or 0) + 1, M.round_for_size())) end
 
 -- how ready the company looks for its next round (0..1+)
 function M.traction()

@@ -62,6 +62,8 @@ function M.new_game(opts)
 	S.investors = {}
 	for _, inv in ipairs(N.INVESTORS) do table.insert(S.investors, { name = inv.name, kind = inv.kind, stage = inv.stage, cheque = inv.cheque }) end
 	W.make_clients()
+	W.make_flagships()
+	S.v050 = true
 	W.make_rivals(22)
 	C.new(b.title, b.salary_mult)
 	-- the people you already know: classmates and a couple of clients, more with a better network
@@ -157,6 +159,7 @@ function M.end_quarter()
 	-- your life
 	L.quarter_end(rep)
 	R.quarter_end(rep)
+	require("game.family").quarter(rep)
 	if S.city ~= "delhi" then rep.flew_home = D.city(S.city).name; S.city = "delhi" end
 	-- the rest of the world moves
 	W.decay_contacts()
@@ -254,6 +257,22 @@ function M.migrate()
 	end
 	bind()
 	require("game.romance").migrate()
+	-- 0.5.0: married women of 35+, the new companies, engineers' practices, deals with parts, SIs
+	if not S.v050 then
+		S.v050 = true
+		R.married_older_fix()
+		W.make_flagships()
+		if S.co then
+			for _, s in ipairs(S.co.staff) do if s.role == "eng" and not s.spec then s.spec = B.spec_pick() end end
+			for _, d in ipairs(S.co.deals) do
+				if not d.parts then
+					d.parts = { { oid = d.oid, kind = d.kind, fte = d.fte, fee = d.fee, sub = d.sub, acv = d.kind == "services" and (d.fee or 0) * 12 or (d.sub or 0),
+						rate = d.fte and d.fee and d.fee / math.max(1, d.fte) or nil } }
+				end
+			end
+		end
+	end
+	require("game.partners").ensure()
 end
 
 return M

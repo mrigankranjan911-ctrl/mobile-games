@@ -190,7 +190,7 @@ local function me(y)
 	return y + 90
 end
 
-local STATUS = { met = "Just met", dating = "Dating", partner = "Your girlfriend", fwb = "Friends with benefits", engaged = "Engaged", wife = "Your wife", ex = "Ex", rejected = "Not interested" }
+local STATUS = { met = "Just met", dating = "Dating", partner = "Your girlfriend", fwb = "Friends with benefits", engaged = "Engaged", wife = "Your wife", ex = "Ex", rejected = "Not interested", mistress = "Your mistress" }
 function app.woman_popup(w)
 	local st = sim.state()
 	local p = R.persona(w)
@@ -202,6 +202,8 @@ function app.woman_popup(w)
 		R.chance_line(w) .. "." }
 	if w.preg and w.preg.stage == "keeping" then table.insert(lines, "Expecting your child: due " .. U.qname(w.preg.due) .. ".") end
 	if r.back then table.insert(lines, "She came back to you, years after it ended.") end
+	if (w.tier or 1) >= 4 and w.kind == "pool" then table.insert(lines, "A celebrity: she warms to money and fame.") end
+	if r.status == "mistress" then table.insert(lines, "Your mistress since " .. U.qname(r.since or st.q) .. ". Allowance " .. U.money(R.upkeep(w)) .. " a quarter.") end
 	if r.status == "ex" or r.status == "rejected" then
 		table.insert(lines, r.how == "never" and "She asked you never to contact her. Years from now, maybe." or
 			"It's over, for now. If your life changes a lot, and your fortune most of all, she may get in touch.")
@@ -220,6 +222,22 @@ function app.woman_popup(w)
 		end
 		if R.night_ready(w) then
 			table.insert(buttons, { "Spend the night", function() app.night_flow(w) end, style = "secondary" })
+		end
+		if R.can_try_baby(w) then
+			table.insert(buttons, { "Ask her: a baby?", function()
+				local ok, t = R.try_baby(w); app.save()
+				app.popup({ title = w.name:match("^(%S+)"), portrait = w.pt, name = w.name, mood = ok and "love" or "bad", text = t, buttons = ok and { { "Good night" } } or {
+					{ "Spend the night anyway", function() app.night_flow(w) end, enabled = R.night_ready(w) }, { "OK", nil, style = "secondary" } } })
+			end, style = "secondary" })
+		end
+		local can_m = R.can_mistress(w)
+		if can_m then
+			table.insert(buttons, { "Make her your mistress (" .. U.money(R.upkeep(w)) .. "/qtr)", function()
+				local ok, m = R.make_mistress(w); app.save(); app.msg(m, ok and "love" or "bad")
+			end, style = "secondary" })
+		end
+		if r.status == "mistress" then
+			table.insert(buttons, { "End the arrangement", function() local m = R.end_mistress(w); app.save(); app.msg(m, "bad") end, style = "secondary" })
 		end
 		if can_visit then
 			local fare = R.visit_fare(w)
@@ -301,7 +319,7 @@ end
 -- Love: a paged grid of faces (no scrolling list), filtered by where things stand
 local lfilter, lpage = "close", 1
 local LOVE_FILTERS = {
-	{ "close", "Close", { partner = true, engaged = true, wife = true, fwb = true, dating = true } },
+	{ "close", "Close", { partner = true, engaged = true, wife = true, fwb = true, dating = true, mistress = true } },
 	{ "met", "Just met", { met = true } },
 	{ "past", "Past", { ex = true, rejected = true } },
 }
@@ -407,13 +425,29 @@ local function family(y)
 	end
 	y = app.section("Children", y)
 	if #fam.kids == 0 then ui.text("None yet.", 48, y, 600, { font = FT.small, color = C.dim, shadow = false }); y = y + 40 end
-	for _, k in ipairs(fam.kids) do
-		local age = math.floor((st.q - k.born) / 4)
-		ui.card(24, y, 672, 70)
-		ui.text(k.name .. " · " .. (k.sex == "f" and "daughter" or "son") .. " · " .. (age == 0 and "baby" or (age .. " years old")) .. (k.mother and (" · with " .. k.mother) or ""), 48, y + 20, 620, { font = FT.bold, shadow = false, fit = true })
-		y = y + 80
+	local FAM = require("game.family")
+	local pend = FAM.pending()
+	if #pend > 0 then
+		ui.button(#pend .. " decision" .. (#pend > 1 and "s" or "") .. " about your children", 24, y, 672, 60, function() app.kid_decision() end, { style = "gold", font = FT.small })
+		y = y + 72
 	end
-	ui.text("Spend Family time at Home: it keeps your marriage strong and your stress low.", 32, y + 10, 656, { font = FT.tiny, color = C.dim, shadow = false })
+	for _, k in ipairs(fam.kids) do
+		local age = FAM.age(k)
+		ui.card(24, y, 672, 128)
+		ui.text(k.name .. " · " .. (k.sex == "f" and "daughter" or "son") .. " · " .. (age == 0 and "baby" or (age .. " years old")), 48, y + 14, 620, { font = FT.bold, shadow = false, fit = true })
+		local who = k.secret and ("Yours, raised by " .. (k.mother or "her") .. "'s husband") or k.love and ("With " .. (k.mother or "her") .. ", your mistress")
+			or (k.mother and ("With " .. k.mother) or "")
+		ui.text(who, 48, y + 50, 620, { font = FT.tiny, color = k.secret and C.love or C.dim, shadow = false, fit = true })
+		local line = FAM.stage(k) .. ((k.traits and #k.traits > 0) and (" · " .. FAM.trait_names(k)) or "") .. (age >= 3 and (" · grades " .. math.floor(k.merit or 0)) or "")
+		ui.text(line, 48, y + 84, 470, { font = FT.tiny, color = C.dim, shadow = false, fit = true })
+		if k.secret and not k.quiet and age >= 3 and age < 22 then
+			ui.button("Pay quietly", 530, y + 74, 150, 44, function() local m = FAM.pay_quietly(k); app.save(); app.msg(m, "love", k.name) end, { style = "secondary", font = FT.tiny })
+		elseif FAM.fees(k) > 0 then
+			ui.text(U.money(FAM.fees(k)) .. "/yr", 530, y + 84, 140, { font = FT.tiny, align = "right", color = C.dim, shadow = false })
+		end
+		y = y + 140
+	end
+	ui.text("Spend Family time at Home: it keeps your marriage strong, your stress low, and your children's grades up.", 32, y + 10, 656, { font = FT.tiny, color = C.dim, shadow = false })
 	return y + 60
 end
 

@@ -67,6 +67,18 @@ function M.make_clients()
 		end
 	end
 end
+-- 0.5.0: five big companies per city (40 in all), each with its own executives (art pack v4)
+function M.make_flagships()
+	for _, city in ipairs(D.CITIES) do
+		local gl = city.country ~= "IN"
+		for i = 1, 5 do
+			local ind = N.industry(U.wpick(gl and IND_GL or IND_W))
+			local size = i <= 2 and "large" or "ent"
+			table.insert(S.clients, { id = nid("c"), name = gl and N.global_client() or N.client(ind), ind = ind.id, size = size,
+				pay = gl and U.irnd(0, 1) or U.irnd(0, 2), status = "none", city = city.id, flagship = true })
+		end
+	end
+end
 function M.client(id) return U.find(S.clients, id) end
 
 local TITLES = {
@@ -97,9 +109,9 @@ function M.meet_client_contact(client, rel)
 	local free = {}
 	for _, t in ipairs(TITLES[client.size]) do if not have[t] then table.insert(free, t) end end
 	if #free == 0 then return nil end
-	local sex = U.chance(0.24) and "f" or "m"
+	local sex = U.chance(client.flagship and 0.36 or 0.24) and "f" or "m"
 	local gl = M.abroad(client.city)
-	local pt, name, age = M.face(gl and "client_gl" or "client_in", sex, client.city)
+	local pt, name, age = M.face({ "v4_client_" .. client.city, gl and "client_gl" or "client_in" }, sex, client.city)
 	return M.add_contact({ name = name, sex = sex, kind = "client", company = client.id, title = U.pick(free), age = age,
 		sen = SEN[client.size], rel = rel or U.irnd(15, 30), city = client.city, pt = pt })
 end

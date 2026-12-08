@@ -15,6 +15,8 @@ function M.bind(st) S = st end
 local function sim() return require(SIM_MOD) end
 
 M.PER_CITY = 54
+-- the owner's version, or the public (janta) cut: see data.lua
+function M.mature() return not D.JANTA end
 local TIER_STD = { 28, 42, 56, 70 }
 local BIOS = {
 	romantic = { "Looking for someone who still writes letters.", "Sunsets, old songs, long drives." },
@@ -105,6 +107,11 @@ function M.assign_marital(city)
 	end
 	draw(math.floor(m[1] * n + 0.5), function(w) return w.age >= 30 and 3 or w.age >= 25 and 2 or 0.3 end)
 	for _, w in ipairs(list) do if w.marital == "picked" then w.marital = "married" end end
+	-- owner's call (0.5.0): at least 15% of the women of 35 and over are married
+	local older, wed = 0, 0
+	for _, w in ipairs(list) do if w.age >= 35 then older = older + 1; if w.marital == "married" then wed = wed + 1 end end end
+	draw(math.max(0, math.ceil(older * 0.15) - wed), function(w) return w.age >= 35 and 1 or 0 end)
+	for _, w in ipairs(list) do if w.marital == "picked" then w.marital = "married" end end
 	draw(math.floor(m[2] * n + 0.5), function(w) return w.age >= 32 and 2 or w.age >= 26 and 1 or 0 end)
 	for _, w in ipairs(list) do
 		if w.marital == "picked" then w.marital = U.chance(0.4) and "separated" or "divorced"
@@ -182,6 +189,8 @@ local function standard(w)
 	local s = TIER_STD[w.tier or 2]
 	if w.persona == "glam" or w.persona == "ambitious" then s = s + 6 end
 	if w.persona == "homebody" or w.persona == "romantic" then s = s - 4 end
+	-- stars warm to money and fame (0.5.0)
+	if (w.tier or 1) >= 4 then s = s - M.wealth_tier() * 5 - M.fame() / 12 end
 	return s
 end
 M.standard = standard
@@ -197,8 +206,32 @@ function M.app_profiles()
 	S.swipes = S.swipes or { q = -1, n = 0 }
 	if S.swipes.q ~= S.q then S.swipes = { q = S.q, n = 0 } end
 	local list = {}
-	for _, w in ipairs(S.women) do if w.city == city and w.rom.status == "unmet" and not w.passed and in_filter(w) then table.insert(list, w) end end
+	for _, w in ipairs(S.women) do if w.city == city and w.rom.status == "unmet" and not w.passed and in_filter(w) and M.on_app(w) then table.insert(list, w) end end
 	return list
+end
+-- celebrities aren't on the ordinary app; they see you once you're rich or famous (a verified profile)
+function M.on_app(w)
+	if (w.tier or 1) < 4 then return true end
+	return M.wealth_tier() >= 1 or S.player.reputation >= 60
+end
+function M.fame() return math.min(100, S.player.reputation) end
+-- celebrities approach you: after a panel, a press interview, a roundtable, at the club and the Luxury Mile
+local APPROACH = { panel = 1.2, press = 1.0, roundtable = 1.0, event = 0.6, golf = 0.7, golf_meet = 0.7, groom = 0.6, shop = 0.8, date_gala = 0.5, date_luxury = 0.4 }
+function M.celeb_approach(action_id)
+	local f = APPROACH[action_id]
+	if not f then return nil end
+	local p = (0.02 + M.fame() / 600 + M.wealth_tier() * 0.05 + require("game.life").glamour() / 500) * f
+	if not U.chance(math.min(0.4, p)) then return nil end
+	local city = W.city()
+	M.ensure_city(city)
+	local list = {}
+	for _, w in ipairs(S.women) do
+		if w.city == city and w.rom.status == "unmet" and (w.tier or 1) == 4 and (M.mature() or M.marital(w) ~= "married") and U.chance(M.gap_factor(w)) then table.insert(list, w) end
+	end
+	if #list == 0 then return nil end
+	local w = U.pick(list)
+	w.rom = { aff = U.irnd(22, 34), status = "met", since = S.q, last = S.q, dates = 0, nights = 0, via = "approach" }
+	return w
 end
 -- a second look: women you passed on (any time), and women who didn't match you a year or more ago
 function M.second_look(w)
@@ -211,12 +244,13 @@ function M.second_profiles()
 	M.ensure_city(city)
 	local list = {}
 	for _, w in ipairs(S.women) do
-		if w.city == city and w.rom.status == "unmet" and M.second_look(w) and in_filter(w) then table.insert(list, w) end
+		if w.city == city and w.rom.status == "unmet" and M.second_look(w) and in_filter(w) and M.on_app(w) then table.insert(list, w) end
 	end
 	return list
 end
 function M.swipes_left() if not S.swipes or S.swipes.q ~= S.q then return 8 end return 8 - S.swipes.n end
 function M.swipe(w, like)
+	if like and not M.mature() and M.marital(w) == "married" then w.passed = S.q; w.pass_by = "her"; return false end
 	S.swipes.n = S.swipes.n + 1
 	if not like then w.passed = S.q; w.pass_by = "me" return false end
 	local p = U.clamp(0.3 + (M.appeal() - standard(w)) / 45, 0.04, 0.92) * M.gap_factor(w)
@@ -253,6 +287,10 @@ end
 -- asking out a woman you know through work
 function M.ask_out(w)
 	M.persona(w)
+	if not M.mature() and M.marital(w) == "married" then
+		w.rom = w.rom or { aff = 0, status = "unmet" }
+		return false
+	end
 	w.rom = w.rom or { aff = 0, status = "unmet" }
 	local rel = w.rel or 50
 	local p = U.clamp(0.25 + (M.appeal() - standard(w)) / 50 + (rel - 40) / 120, 0.05, 0.85) * M.gap_factor(w)
@@ -289,7 +327,12 @@ function M.date(w, kind)
 	return mood, gain
 end
 
-function M.can_night(w) local r = w.rom; return r and (r.status == "dating" or r.status == "partner" or r.status == "fwb" or r.status == "engaged" or r.status == "wife") and r.aff >= 45 end
+function M.can_night(w)
+	local r = w.rom
+	if not r then return false end
+	if not M.mature() then return false end
+	return (r.status == "dating" or r.status == "partner" or r.status == "fwb" or r.status == "engaged" or r.status == "wife" or r.status == "mistress") and r.aff >= 45
+end
 -- a night together costs no time slot, but it's once a quarter with each woman, and she has to be in town
 function M.night_ready(w)
 	if not M.can_night(w) then return false, "Not yet: get closer first." end
@@ -382,7 +425,7 @@ end
 
 -- Invite her to move to Delhi (your home). Her call: how close you are, what she'd leave behind, who she is.
 M.HOME_CITY = "delhi"
-local INVITE_ST = { dating = 0.12, fwb = 0.08, partner = 0.35, engaged = 0.6, wife = 0.85 }
+local INVITE_ST = { dating = 0.12, fwb = 0.08, partner = 0.35, engaged = 0.6, wife = 0.85, mistress = 0.45 }
 local INVITE_PER = { romantic = 0.1, free = 0.08, party = 0.04, glam = 0.02, intellectual = 0, ambitious = -0.1, homebody = -0.15, traditional = -0.05 }
 function M.can_invite(w)
 	local r = w.rom
@@ -433,7 +476,7 @@ end
 
 -- Invite her to Delhi for a quarter: any status from "met" up, any marital status. She flies in (you pay),
 -- stays the quarter and flies home at the end of it. Ask again next quarter.
-local VISIT_ST = { met = 0, dating = 0.1, fwb = 0.05, partner = 0.18, engaged = 0.25, wife = 0.3 }
+local VISIT_ST = { met = 0, dating = 0.1, fwb = 0.05, partner = 0.18, engaged = 0.25, wife = 0.3, mistress = 0.3 }
 local VISIT_PER = { free = 0.1, party = 0.08, romantic = 0.05, glam = 0.03, intellectual = 0, ambitious = -0.06, traditional = -0.08, homebody = -0.1 }
 function M.her_home(w) return w.visiting or w.city end
 function M.visit_fare(w)
@@ -500,6 +543,7 @@ function M.ask_exclusive(w)
 end
 function M.keep_casual(w)
 	local r = w.rom
+	if not M.mature() then return false, "Not available." end
 	if w.wants == "commitment" or w.wants == "family" then r.aff = r.aff - 10; return false, "She wants more than that. She's hurt." end
 	r.status = "fwb"
 	return true, "Friends with benefits. No strings."
@@ -558,7 +602,7 @@ end
 -- seeing someone behind your partner's back raises gossip
 function M.cheating_check(w)
 	local p = M.partner_of()
-	if p and p ~= w then M.gossip(6) end
+	if p and p ~= w then M.gossip(w.rom and w.rom.status == "mistress" and 1 or 6) end
 end
 
 -- a woman with news you haven't talked through yet
@@ -571,19 +615,136 @@ function M.expecting()
 	for _, w in ipairs(M.known()) do if w.preg and w.preg.stage == "keeping" then table.insert(out, w) end end
 	return out
 end
-function M.try_child(w)
-	if w.preg then return "She's already expecting." end
-	if U.chance(0.4) then
-		w.preg = { stage = "keeping", q = S.q, due = S.q + 3, planned = true }
-		return "She's pregnant! The baby is due in three quarters."
-	end
-	return "Not this time."
+-- Try for a baby (0.5.0): ask any woman you're sleeping with. Some will want to; many won't.
+local BABY_ST = { wife = 0.85, engaged = 0.7, partner = 0.5, mistress = 0.55, dating = 0.12, fwb = 0.06 }
+local BABY_PER = { traditional = 0.15, homebody = 0.15, romantic = 0.1, intellectual = 0, glam = -0.08, party = -0.12, free = -0.15, ambitious = -0.2 }
+function M.baby_odds(w)
+	local r = w.rom
+	local p = (BABY_ST[r.status] or 0.05) + (BABY_PER[w.persona or "romantic"] or 0)
+	if w.wants == "family" then p = p + 0.25 elseif w.wants == "fun" then p = p - 0.2 elseif w.wants == "security" then p = p + 0.08 end
+	if (w.age or 30) >= 34 then p = p + 0.1 end
+	if (w.age or 30) < 24 or w.student then p = p - 0.2 end
+	if w.kind == "client" or w.kind == "investor" or w.role then p = p - 0.12 end
+	p = p + 0.03 * M.wealth_tier() + (r.aff - 60) / 200
+	if M.marital(w) == "married" and r.status ~= "wife" then p = p * 0.5 end
+	return U.clamp(p, 0.02, 0.95)
 end
+function M.can_try_baby(w)
+	if w.preg then return false, "She's already expecting." end
+	if not M.mature() then
+		if w.rom.status ~= "wife" then return false end
+		if w.rom.night_q == S.q then return false, "Once a quarter." end
+		return true
+	end
+	return M.night_ready(w)
+end
+-- returns: agreed (bool), the text
+function M.try_baby(w)
+	local first = w.name:match("^(%S+)") or w.name
+	local r = w.rom
+	r.last = S.q
+	if not U.chance(M.baby_odds(w)) then
+		r.aff = U.clamp(r.aff - ((r.status == "dating" or r.status == "fwb") and 4 or 1), 0, 100)
+		local why = (w.wants == "fun" or w.persona == "free" or w.persona == "party") and "\"A baby? God, no. Not with anyone, not now.\""
+			or (w.persona == "ambitious" or w.kind == "client" or w.role) and "\"Not with my career where it is.\""
+			or (r.status == "dating" or r.status == "fwb") and "\"We've only just started. Ask me again in a year.\""
+			or M.marital(w) == "married" and "\"I'm married. I can't do that to him. Not that.\""
+			or "\"Not yet. I'm not ready.\""
+		return false, first .. " shakes her head. " .. why
+	end
+	local married_else = M.marital(w) == "married" and r.status ~= "wife"
+	r.aff = U.clamp(r.aff + 5, 0, 100)
+	r.nights = (r.nights or 0) + 1
+	r.night_q = S.q
+	M.cheating_check(w)
+	if married_else then M.gossip(2) end
+	local t = M.mature() and M.night_text(w) or "An early night for the two of you."
+	if M.mature() then sim().milestone("first_night") end
+	if U.chance(r.status == "wife" and 0.45 or 0.35) then
+		w.preg = { stage = "conceived", q = S.q, planned = true, secret = married_else or nil }
+	end
+	return true, first .. " says yes." .. (married_else and " Her husband will think the child is his." or "") .. "\n\n" .. t
+end
+-- the old "Try for a child" at home goes through the same conversation
+function M.try_child(w)
+	local _, t = M.try_baby(w)
+	return t
+end
+
+-- Mistresses (0.5.0): while you're married or with someone, a woman you're seeing can become your
+-- mistress: discreet, little gossip, keeps any child quietly. She costs an allowance every quarter
+-- that rises with your fortune. Your wife may still find out, now and then.
+local MIST_WANTS = { status = 0.3, security = 0.3, fun = 0.15, intellect = -0.05, commitment = -0.3, family = -0.2 }
+local MIST_PER = { glam = 0.12, party = 0.08, ambitious = 0.05, free = 0.05, romantic = -0.1, intellectual = -0.05, homebody = -0.1, traditional = -0.3 }
+function M.can_mistress(w)
+	if not M.mature() then return false end
+	local r = w.rom
+	local main = M.partner_of()
+	if not main or main == w then return false end
+	if r.status ~= "dating" and r.status ~= "fwb" and r.status ~= "partner" then return false end
+	if r.aff < 55 then return false, "Closer first (affection 55+)." end
+	if w.mistress_asked and S.q - w.mistress_asked < 2 then return false, "You asked recently." end
+	return true
+end
+function M.mistress_odds(w)
+	local p = 0.3 + (MIST_WANTS[w.wants or "fun"] or 0) + (MIST_PER[w.persona or "romantic"] or 0) + 0.1 * M.wealth_tier() + (w.rom.aff - 55) / 150
+	if M.marital(w) == "married" then p = p + 0.1 end
+	return U.clamp(p, 0.03, 0.9)
+end
+-- her allowance a quarter (lakh): by how glamorous she is, and how rich you are
+function M.upkeep(w) return ({ 3, 6, 12, 25 })[w.tier or 2] * (1 + 0.6 * M.wealth_tier()) end
+function M.make_mistress(w)
+	local first = w.name:match("^(%S+)") or w.name
+	w.mistress_asked = S.q
+	if not U.chance(M.mistress_odds(w)) then
+		w.rom.aff = math.max(0, w.rom.aff - 6)
+		return false, first .. " won't be anyone's secret. \"I want all of you, or none of you.\""
+	end
+	w.rom.status = "mistress"; w.rom.since = S.q
+	return true, first .. " agrees. A flat in her name, an allowance of " .. U.money(M.upkeep(w)) .. " a quarter, and total discretion. Nobody needs to know."
+end
+function M.end_mistress(w)
+	w.rom.status = "ex"; w.rom.how = "split"
+	return "The arrangement is over. She keeps the flat."
+end
+function M.mistresses()
+	local out = {}
+	for _, w in ipairs(M.known()) do if w.rom.status == "mistress" then table.insert(out, w) end end
+	return out
+end
+-- each quarter: the allowance, and the small risk that your wife finds out
+function M.mistress_quarter(ev)
+	local list = M.mistresses()
+	if #list == 0 then return 0 end
+	local paid = 0
+	for _, w in ipairs(list) do
+		local cost = M.upkeep(w)
+		if S.player.savings >= cost then
+			S.player.savings = S.player.savings - cost; paid = paid + cost
+		else
+			w.rom.status = "ex"; w.rom.how = "split"
+			table.insert(ev, w.name .. " has gone: the allowance stopped coming.")
+		end
+	end
+	local main = M.partner_of()
+	if main then
+		local discretion = (S.player.charisma + S.player.skills.people) / 300
+		if U.chance(0.015 * #list * (1 - discretion * 0.6)) then
+			main.rom.aff = math.max(0, main.rom.aff - 35)
+			main.rom.how = "cheated"
+			local tail = (main.rom.aff < 25 and U.chance(0.5)) and M.break_up(main) or "She hasn't left. Yet."
+			table.insert(ev, main.name .. " found out about " .. list[1].name .. ". " .. tail)
+			M.gossip(6)
+		end
+	end
+	return paid
+end
+
 
 -- Unplanned: how likely she is to end the pregnancy. It is her decision; what you say moves it a little.
 -- Region matters (in India a child outside marriage is a far bigger deal than in the West), and so does
 -- who she is: a high-flying professional or a student has more to lose than a homemaker who wants a family.
-local ST_BASE = { wife = 0.06, engaged = 0.18, partner = 0.32, fwb = 0.5, dating = 0.5, met = 0.5 }
+local ST_BASE = { wife = 0.06, engaged = 0.18, partner = 0.32, fwb = 0.5, dating = 0.5, met = 0.5, mistress = 0.12 }
 local PER_TERM = { ambitious = 0.18, glam = 0.1, free = 0.08, party = 0.06, intellectual = 0.04, romantic = -0.08, homebody = -0.14, traditional = -0.22 }
 function M.end_odds(w, wish)
 	local r = w.rom
@@ -636,10 +797,13 @@ function M.preg_talk(w, wish)
 			M.gossip(20)
 			return first .. " is keeping the baby, and she's leaving her husband. It will be all over town by the weekend.", "love"
 		end
-		w.preg = nil
-		r.status = "ex"; r.how = "never"
-		M.gossip(8)
-		return first .. " is keeping the baby, and staying with her husband. She asks you never to contact her again. The child will grow up as his.", "bad"
+		-- she stays in her marriage and the child is raised as her husband's. You'll know; nobody else will.
+		w.preg.stage = "keeping"; w.preg.due = w.preg.q + 3; w.preg.secret = true
+		if U.chance(0.5) then
+			r.status = "ex"; r.how = "never"
+			return first .. " is keeping the baby, and staying with her husband. The child will grow up as his. She asks you never to contact her again.", "bad"
+		end
+		return first .. " is keeping the baby and staying with her husband, who will raise it as his own. She still wants to see you. Carefully.", "love"
 	end
 	w.preg.stage = "keeping"; w.preg.due = w.preg.q + 3
 	local tail
@@ -671,6 +835,7 @@ function M.quarter_end(rep)
 			local idle = S.q - (r.last or S.q)
 			if idle >= 1 then
 				local d = (r.status == "wife" or r.status == "partner" or r.status == "engaged") and 7 or 4
+				if r.status == "mistress" then d = 1 end           -- the arrangement keeps her
 				r.aff = math.max(0, r.aff - d)
 				if r.aff <= 5 and r.status ~= "wife" then
 					table.insert(ev, w.name .. " has moved on.")
@@ -728,20 +893,36 @@ function M.quarter_end(rep)
 	for _, w in ipairs(M.known()) do
 		local pr = w.preg
 		if pr and pr.stage == "conceived" and S.q > pr.q then
-			pr.stage = "news"
+			if pr.planned then
+				pr.stage = "keeping"; pr.due = pr.q + 3
+				table.insert(ev, w.name .. " is pregnant, as you both hoped. The baby is due " .. U.qname(pr.due) .. "." ..
+					(pr.secret and " Her husband thinks it's his." or ""))
+			else
+				pr.stage = "news"
+			end
 		elseif pr and pr.stage == "keeping" and S.q >= pr.due then
 			local sex = U.chance(0.5) and "f" or "m"
 			local first
 			if w.eth then first = N.eth_name(w.eth, sex):match("^(%S+)") end
 			first = first or U.pick(N.REGIONS.delhi[sex == "f" and 2 or 1])
 			local wed = w.rom.status == "wife"
-			table.insert(fam.kids, { name = first, sex = sex, born = S.q, mother = w.name, mother_id = w.id, wed = wed })
+			local secret = pr.secret
+			local love = w.rom.status == "mistress"
+			local kid = { id = W.nid("kid"), name = first, sex = sex, born = S.q, mother = w.name, mother_id = w.id, wed = wed,
+				secret = secret, raised_by = secret and "her husband" or nil, love = love or nil }
+			require("game.family").newborn(kid)
+			table.insert(fam.kids, kid)
 			w.preg = nil
-			table.insert(ev, "A " .. (sex == "f" and "daughter" or "son") .. ", " .. first .. ", is born to " .. (wed and "you and " or "") .. w.name .. "!")
+			if secret then
+				table.insert(ev, w.name .. " has had a " .. (sex == "f" and "daughter" or "son") .. ", " .. first .. ". The world thinks the child is her husband's. You know better.")
+			else
+				table.insert(ev, "A " .. (sex == "f" and "daughter" or "son") .. ", " .. first .. ", is born to " .. (wed and "you and " or "") .. w.name .. "!")
+			end
 			sim().milestone("first_child")
-			if not wed then
-				M.gossip(M.in_india(w) and 12 or 3)
-				if M.in_india(w) then S.player.reputation = math.max(0, S.player.reputation - 4) end
+			if not wed and not secret then
+				local g = (M.in_india(w) and 12 or 3) * (love and 0.2 or 1)
+				M.gossip(g)
+				if M.in_india(w) and not love then S.player.reputation = math.max(0, S.player.reputation - 4) end
 			end
 		end
 	end
@@ -769,6 +950,8 @@ function M.quarter_end(rep)
 		end
 	end
 	M.comebacks(ev)
+	local up = M.mistress_quarter(ev)
+	if up > 0 then rep.mistress_upkeep = up end
 	if #ev > 0 then rep.love = ev end
 end
 
@@ -840,4 +1023,28 @@ function M.comebacks(ev)
 		sim().milestone("comeback")
 	end
 end
+
+-- older saves: top up married women of 35+ to 15% (only women you haven't met)
+function M.married_older_fix()
+	local by = {}
+	for _, w in ipairs(S.women or {}) do
+		if w.kind == "pool" and w.age >= 35 then
+			by[w.city] = by[w.city] or { all = 0, wed = 0, free = {} }
+			local b = by[w.city]
+			b.all = b.all + 1
+			if w.marital == "married" then b.wed = b.wed + 1
+			elseif w.rom.status == "unmet" and (w.marital == nil or w.marital == "single") then table.insert(b.free, w) end
+		end
+	end
+	for _, b in pairs(by) do
+		local need = math.ceil(b.all * 0.15) - b.wed
+		while need > 0 and #b.free > 0 do
+			local i = math.random(#b.free)
+			b.free[i].marital = "married"
+			table.remove(b.free, i)
+			need = need - 1
+		end
+	end
+end
+
 return M

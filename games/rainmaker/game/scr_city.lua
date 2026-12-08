@@ -21,11 +21,14 @@ local function hire_list(cands, role)
 	local list = {}
 	for i, c in ipairs(cands) do
 		local full = #st.co.staff + 2 > B.seats()
-		table.insert(list, { label = c.name, who = c.name,
-			sub = D.LEVEL_NAME[c.level] .. " " .. D.ROLES[c.role].name .. " · talent " .. c.talent .. " · " .. U.money(c.salary) .. "/yr",
+		local sub = c.exec and (D.trait(c.trait).name .. " · talent " .. c.talent .. " · " .. U.money(c.salary) .. "/yr · " .. D.trait(c.trait).text)
+			or (D.LEVEL_NAME[c.level] .. " " .. D.ROLES[c.role].name .. " · talent " .. c.talent .. " · " .. U.money(c.salary) .. "/yr" ..
+				(c.spec and (" · " .. require("game.econ").cat(c.spec).name) or ""))
+		table.insert(list, { label = c.name, who = c.name, pt = c.pt, sub = sub,
 			enabled = not full,
 			fn = function()
 				B.hire(c)
+				if c.exec then require("game.cxo").hired(c); cands = {} end
 				table.remove(cands, i)
 				app.save()
 				ui.sfx("good")
@@ -34,7 +37,7 @@ local function hire_list(cands, role)
 			end })
 	end
 	local full = #st.co.staff + 2 > B.seats()
-	app.popup({ title = "Candidates: " .. D.ROLES[role].plural, text = full and "Your office is full. Move to a bigger one from the Company tab first." or
+	app.popup({ title = D.ROLES[role].exec and D.ROLES[role].name or ("Candidates: " .. D.ROLES[role].plural), text = D.ROLES[role].exec and (D.EXEC_JOB[role] .. "\nPick one; the other two go back to the search firm.") or full and "Your office is full. Move to a bigger one from the Company tab first." or
 		("Payroll now " .. U.money(B.payroll_year()) .. " a year. Cash " .. U.money(st.co.cash) .. "."), list = list, buttons = { { "Done" } } })
 end
 M.hire_list = hire_list
@@ -70,8 +73,9 @@ M.shop = shop
 ------------------------------------------------------------------ meeting someone
 local function spark_popup(w)
 	local p = R.persona(w)
+	local intro = w.rom.via == "approach" and (w.name .. " is famous: " .. D.TIERS[4]:lower() .. ". She came over to introduce herself.\n\n") or ""
 	app.popup({ title = w.name .. ", " .. w.age, portrait = w.pt, name = w.name, mood = "love",
-		text = (w.student and "An MBA student. " or "") .. p.name .. ". " .. (w.bio or p.text) .. "\n\n" .. R.chance_line(w) .. ".",
+		text = intro .. (w.student and "An MBA student. " or "") .. p.name .. ". " .. (w.bio or p.text) .. "\n\n" .. R.chance_line(w) .. ".",
 		buttons = { { "Get her number", function() sim.toast(w.name .. " is in your phone (Life tab).", "love") end, style = "primary" },
 			{ "Not now", function() w.rom = { aff = 0, status = "unmet" } end } } })
 end
@@ -109,7 +113,7 @@ local function do_action(a)
 		if #ts == 0 then app.msg("Nothing to choose from right now.", "bad") return end
 		local list = {}
 		for _, t in ipairs(ts) do
-			table.insert(list, { label = t.label, sub = t.sub, who = t.contact and t.contact.name, pt = t.contact and t.contact.pt, fn = function()
+			table.insert(list, { label = t.label, sub = t.sub, who = t.contact and t.contact.name, pt = t.contact and t.contact.pt, enabled = t.enabled ~= false, fn = function()
 				local r = A.run(a, t.value)
 				result(r, a)
 			end })
@@ -214,6 +218,9 @@ app.screens.city = function()
 		app.preg_popup(R.pending_news())
 	elseif st.press_call and sim.slots_left() > 0 then
 		press_call()
+	elseif st.kid_prompt and not app.has_popup() then
+		st.kid_prompt = nil
+		app.kid_decision()
 	end
 end
 
@@ -290,6 +297,12 @@ app.screens.report = function()
 		if rep.churned then table.insert(s, { rep.churned .. " customer" .. (rep.churned > 1 and "s" or "") .. " cancelled.", C.bad }) end
 		if rep.cold then table.insert(s, { rep.cold .. " deal" .. (rep.cold > 1 and "s" or "") .. " went cold.", C.warn }) end
 		if rep.quit then table.insert(s, { "Left today: " .. table.concat(rep.quit, ", ") .. ".", C.bad }) end
+		if rep.chro_saved then table.insert(s, { "Your CHRO talked " .. table.concat(rep.chro_saved, ", ") .. " out of resigning.", C.good }) end
+		if rep.cro_deals then table.insert(s, { "Your CRO opened " .. rep.cro_deals .. " big account" .. (rep.cro_deals > 1 and "s" or "") .. " through his network.", C.good }) end
+		if rep.si_deals then table.insert(s, { "Partners brought " .. rep.si_deals .. " deal" .. (rep.si_deals > 1 and "s" or "") .. ".", C.good }) end
+		if rep.si_lapsed then table.insert(s, { rep.si_lapsed .. " let the partnership lapse. Meet them more often.", C.bad }) end
+		local nrec = #require("game.cxo").recs()
+		if nrec > 0 then table.insert(s, { "Your leaders have " .. nrec .. " recommendation" .. (nrec > 1 and "s" or "") .. " for you (Team tab).", C.info }) end
 		for _, a in ipairs(rep.alerts or {}) do table.insert(s, { a, C.bad }) end
 		if #s > 0 then card("Sales and people", s) end
 	end
@@ -297,6 +310,8 @@ app.screens.report = function()
 	-- life
 	local lf = {}
 	if rep.life and (rep.life.upkeep > 0 or rep.life.family > 0) then table.insert(lf, { "Upkeep " .. U.money(rep.life.upkeep) .. ", family " .. U.money(rep.life.family) .. "." }) end
+	if rep.kid_fees then table.insert(lf, { "School and university fees " .. U.money(rep.kid_fees) .. "." }) end
+	if rep.mistress_upkeep then table.insert(lf, { "Allowances, discreetly paid: " .. U.money(rep.mistress_upkeep) .. ".", C.dim }) end
 	for _, e in ipairs(rep.love or {}) do table.insert(lf, { e, C.love }) end
 	if rep.flew_home then table.insert(lf, { "You flew home from " .. rep.flew_home .. ".", C.dim }) end
 	if #lf > 0 then card("Your life", lf, C.love) end
@@ -314,6 +329,8 @@ app.screens.report = function()
 	ui.scroll_end(y - y0 + 20)
 	ui.button("Next quarter: " .. U.qname(st.q), 60, 1160, 600, 84, function()
 		app.go("city")
+		if st.co and not st.co.folded and st.co.brief then app.brief_popup() end
+		if #require("game.family").pending() > 0 then st.kid_prompt = true end
 		if st.phase == "between" then
 			app.popup({ title = "What now?", text = "Your company is gone, but your experience isn't. " .. D.FIRM .. " will take you back.", buttons = {
 				{ "Go back to a job", function() sim.rejoin(); app.save(); app.go("city") end }, { "Not yet" } } })
@@ -339,12 +356,10 @@ app.screens.negotiate = function(args)
 	ui.text(cl.name, 190, 144, 480, { font = FT.head, shadow = false, fit = true })
 	ui.text(D.size(cl.size).name .. " · " .. require("game.names").industry(cl.ind).name, 190, 190, 480, { font = FT.small, color = C.dim, shadow = false, fit = true })
 	if c then ui.text(c.name .. ", " .. c.title .. " · relationship " .. math.floor(c.rel), 190, 226, 480, { font = FT.small, color = C.dim, shadow = false, fit = true }) end
-	ui.text(o.name, 190, 266, 480, { font = FT.small, color = C.gold, shadow = false, fit = true })
+	ui.text((d.parts and #d.parts > 1) and ("Platform: " .. #d.parts .. " parts, led by " .. o.name) or o.name, 190, 266, 480, { font = FT.small, color = C.gold, shadow = false, fit = true })
 	local y = 370
 	-- price
 	y = app.section("Price", y)
-	local base = d.kind == "services" and d.fee or d.sub
-	local unit = d.kind == "services" and "/month" or "/year"
 	local mult = ({ [-1] = 0.9, [0] = 1, [1] = 1.1 })[neg.price] * (neg.terms == "advance" and 0.95 or 1)
 	local opts = { { -1, "10% off" }, { 0, "List price" }, { 1, "10% premium" } }
 	for i, e in ipairs(opts) do
@@ -360,13 +375,14 @@ app.screens.negotiate = function(args)
 	end
 	y = y + 96
 	-- what it means
-	local value = base * mult
-	local tcv = value * (d.kind == "services" and d.months or 1)
+	local tcv = d.tcv * mult
+	local fte, lic = 0, 0
+	for _, pt in ipairs(d.parts or {}) do fte = fte + (pt.fte or 0); lic = lic + (pt.lic or 0) end
 	local p = B.win_chance(d, neg.price, neg.terms)
 	ui.card(24, y, 672, 300)
 	local yy = y + 20
-	yy = app.kv("Contract value", U.money(tcv) .. (d.kind == "services" and (" over " .. d.months .. " months") or " a year"), yy)
-	yy = app.kv("Billing", U.money(value) .. unit .. (d.kind == "services" and (" · " .. d.fte .. " engineers needed") or ""), yy)
+	yy = app.kv("Contract value", U.money(tcv) .. " over " .. (d.months >= 24 and (math.floor(d.months / 12 * 10 + 0.5) / 10 .. " years") or (d.months .. " months")), yy)
+	yy = app.kv("A year", U.money(tcv * 12 / d.months) .. ((fte > 0 and (" · " .. fte .. " engineers") or "") .. (lic > 0 and (" · " .. lic .. " licences") or "")), yy)
 	local paydays = neg.terms == "net30" and 30 or neg.terms == "advance" and (net * 30) or net * 30
 	yy = app.kv("Paid", (neg.terms == "advance" and "20% at signing, then " or "") .. "~" .. paydays .. " days after each invoice", yy)
 	yy = app.kv("Client's habits", ({ "Pays on time", "Usually a bit late", "Often late", "Notoriously slow" })[cl.pay + 1], yy, cl.pay >= 2 and C.warn or C.text)
@@ -374,7 +390,7 @@ app.screens.negotiate = function(args)
 	ui.text("Chance they sign", 48, yy, 300, { font = FT.bold, shadow = false })
 	ui.text(math.floor(p * 100 + 0.5) .. "%", 400, yy - 8, 272, { font = FT.title, align = "right", color = p >= 0.6 and C.good or p >= 0.4 and C.gold or C.bad, shadow = false })
 	y = y + 320
-	if d.kind == "services" and B.delivery_need() + d.fte > B.delivery_capacity() + 0.5 then
+	if fte > 0 and B.delivery_need() + fte > B.delivery_capacity() + 0.5 then
 		ui.text("You'll need more engineers on delivery to staff this.", 32, y, 656, { font = FT.small, color = C.warn, shadow = false })
 	end
 	ui.button("Send the proposal", 60, 1060, 600, 88, function()
@@ -383,7 +399,7 @@ app.screens.negotiate = function(args)
 		app.save()
 		app.go(args.back or "company")
 		if ok then
-			app.popup({ title = "Signed!", mood = "deal", text = cl.name .. " signed for " .. U.money(k.tcv) .. (k.kind == "services" and (". Make sure you have " .. k.fte .. " engineers on delivery.") or "."), buttons = { { "Brilliant" } } })
+			app.popup({ title = "Signed!", mood = "deal", text = cl.name .. " signed for " .. U.money(k.deal_tcv or k.tcv) .. (fte > 0 and (". Make sure you have " .. fte .. " more engineers on delivery.") or "."), buttons = { { "Brilliant" } } })
 		else
 			app.popup({ title = "Lost", mood = "bad", text = k, buttons = { { "OK" } } })
 		end

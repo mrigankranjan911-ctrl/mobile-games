@@ -78,7 +78,10 @@ function M.quarter_end(rep)
 	local upkeep, comfort = 0, 0
 	for _, it in ipairs(M.items()) do upkeep = upkeep + it.upkeep; comfort = comfort + it.comfort end
 	local fam = S.family or { kids = {} }
-	local kids = #fam.kids * (1 + M.home_tier() * 0.5)
+	-- everyday costs of the children you raise (school and university fees are in family.lua)
+	local n = 0
+	for _, k in ipairs(fam.kids) do if not k.secret and (S.q - k.born) < 88 then n = n + 1 end end
+	local kids = n * (1 + M.home_tier() * 0.5)
 	local wife = fam.wife and 1.5 or 0
 	local cost = upkeep + kids + wife
 	p.savings = p.savings - cost

@@ -1,6 +1,11 @@
 -- Static tables: education, titles, places, roles, offerings, milestones.
 local M = {}
 
+-- THE JANTA SWITCH. false = the owner's version (everything in). true = the public, U/A-level cut:
+-- no nights, no pregnancies outside marriage, no affairs with married women, no flings, mistresses
+-- or hidden children. Every mature feature checks this (romance.mature()); the janta build sets it.
+M.JANTA = os and os.getenv and os.getenv("RAINMAKER_JANTA") == "1" or false
+
 M.SKILLS = { "product", "sales", "marketing", "finance", "people" }
 M.SKILL_NAME = { product = "Product & Tech", sales = "Sales", marketing = "Marketing", finance = "Finance", people = "Leadership" }
 
@@ -75,27 +80,118 @@ M.ROLES = {
 	fin = { name = "Finance", plural = "Finance", bands = { { 6, 10 }, { 12, 20 }, { 24, 45 }, { 60, 120 } } },
 	csm = { name = "Customer Success Manager", plural = "Customer Success", bands = { { 8, 12 }, { 14, 24 }, { 26, 45 }, { 50, 100 } } },
 }
+-- the leadership team (0.5.0): one seat each, hired through an executive search
+M.ROLES.cro = { name = "Chief Revenue Officer", plural = "Revenue", exec = true, short = "CRO" }
+M.ROLES.cto = { name = "Chief Technology Officer", plural = "Technology", exec = true, short = "CTO" }
+M.ROLES.cco = { name = "Chief Customer Officer", plural = "Customers", exec = true, short = "CCO" }
+M.ROLES.chro = { name = "Chief HR Officer", plural = "People", exec = true, short = "CHRO" }
+M.ROLES.cos = { name = "Chief of Staff", plural = "Your office", exec = true, short = "Chief of Staff" }
 M.ROLE_ORDER = { "eng", "pm", "sales", "csm", "mkt", "fin" }
+M.EXEC_ORDER = { "cos", "cro", "cto", "cco", "chro" }
+M.EXEC_JOB = {
+	cos = "Runs your office: briefs you every quarter on your leaders, where the big deals are brewing and who you should see.",
+	cro = "Owns revenue: routes every deal to the right salesperson, wins big accounts personally, and tells you when to hire or cut sales headcount.",
+	cto = "Owns engineering: puts engineers where the work is, keeps products ahead of the market and delivery sharp, and asks for the people he needs.",
+	cco = "Owns customers: runs the CSMs, protects renewals, and tells you when to add or remove CSMs.",
+	chro = "Owns people: morale, pay, retention and payroll. Talks resigning people round and flags who is underpaid.",
+}
+M.EXEC_STAFF = { cos = 15, cro = 30, cto = 30, cco = 30, chro = 30 }   -- team size before each seat makes sense
+-- what kind of leader: how they help, and how they go wrong
+M.EXEC_TRAITS = {
+	{ id = "operator", name = "Operator", text = "Runs a tight ship. Steady, reliable results.", fx = 1.1, poach = 1 },
+	{ id = "rainmaker", name = "Rainmaker", text = "Brings in business and contacts of their own.", fx = 1.0, poach = 1.3, deals = 1.6 },
+	{ id = "visionary", name = "Visionary", text = "Big ideas. Sometimes too big: recommendations can overreach.", fx = 1.05, poach = 1.1, err = 1.6 },
+	{ id = "politician", name = "Politician", text = "Brilliant at managing up. The team is less sure.", fx = 0.95, poach = 1, morale = -3, err = 1.3 },
+	{ id = "loyal", name = "Loyal", text = "Won't be poached. Not flashy.", fx = 0.95, poach = 0.25 },
+	{ id = "mercenary", name = "Mercenary", text = "Very good, and knows it. Rivals call every quarter.", fx = 1.15, poach = 2.6 },
+	{ id = "cautious", name = "Cautious", text = "Never makes a reckless call; never a bold one either.", fx = 0.95, poach = 0.8, err = 0.5 },
+}
+function M.trait(id) for _, t in ipairs(M.EXEC_TRAITS) do if t.id == id then return t end end return M.EXEC_TRAITS[1] end
 M.CSM_BOOK = 1000          -- each CSM looks after about ₹10 Cr a year of accounts (lakh)
 M.PM_COVER = 6             -- each product manager covers about six engineers
 M.LEVEL_NAME = { "Junior", "Mid-level", "Senior", "Leader" }
 
--- what your company can sell. kind: services (people billed monthly) or product (subscriptions)
+-- What your company can sell (0.5.0: six practices, 24 services lines and 12 products).
+-- kind: services (people billed monthly) or product (licences, billed yearly or quarterly).
+-- prem: services rate premium for specialist work; lic: price per licence a year in India (lakh).
+-- The first twelve ids are the original catalogue and keep their ids for old saves.
 M.OFFERINGS = {
 	{ id = "svc_data", kind = "services", cat = "data", name = "Data engineering services" },
-	{ id = "svc_cloud", kind = "services", cat = "cloud", name = "Cloud migration & managed ops" },
-	{ id = "svc_sec", kind = "services", cat = "security", name = "Cybersecurity services" },
+	{ id = "svc_cloud", kind = "services", cat = "cloud", name = "Cloud migration" },
+	{ id = "svc_sec", kind = "services", cat = "security", name = "Security operations (SOC)" },
 	{ id = "svc_erp", kind = "services", cat = "erp", name = "ERP implementation" },
 	{ id = "svc_ai", kind = "services", cat = "ai", name = "AI implementation" },
 	{ id = "svc_digital", kind = "services", cat = "digital", name = "Apps & digital builds" },
-	{ id = "prd_data", kind = "product", cat = "data", name = "Analytics platform" },
-	{ id = "prd_cloud", kind = "product", cat = "cloud", name = "Cloud cost optimiser" },
-	{ id = "prd_sec", kind = "product", cat = "security", name = "Threat monitoring" },
-	{ id = "prd_erp", kind = "product", cat = "erp", name = "Finance-ops add-on" },
-	{ id = "prd_ai", kind = "product", cat = "ai", name = "AI copilot for operations" },
-	{ id = "prd_digital", kind = "product", cat = "digital", name = "Commerce app platform" },
+	{ id = "prd_data", kind = "product", cat = "data", name = "Analytics platform", lic = 0.09 },
+	{ id = "prd_cloud", kind = "product", cat = "cloud", name = "Cloud cost optimiser", lic = 0.07 },
+	{ id = "prd_sec", kind = "product", cat = "security", name = "Threat monitoring", lic = 0.1 },
+	{ id = "prd_erp", kind = "product", cat = "erp", name = "Finance-ops add-on", lic = 0.12 },
+	{ id = "prd_ai", kind = "product", cat = "ai", name = "AI copilot for operations", lic = 0.14 },
+	{ id = "prd_digital", kind = "product", cat = "digital", name = "Commerce app platform", lic = 0.08 },
+	-- data & analytics
+	{ id = "svc_bi", kind = "services", cat = "data", name = "BI & reporting" },
+	{ id = "svc_dgov", kind = "services", cat = "data", name = "Data governance & quality", prem = 1.1 },
+	{ id = "svc_lake", kind = "services", cat = "data", name = "Data platform modernisation", prem = 1.15 },
+	{ id = "prd_catalog", kind = "product", cat = "data", name = "Data catalogue", lic = 0.06 },
+	-- cloud & devops
+	{ id = "svc_cops", kind = "services", cat = "cloud", name = "Cloud managed operations" },
+	{ id = "svc_devops", kind = "services", cat = "cloud", name = "DevOps & platform engineering", prem = 1.1 },
+	{ id = "svc_dr", kind = "services", cat = "cloud", name = "Backup & disaster recovery" },
+	{ id = "prd_k8s", kind = "product", cat = "cloud", name = "Container platform", lic = 0.08 },
+	-- cybersecurity
+	{ id = "svc_iam", kind = "services", cat = "security", name = "Identity & access management", prem = 1.1 },
+	{ id = "svc_vapt", kind = "services", cat = "security", name = "Penetration testing", prem = 1.15 },
+	{ id = "svc_grc", kind = "services", cat = "security", name = "Governance, risk & compliance", prem = 1.2 },
+	{ id = "prd_idg", kind = "product", cat = "security", name = "Identity governance", lic = 0.11 },
+	-- ERP & enterprise apps
+	{ id = "svc_s4", kind = "services", cat = "erp", name = "S/4HANA migration", prem = 1.25 },
+	{ id = "svc_ams", kind = "services", cat = "erp", name = "ERP managed services (AMS)" },
+	{ id = "svc_crm", kind = "services", cat = "erp", name = "CRM implementation", prem = 1.1 },
+	{ id = "prd_access", kind = "product", cat = "erp", name = "Access-risk analyser", lic = 0.15 },
+	-- AI & automation
+	{ id = "svc_genai", kind = "services", cat = "ai", name = "GenAI agents & copilots", prem = 1.25 },
+	{ id = "svc_mlops", kind = "services", cat = "ai", name = "MLOps", prem = 1.15 },
+	{ id = "svc_rpa", kind = "services", cat = "ai", name = "Process automation" },
+	{ id = "prd_agents", kind = "product", cat = "ai", name = "Agent platform", lic = 0.16 },
+	-- digital
+	{ id = "svc_mobile", kind = "services", cat = "digital", name = "Mobile apps" },
+	{ id = "svc_cx", kind = "services", cat = "digital", name = "Customer experience & design", prem = 1.05 },
+	{ id = "svc_commerce", kind = "services", cat = "digital", name = "Commerce builds" },
+	{ id = "prd_engage", kind = "product", cat = "digital", name = "Customer engagement hub", lic = 0.07 },
 }
 function M.offering(id) for _, o in ipairs(M.OFFERINGS) do if o.id == id then return o end end end
+-- Offerings that stitch together into a platform (forward and backward integrations). A deal that
+-- bundles linked offerings is worth more and holds on to the client longer.
+M.LINKS = {
+	-- data
+	{ "svc_data", "prd_data" }, { "svc_data", "svc_lake" }, { "svc_lake", "prd_catalog" }, { "svc_dgov", "prd_catalog" },
+	{ "svc_bi", "prd_data" }, { "svc_dgov", "svc_lake" },
+	-- cloud
+	{ "svc_cloud", "svc_cops" }, { "svc_cloud", "svc_dr" }, { "svc_devops", "prd_k8s" }, { "svc_cops", "prd_cloud" }, { "svc_cloud", "prd_k8s" },
+	-- security
+	{ "svc_sec", "prd_sec" }, { "svc_iam", "prd_idg" }, { "svc_grc", "prd_idg" }, { "svc_vapt", "svc_sec" }, { "svc_grc", "svc_sec" },
+	-- ERP
+	{ "svc_s4", "svc_ams" }, { "svc_s4", "prd_access" }, { "svc_grc", "prd_access" }, { "svc_erp", "prd_erp" }, { "svc_s4", "prd_erp" },
+	{ "svc_erp", "svc_ams" }, { "svc_crm", "prd_engage" },
+	-- AI
+	{ "svc_genai", "prd_agents" }, { "svc_mlops", "prd_ai" }, { "svc_ai", "prd_ai" }, { "svc_rpa", "prd_agents" }, { "svc_genai", "svc_mlops" },
+	-- digital
+	{ "svc_mobile", "svc_cx" }, { "svc_commerce", "prd_digital" }, { "svc_cx", "prd_engage" }, { "svc_digital", "svc_mobile" },
+	-- across practices
+	{ "svc_lake", "svc_genai" }, { "prd_data", "prd_ai" }, { "svc_cloud", "svc_lake" }, { "svc_cloud", "svc_sec" }, { "svc_s4", "svc_cloud" },
+	{ "prd_agents", "svc_cops" }, { "prd_engage", "prd_ai" }, { "svc_iam", "svc_cloud" },
+}
+local LINKED = {}
+for _, l in ipairs(M.LINKS) do
+	LINKED[l[1]] = LINKED[l[1]] or {}; LINKED[l[2]] = LINKED[l[2]] or {}
+	LINKED[l[1]][l[2]] = true; LINKED[l[2]][l[1]] = true
+end
+function M.linked(a, b) return LINKED[a] ~= nil and LINKED[a][b] == true end
+function M.links_of(a) local out = {} for b in pairs(LINKED[a] or {}) do table.insert(out, b) end table.sort(out) return out end
+-- licences a client of each size buys (a product deal = licences x price per licence x years)
+M.LICENCES = { sme = { 15, 60 }, mid = { 60, 250 }, large = { 250, 1200 }, ent = { 900, 5000 } }
+-- big clients run multi-year RFPs: the chance a new deal is one, and its length in months
+M.RFP = { large = { 0.4, 24, 36 }, ent = { 0.7, 36, 60 } }
 
 -- client size tiers: rate per engineer-month (lakh), months, FTE, deal difficulty, payment terms, subscription a year
 M.SIZES = {
@@ -163,17 +259,22 @@ M.MILESTONES = {
 }
 M.USD = 85    -- rupees per dollar
 
--- cities: same 3x4 map layout everywhere. rate: price multiple for clients there (offshore pricing
--- abroad), fx: rupees per local unit, fly: one-way fare from Delhi (lakh)
+-- cities: same 3x4 map layout everywhere. svc / prd: what clients there pay for the same services
+-- or software, against Delhi; wage: what local hires cost against Delhi; fly: one-way fare (lakh).
+-- Pricing (0.5.0, from desk research, Dec 2026): Indian IT bills US clients ~$25-45/hr offshore at
+-- small firms and $50-99/hr at the majors, with onshore work $100-300/hr, against roughly
+-- Rs 1.5-3.3 lakh per engineer-month at home: 3-5x. Indian B2B software buyers pay 50-70% less than
+-- US or EU buyers for the same product (2-3.5x); the UK and Europe sit a little under the US,
+-- Australia a little under that. Big enterprises abroad also take a share of onshore staff (+10%).
 M.CITIES = {
-	{ id = "delhi", name = "Delhi NCR", country = "IN", landmark = "India Gate", district = "Cyber City", rate = 1, fly = 0, clients = 55, flag = "India" },
-	{ id = "bengaluru", name = "Bengaluru", country = "IN", landmark = "Vidhana Soudha", district = "Whitefield", rate = 1.05, fly = 0.12, clients = 40, flag = "India" },
-	{ id = "mumbai", name = "Mumbai", country = "IN", landmark = "CSMT", district = "BKC", rate = 1.1, fly = 0.1, clients = 40, flag = "India" },
-	{ id = "sanfrancisco", name = "San Francisco", country = "US", landmark = "Golden Gate", district = "SoMa", rate = 2.6, fly = 1.1, clients = 30, flag = "USA" },
-	{ id = "losangeles", name = "Los Angeles", country = "US", landmark = "Griffith Observatory", district = "Century City", rate = 2.4, fly = 1.1, clients = 24, flag = "USA" },
-	{ id = "newyork", name = "New York", country = "US", landmark = "Empire State", district = "Midtown", rate = 2.7, fly = 1.0, clients = 34, flag = "USA" },
-	{ id = "london", name = "London", country = "UK", landmark = "Big Ben", district = "Canary Wharf", rate = 2.3, fly = 0.8, clients = 30, flag = "UK" },
-	{ id = "melbourne", name = "Melbourne", country = "AU", landmark = "Flinders Street", district = "CBD", rate = 2.0, fly = 0.9, clients = 20, flag = "Australia" },
+	{ id = "delhi", name = "Delhi NCR", country = "IN", landmark = "India Gate", district = "Cyber City", rate = 1, svc = 1, prd = 1, wage = 1, fly = 0, clients = 55, flag = "India" },
+	{ id = "bengaluru", name = "Bengaluru", country = "IN", landmark = "Vidhana Soudha", district = "Whitefield", rate = 1.05, svc = 1.05, prd = 1.05, wage = 1.05, fly = 0.12, clients = 40, flag = "India" },
+	{ id = "mumbai", name = "Mumbai", country = "IN", landmark = "CSMT", district = "BKC", rate = 1.1, svc = 1.1, prd = 1.1, wage = 1.1, fly = 0.1, clients = 40, flag = "India" },
+	{ id = "sanfrancisco", name = "San Francisco", country = "US", landmark = "Golden Gate", district = "SoMa", rate = 3.8, svc = 3.8, prd = 3.5, wage = 2.6, fly = 1.1, clients = 30, flag = "USA" },
+	{ id = "losangeles", name = "Los Angeles", country = "US", landmark = "Griffith Observatory", district = "Century City", rate = 3.5, svc = 3.5, prd = 3.3, wage = 2.4, fly = 1.1, clients = 24, flag = "USA" },
+	{ id = "newyork", name = "New York", country = "US", landmark = "Empire State", district = "Midtown", rate = 4.0, svc = 4.0, prd = 3.6, wage = 2.7, fly = 1.0, clients = 34, flag = "USA" },
+	{ id = "london", name = "London", country = "UK", landmark = "Big Ben", district = "Canary Wharf", rate = 3.3, svc = 3.3, prd = 3.1, wage = 2.3, fly = 0.8, clients = 30, flag = "UK" },
+	{ id = "melbourne", name = "Melbourne", country = "AU", landmark = "Flinders Street", district = "CBD", rate = 2.9, svc = 2.9, prd = 2.7, wage = 2.0, fly = 0.9, clients = 20, flag = "Australia" },
 }
 function M.city(id) for _, c in ipairs(M.CITIES) do if c.id == id then return c end end end
 -- opening an office: setup (lakh) and the monthly rent of a small sales office
@@ -252,5 +353,37 @@ M.MILESTONES.supercar = { "Bought a supercar", 100 }
 M.MILESTONES.jet = { "A private jet", 300 }
 M.MILESTONES.cover = { "On a magazine cover", 150 }
 M.MILESTONES.networth_1000cr = { "Personal net worth ₹1,000 Cr", 500 }
+M.MILESTONES.first_exec = { "Hired your first CXO", 150 }
+M.MILESTONES.full_bench = { "A full leadership team", 300 }
+M.MILESTONES.si_partner = { "First systems-integrator partner", 150 }
+M.MILESTONES.platform = { "Won a stitched platform deal", 200 }
+M.MILESTONES.mega_deal = { "First ₹100 Cr deal", 400 }
+M.MILESTONES.kid_school = { "First day at school", 40 }
+M.MILESTONES.kid_uni = { "A child goes to university", 120 }
+M.MILESTONES.kid_scholar = { "A child won a scholarship", 150 }
+M.MILESTONES.kid_career = { "A child starts a career", 150 }
+M.MILESTONES.kid_joins = { "A child joins your company", 200 }
+
+-- children (0.5.0). fee: lakh a year; grow: how much the school adds to a child's merit each year
+M.SCHOOLS = {
+	{ id = "local", name = "The neighbourhood school", fee = 0.6, grow = 2 },
+	{ id = "private", name = "A good private school", fee = 3.5, grow = 4 },
+	{ id = "elite", name = "An elite international school", fee = 16, grow = 6 },
+}
+M.BOARDING = { id = "boarding", name = "Boarding school in Switzerland", fee = 90, grow = 7 }
+M.UNIS = {
+	{ id = "india", name = "A good Indian university", fee = 4, merit = 0 },
+	{ id = "top", name = "A top Indian institute (IIT/IIM-class)", fee = 6, merit = 68 },
+	{ id = "abroad", name = "An Ivy-class university abroad", fee = 75, merit = 58, scholar = 82 },
+}
+M.KID_TRAITS = {
+	{ id = "bright", name = "Bright", text = "Top of the class without trying." },
+	{ id = "sporty", name = "Sporty", text = "Never without a ball." },
+	{ id = "artistic", name = "Artistic", text = "Draws on every wall in the house." },
+	{ id = "rebel", name = "Rebellious", text = "Questions everything, including you." },
+	{ id = "charmer", name = "Charmer", text = "Talks their way out of anything." },
+	{ id = "builder", name = "Builder", text = "Takes things apart to see how they work." },
+	{ id = "dealer", name = "Dealmaker", text = "Ran a business from the school bus." },
+}
 
 return M
