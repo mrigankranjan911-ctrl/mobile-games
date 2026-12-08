@@ -42,6 +42,8 @@ return {
 		s = { "Ivanova", "Petrova", "Volkova", "Smirnova", "Kuznetsova", "Sokolova", "Morozova", "Novikova", "Pavlova", "Orlova" } },
 	polish = { f = { "Agnieszka", "Katarzyna", "Magdalena", "Zofia", "Joanna", "Marta", "Ewa" }, m = { "Piotr", "Tomasz" },
 		s = { "Kowalska", "Nowak", "Wisniewska", "Lewandowska", "Zielinska", "Wojcik" } },
+	german = { f = { "Katrin", "Anja", "Julia", "Sabine", "Lena", "Miriam", "Stefanie" }, m = { "Matthias", "Jens", "Tobias", "Florian", "Stefan", "Markus", "Dirk" },
+		s = { "Becker", "Hoffmann", "Schneider", "Wagner", "Richter", "Krause", "Vogel", "Lehmann" } },
 	french = { f = { "Camille", "Chloe", "Manon", "Juliette", "Margaux", "Amelie", "Elise", "Claire", "Louise" }, m = { "Julien", "Antoine", "Pierre" },
 		s = { "Dubois", "Laurent", "Moreau", "Lefevre", "Girard", "Fontaine", "Rousseau", "Bernard" } },
 	anglo = { f = { "Chloe", "Jessica", "Emily", "Sarah", "Olivia", "Ruby", "Matilda", "Georgia", "Lily", "Zoe" }, m = { "Jack", "Lachlan", "Mitch", "Ben" },
