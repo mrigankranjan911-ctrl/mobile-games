@@ -31,7 +31,7 @@ app.screens.title = function()
 	ui.button("How to play", 160, y, 400, 76, function() app.go("help", { back = "title" }) end, { style = "card", icon = "help" })
 	y = y + 92
 	ui.button("Settings", 160, y, 400, 76, function() app.go("settings", { back = "title" }) end, { style = "card", icon = "gear" })
-	ui.text("v0.5.1", 0, 1220, 720, { font = F.tiny, align = "center", color = C.faint, shadow = false })
+	ui.text("v0.5.2", 0, 1220, 720, { font = F.tiny, align = "center", color = C.faint, shadow = false })
 end
 
 ------------------------------------------------------------------ help

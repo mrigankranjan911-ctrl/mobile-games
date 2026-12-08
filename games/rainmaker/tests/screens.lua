@@ -33,6 +33,30 @@ app.go("create"); shot("create")
 tap("Start my career"); shot("day_one")
 close_popups()
 app.go("city"); shot("city_job")
+-- the founding screen: every button inside the screen and none on top of another (0.5.2: 36 offerings overflowed it)
+local function no_overlap(name)
+	local bs = {}
+	for _, b in ipairs(ui._buttons()) do
+		local x, y = G.world(b.node); local w, h = b.node.size.x, b.node.size.y
+		table.insert(bs, { b.label, x - w / 2, y - h / 2, x + w / 2, y + h / 2 })
+	end
+	for i = 1, #bs do
+		local a = bs[i]
+		assert(a[3] >= 0 and a[5] <= 1280, name .. ": " .. a[1] .. " is off the screen")
+		for j = i + 1, #bs do
+			local b = bs[j]
+			local ox = math.min(a[4], b[4]) - math.max(a[2], b[2])
+			local oy = math.min(a[5], b[5]) - math.max(a[3], b[3])
+			assert(not (ox > 2 and oy > 2), name .. ": '" .. a[1] .. "' overlaps '" .. b[1] .. "'")
+		end
+	end
+end
+app.go("found"); shot("found"); no_overlap("found")
+for _, cat in ipairs({ "Cloud", "ERP", "Digital" }) do
+	for _, b in ipairs(ui._buttons()) do if b.label:find("^" .. cat) then b.cb() break end end
+	no_overlap("found " .. cat)
+end
+shot("found_digital")
 city.open_place(require("game.data").place("office")); shot("office_popup")
 close_popups()
 -- play a few quarters at the job

@@ -73,20 +73,39 @@ app.screens.found = function()
 	app.text_field("coname", 24, y, 672, 72, function() return fd.name end, function(v) fd.name = v end, 24)
 	y = y + 92
 	y = app.section("What you'll sell first", y)
-	local w = 330
-	for i, o in ipairs(D.OFFERINGS) do
-		local col = (i - 1) % 2
-		local row = math.floor((i - 1) / 2)
-		local x = 24 + col * (w + 12)
-		local yy = y + row * 74
-		local dem = E.demand(st.econ, o.cat) / E.r(st.econ).leads
+	-- first the practice (6 chips, with where the market is heading), then one of its six offerings
+	local cur_o = D.offering(fd.oid)
+	fd.cat = fd.cat or cur_o.cat
+	for i, c in ipairs(E.CATEGORIES) do
+		local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+		local dem = E.demand(st.econ, c.id) / E.r(st.econ).leads
 		local hot = dem >= 1.15 and " ↑" or dem <= 0.8 and " ↓" or ""
-		ui.button(o.name .. hot, x, yy, w, 64, function() fd.oid = o.id; app.refresh() end, { style = fd.oid == o.id and "gold" or "card", font = FT.tiny })
+		ui.button(c.name .. hot, 24 + col * 228, y + row * 66, 216, 56, function()
+			fd.cat = c.id
+			if D.offering(fd.oid).cat ~= c.id then for _, o in ipairs(D.OFFERINGS) do if o.cat == c.id then fd.oid = o.id break end end end
+			app.refresh()
+		end, { style = fd.cat == c.id and "gold" or "card", font = FT.tiny })
 	end
-	y = y + 6 * 74 + 6
+	y = y + 2 * 66 + 10
+	local n = 0
+	for _, o in ipairs(D.OFFERINGS) do
+		if o.cat == fd.cat and o.kind == "services" then
+			local col, row = n % 2, math.floor(n / 2)
+			ui.button(o.name, 24 + col * 342, y + row * 66, 330, 56, function() fd.oid = o.id; app.refresh() end, { style = fd.oid == o.id and "gold" or "card", font = FT.tiny })
+			n = n + 1
+		end
+	end
+	for _, o in ipairs(D.OFFERINGS) do
+		if o.cat == fd.cat and o.kind == "product" then
+			local col, row = n % 2, math.floor(n / 2)
+			ui.button(o.name .. " (product)", 24 + col * 342, y + row * 66, 330, 56, function() fd.oid = o.id; app.refresh() end, { style = fd.oid == o.id and "gold" or "card", font = FT.tiny })
+			n = n + 1
+		end
+	end
+	y = y + math.ceil(n / 2) * 66 + 4
 	local o = D.offering(fd.oid)
-	local blurb = o.kind == "services" and "Services: bill clients monthly for your engineers' time. Cash from day one of a contract, but you need people to deliver and clients pay late." or
-		"Product: build it first (a few quarters), then sell subscriptions with high margins. Investors pay much more for product revenue."
+	local blurb = (o.kind == "services" and "Services: bill clients monthly for your engineers' time. Cash from day one of a contract, but you need people to deliver and clients pay late." or
+		"Product: build it first (a few quarters), then sell licences with high margins. Investors pay much more for product revenue.") .. " ↑ a hot market, ↓ a cooling one."
 	ui.text(blurb, 32, y, 656, { font = FT.tiny, color = C.dim, shadow = false })
 	y = y + ui.text_height(blurb, 656, FT.tiny) + 16
 	y = app.section("Put in from your savings (" .. U.money(p.savings) .. ")", y)
