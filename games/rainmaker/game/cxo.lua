@@ -9,7 +9,8 @@ local M = {}
 local SIM_MOD = "game.sim"
 local function sim() return require(SIM_MOD) end
 local function S() return sim().state() end
-local function B() return require("game.biz") end
+local BIZ_MOD, FUND_MOD = "game.biz", "game.fund"     -- lazy: biz requires this module
+local function B() return require(BIZ_MOD) end
 
 ------------------------------------------------------------------ hiring
 -- what a leader costs a year (lakh): more for a bigger company and a better person
@@ -361,7 +362,7 @@ function M.make_brief()
 		end
 	end
 	-- money
-	local F = require("game.fund")
+	local F = require(FUND_MOD)
 	if F.traction() >= 1 and not co.raises then
 		table.insert(out, { k = "money", t = "The numbers support a " .. D.ROUNDS[F.next_round()] .. " round. Investors will take your calls." })
 	end

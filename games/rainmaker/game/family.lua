@@ -9,6 +9,7 @@ local M = {}
 local SIM_MOD = "game.sim"
 local function sim() return require(SIM_MOD) end
 local function S() return sim().state() end
+local BIZ_MOD = "game.biz"
 
 function M.age(k) return math.floor((S().q - k.born) / 4) end
 function M.newborn(k)
@@ -109,7 +110,7 @@ function M.choose_career(k, id)
 	local st = S()
 	local first = k.name
 	if id == "join" and sim().founder() then
-		local B = require("game.biz")
+		local B = require(BIZ_MOD)
 		local role = ROLE_FOR[(k.traits or {})[1]] or "sales"
 		local talent = math.floor(U.clamp(k.merit * 0.8 + U.irnd(0, 15), 30, 95))
 		local pt = W.face({ "v4_eng_young", "eng_young", "firm_junior", "creative" }, k.sex, "delhi")

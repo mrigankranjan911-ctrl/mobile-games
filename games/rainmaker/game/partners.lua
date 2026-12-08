@@ -8,6 +8,7 @@ local M = {}
 local SIM_MOD = "game.sim"
 local function sim() return require(SIM_MOD) end
 local function S() return sim().state() end
+local BIZ_MOD = "game.biz"     -- lazy: biz requires this module
 
 -- tier 1 small (one city), 2 mid (India and a foreign hub), 3 large (everywhere)
 M.TIERS = {
@@ -58,7 +59,7 @@ function M.can_sign(si)
 	local t = M.tier(si)
 	if si.status == "partner" then return false, "Already a partner." end
 	if co.brand < t.brand then return false, si.name .. " only partners with established names (brand " .. t.brand .. "+; yours is " .. math.floor(co.brand) .. ")." end
-	if #require("game.biz").live_offerings() == 0 then return false, "Nothing to sell through them yet." end
+	if #require(BIZ_MOD).live_offerings() == 0 then return false, "Nothing to sell through them yet." end
 	if si.rel < 55 then return false, "Not close enough yet (relationship " .. math.floor(si.rel) .. " of 55)." end
 	return true
 end
@@ -89,7 +90,7 @@ end
 -- each quarter: partners bring deals; relationships cool without care; going direct annoys them
 function M.quarter(rep)
 	local st = S()
-	local B = require("game.biz")
+	local B = require(BIZ_MOD)
 	local E = require("game.econ")
 	local offers = B.live_offerings()
 	for _, si in ipairs(M.ensure()) do

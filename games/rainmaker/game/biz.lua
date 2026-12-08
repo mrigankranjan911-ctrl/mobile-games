@@ -8,6 +8,7 @@ local W = require("game.world")
 local M = {}
 -- the game state module, required lazily (a plain require would be a cycle to the build tool)
 local SIM_MOD = "game.sim"
+local CXO_MOD, PARTNERS_MOD = "game.cxo", "game.partners"   -- lazy: they require biz too
 
 local S
 function M.bind(st) S = st end
@@ -59,7 +60,7 @@ function M.product_for(oid) for _, pr in ipairs(S.co.products) do if pr.oid == o
 ------------------------------------------------------------------ people
 local function band_for(talent) return talent < 45 and 1 or talent < 65 and 2 or talent < 82 and 3 or 4 end
 function M.salary_for(role, talent)
-	if D.ROLES[role].exec then return require("game.cxo").market(role, talent) end
+	if D.ROLES[role].exec then return require(CXO_MOD).market(role, talent) end
 	local b = D.ROLES[role].bands[band_for(talent)]
 	local lo, hi = b[1], b[2]
 	local tl = ({ 20, 45, 65, 82 })[band_for(talent)]
@@ -594,7 +595,7 @@ function M.close(d, price, terms)
 	end
 	k.deal_tcv = total
 	if #parts > 1 then sim().milestone("platform") end
-	if d.si then require("game.partners").won(d) end
+	if d.si then require(PARTNERS_MOD).won(d) end
 	-- the record for "where do deals come from"
 	co.wins = co.wins or {}
 	local finder = U.find(co.staff, k.by)
@@ -603,7 +604,7 @@ function M.close(d, price, terms)
 	if #co.wins > 300 then table.remove(co.wins, 1) end
 	cl.status = "client"; cl.since = cl.since or S.q
 	if not d.si then
-		local note = require("game.partners").direct_win(cl)
+		local note = require(PARTNERS_MOD).direct_win(cl)
 		if note then sim().toast(note, "bad") end
 	end
 	if D.city(cl.city).country ~= "IN" then sim().milestone("client_abroad") end
@@ -835,7 +836,7 @@ end
 -- staff do their work for the quarter (before the months run)
 local function staff_work(rep)
 	local co = S.co
-	require("game.cxo").before_work(rep)
+	require(CXO_MOD).before_work(rep)
 	-- engineers build products
 	for _, pr in ipairs(co.products) do
 		if not pr.retired then
@@ -911,7 +912,7 @@ local function staff_work(rep)
 		end
 	end
 	-- systems integrators bring their deals
-	require("game.partners").quarter(rep)
+	require(PARTNERS_MOD).quarter(rep)
 	-- finance staff chase overdue money
 	local fin = best("fin")
 	if fin > 0 then
@@ -958,7 +959,7 @@ function M.renew_chance(k, cover)
 	p = p + 0.05 * M.exec_bonus("cco")
 	if k.bundle and #M.bundle_parts(k) > 1 then p = p + 0.06 end          -- a stitched platform is hard to rip out
 	if k.si then
-		local si = require("game.partners").get(k.si)
+		local si = require(PARTNERS_MOD).get(k.si)
 		p = p + (si and (si.rel - 50) / 400 or -0.1)
 	end
 	if k.kind == "product" then
@@ -1164,7 +1165,7 @@ function M.quarter_end(rep)
 	cool_deals(rep)
 	contracts_review(rep)
 	people(rep)
-	require("game.cxo").after(rep)
+	require(CXO_MOD).after(rep)
 	-- history for the MIS
 	local rcv, overdue = M.receivables()
 	table.insert(co.history, { q = S.q, rev = mis.rev, ebitda = ebitda, net = mis.net, cash = co.cash, collect = mis.collect,
