@@ -26,15 +26,11 @@ function app.leaders_popup()
 	end
 	local n = #X.recs()
 	local co = sim.state().co
-	local auto = co.lead_auto ~= false
 	local buttons = {}
-	table.insert(buttons, { auto and "Leaders act on their own: ON" or "Leaders act on their own: OFF", function()
-		co.lead_auto = not auto; app.save(); app.leaders_popup() end, style = auto and "gold" or "secondary" })
-	if n > 0 then table.insert(buttons, { n .. " recommendation" .. (n > 1 and "s" or ""), function() app.recs_popup() end, style = "gold" }) end
+	if n > 0 then table.insert(buttons, { n .. " decision" .. (n > 1 and "s" or "") .. " for you", function() app.recs_popup() end, style = "gold" }) end
 	if sim.state().co.brief then table.insert(buttons, { "Chief of Staff's brief", function() app.brief_popup() end, style = "secondary" }) end
 	table.insert(buttons, { "Close" })
-	app.popup({ title = "Leadership", text = auto and "Leaders run their part of the company and make their own calls on hiring, cutting and pay (not into a cash crunch). The quarterly report says what they did." or
-		"Leaders run their part of the company and bring hiring, cutting and pay to you as recommendations.", list = list, buttons = buttons })
+	app.popup({ title = "Leadership", text = "Leaders run the routine (routing deals, balancing workloads, placing engineers, talking people out of resigning). Hiring, cutting and pay come to you as a yes or no.", list = list, buttons = buttons })
 end
 
 function app.recs_popup()
@@ -44,16 +40,16 @@ function app.recs_popup()
 	for _, r in ipairs(recs) do
 		local s = B.exec_of(r.by)
 		table.insert(list, { label = D.ROLES[r.by].short .. ": " .. (r.short or r.text), who = s and s.name, pt = s and s.pt,
-			sub = r.kind == "note" and "Tap to dismiss" or ((r.cost and r.cost > 0 and ("Costs about " .. U.money(r.cost) .. " a year · ") or "") .. "Tap to decide"),
+			sub = r.kind == "note" and "For your information · tap to dismiss" or ((r.cost and r.cost > 0 and (U.money(r.cost) .. " a year · ") or "") .. "Tap to decide"),
 			fn = function()
 				if r.kind == "note" then X.dismiss(r); app.save(); app.recs_popup() return end
-				app.popup({ title = D.ROLES[r.by].name, portrait = s and s.pt, name = s and s.name, text = r.text, buttons = {
-					{ "Approve", function() local m = X.approve(r); app.save(); app.msg(m, "good", "Done") end, style = "gold" },
-					{ "Not now", function() X.dismiss(r); app.save(); if #X.recs() > 0 then app.recs_popup() end end, style = "secondary" },
+				app.popup({ title = (r.short or D.ROLES[r.by].name), portrait = s and s.pt, name = s and s.name, text = "From your " .. D.ROLES[r.by].short .. ", " .. (s and s.name or "") .. ":\n\n" .. X.paper(r), buttons = {
+					{ "Yes", function() local m = X.approve(r); app.save(); app.msg(m, "good", "Done") end, style = "gold" },
+					{ "No", function() X.dismiss(r); app.save(); if #X.recs() > 0 then app.recs_popup() end end, style = "secondary" },
 				} })
 			end })
 	end
-	app.popup({ title = "Recommendations", text = "Your leaders' calls for this quarter. Approve, or set them aside.", list = list, buttons = { { "Close" } } })
+	app.popup({ title = "Decisions for you", text = "Your leaders' proposals this quarter. Tap one for the people, the cost and the reasoning, then say yes or no.", list = list, buttons = { { "Close" } } })
 end
 
 local KIND_ICON = { lead = "Where to go", person = "Who to see", risk = "Watch out", money = "Money", leader = "Your leaders" }

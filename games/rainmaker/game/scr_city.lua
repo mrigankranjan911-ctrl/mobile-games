@@ -355,7 +355,7 @@ app.screens.report = function()
 		if rep.si_deals then table.insert(s, { "Partners brought " .. rep.si_deals .. " deal" .. (rep.si_deals > 1 and "s" or "") .. ".", C.good }) end
 		if rep.si_lapsed then table.insert(s, { rep.si_lapsed .. " let the partnership lapse. Meet them more often.", C.bad }) end
 		local nrec = #require("game.cxo").recs()
-		if nrec > 0 then table.insert(s, { "Your leaders have " .. nrec .. " recommendation" .. (nrec > 1 and "s" or "") .. " for you (Team tab).", C.info }) end
+		if nrec > 0 then table.insert(s, { nrec .. " decision" .. (nrec > 1 and "s" or "") .. " from your leaders wait for you (Team tab).", C.info }) end
 		for _, a in ipairs(rep.alerts or {}) do table.insert(s, { a, C.bad }) end
 		if #s > 0 then card("Sales and people", s) end
 	end

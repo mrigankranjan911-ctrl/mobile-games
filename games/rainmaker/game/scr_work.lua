@@ -174,7 +174,7 @@ local function overview()
 		if s.notice then table.insert(todo, { s.name .. " has resigned. Talk them round?", function() tab = "team"; app.refresh() end }) end
 	end
 	local nrec = #require("game.cxo").recs()
-	if nrec > 0 then table.insert(todo, 1, { "Your leaders have " .. nrec .. " recommendation" .. (nrec > 1 and "s" or "") .. ".", function() app.recs_popup() end }) end
+	if nrec > 0 then table.insert(todo, 1, { nrec .. " decision" .. (nrec > 1 and "s" or "") .. " from your leaders.", function() app.recs_popup() end }) end
 	if co.brief then table.insert(todo, 1, { "Read your Chief of Staff's brief.", function() app.brief_popup() end }) end
 	if #todo > 0 then
 		y = app.section("Needs you", y)
@@ -411,7 +411,7 @@ local function team()
 	local filled = 0
 	for _, r in ipairs(D.EXEC_ORDER) do if B.exec_of(r) then filled = filled + 1 end end
 	local nrec = #require("game.cxo").recs()
-	ui.button("Leadership " .. filled .. "/5" .. (nrec > 0 and (" · " .. nrec .. " recommendation" .. (nrec > 1 and "s" or "")) or ""), 24, y, 672, 56,
+	ui.button("Leadership " .. filled .. "/5" .. (nrec > 0 and (" · " .. nrec .. " decision" .. (nrec > 1 and "s" or "")) or ""), 24, y, 672, 56,
 		function() app.leaders_popup() end, { style = nrec > 0 and "gold" or "card", tint = nrec == 0 and C.card or nil, font = FT.small, icon = "people" })
 	y = y + 66
 	ui.text("Hire at the Office (interviews) or the Campus (graduates).", 32, y, 656, { font = FT.tiny, color = C.dim, shadow = false })

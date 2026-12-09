@@ -164,11 +164,33 @@ end
 local function wrong(s)
 	return U.chance((1 - s.talent / 115) * 0.5 * (D.trait(s.trait).err or 1))
 end
-local function hire_cost(role, n, city)
+-- A shortlist of named people for a hire (0.5.4). With a CHRO, HR negotiates each offer down toward
+-- the market without souring the person: a better CHRO finds more room (3-10% off the ask). Without
+-- one, offers go out at what candidates ask.
+function M.shortlist(role, n, city, spec)
 	local b = B()
-	local per = b.salary_for(role, 60) * (D.city(city or "delhi").country ~= "IN" and D.city(city).wage * 1.5 or 1)
-	return per * n
+	local cands = b.candidates(role, "office", n * 4 + 4, city or "delhi")
+	-- engineers: people from the practice the work is in come first
+	if spec then for i = 1, math.min(#cands, math.ceil(n * 0.8) + 1) do cands[i].spec = spec end end
+	table.sort(cands, function(x, y)
+		if spec and (x.spec == spec) ~= (y.spec == spec) then return x.spec == spec end
+		return x.talent ^ 1.4 / x.salary > y.talent ^ 1.4 / y.salary end)    -- value, leaning to quality
+	local e = b.exec_bonus("chro")
+	local out = {}
+	for i = 1, math.min(n, #cands) do
+		local c = cands[i]
+		c.ask = c.salary
+		if e > 0 then
+			local market = b.salary_for(role, c.talent) * (D.city(c.city or "delhi").country ~= "IN" and D.city(c.city).wage * 1.5 or 1)
+			c.salary = U.round(math.max(market * 0.92, c.ask * (1 - (0.03 + 0.07 * math.min(1, e)))), 1)
+			if c.salary > c.ask then c.salary = c.ask end
+		end
+		c.morale = 75
+		table.insert(out, c)
+	end
+	return out
 end
+local function total(list) local t = 0 for _, c in ipairs(list) do t = t + c.salary end return t end
 function M.after(rep)
 	local co = S().co
 	local b = B()
@@ -225,17 +247,32 @@ function M.after(rep)
 		if not ok then short = short + U.irnd(-3, 3) end
 		if short >= 1.5 then
 			local n = math.ceil(short / 0.95)
-			rec("cto", "Delivery is short by about " .. U.round(short, 1) .. " engineers, even after moving people off the products. Hire " .. n .. ".", { kind = "hire", role = "eng", n = n, cost = hire_cost("eng", n), short = "Hire " .. n .. " engineers for delivery" })
+			-- which practice the signed work is in, against the engineers who know it
+			local need, have = {}, {}
+			for _, k in ipairs(co.contracts) do
+				if k.kind == "services" and k.left > 0 then
+					local c = D.offering(k.oid).cat
+					need[c] = (need[c] or 0) + (k.fte or 0)
+				end
+			end
+			for _, st in ipairs(b.staff_of("eng")) do if st.assign == "delivery" and st.spec then have[st.spec] = (have[st.spec] or 0) + 1 end end
+			local gap_c, gap = nil, 0
+			for c, x in pairs(need) do if x - (have[c] or 0) > gap then gap_c, gap = c, x - (have[c] or 0) end end
+			local sl = M.shortlist("eng", n, nil, gap_c)
+			rec("cto", "Signed work needs about " .. math.floor(b.delivery_need() + 0.5) .. " engineers on delivery; we have the equivalent of " .. math.floor(b.delivery_capacity() + 0.5) ..
+				(movable >= 0.5 and (", and only " .. U.round(movable, 1) .. " could come off the products without hurting them") or ", and nobody can come off the products without hurting them") .. ". Short by " .. U.round(short, 1) ..
+				". Late delivery costs satisfaction and renewals." .. (gap_c and (" Most of the gap is in " .. require("game.econ").cat(gap_c).name .. ", so the shortlist leads with people from that practice.") or ""), { kind = "hire", role = "eng", n = #sl, cands = sl, cost = total(sl), short = "Hire " .. #sl .. " engineers for delivery" })
 		elseif b.delivery_need() > 0 and short <= -3 and #co.products == 0 then
 			local spare = {}
 			local engs = b.staff_of("eng")
 			table.sort(engs, function(x, y) return x.talent < y.talent end)
 			for i = 1, math.min(#engs, math.floor(-short / 1.2)) do table.insert(spare, engs[i].id) end
-			if #spare > 0 then rec("cto", #spare .. " engineers have no client work. Let the weakest go, or start building a product.", { kind = "fire", ids = spare, short = "Let " .. #spare .. " idle engineers go" }) end
+			if #spare > 0 then rec("cto", "About " .. U.round(-short, 1) .. " engineers' worth of capacity has no client work and there's no product to put them on. These are the weakest. Or keep them and start building a product.", { kind = "fire", ids = spare, short = "Let " .. #spare .. " idle engineers go" }) end
 		end
 		for _, pr in ipairs(co.products) do
 			if pr.live and not pr.retired and b.edge(pr) < -5 then
-				rec("cto", pr.name .. " is falling behind the market (" .. math.floor(b.edge(pr)) .. "). Two more engineers on it.", { kind = "hire", role = "eng", n = 2, cost = hire_cost("eng", 2), short = "2 engineers for " .. pr.name })
+				local sl = M.shortlist("eng", 2)
+				rec("cto", pr.name .. " is " .. math.floor(-b.edge(pr)) .. " points behind the market and losing ground; behind the market, customers churn and new ones are hard to win. Two more engineers on it.", { kind = "hire", role = "eng", n = #sl, cands = sl, cost = total(sl), short = "2 engineers for " .. pr.name })
 				break
 			end
 		end
@@ -257,7 +294,8 @@ function M.after(rep)
 		if wrong(cro) and best_c then best_r = best_r + 3 end
 		if best_c and best_r >= 5 then
 			local n = math.max(1, math.floor(best_r / 5))
-			rec("cro", "The " .. D.city(best_c).name .. " pipeline is too big for the team there. Hire " .. n .. " salesperson" .. (n > 1 and "s" or "") .. " in " .. D.city(best_c).name .. ".", { kind = "hire", role = "sales", n = n, city = best_c, cost = hire_cost("sales", n, best_c), short = "Hire " .. n .. " in sales, " .. D.city(best_c).name })
+			local sl = M.shortlist("sales", n, best_c)
+			rec("cro", D.city(best_c).name .. " has " .. by_city[best_c] .. " open deals for " .. (reps[best_c] or 0) .. " salespeople, more than they can work; the extra deals cool and are lost.", { kind = "hire", role = "sales", n = #sl, city = best_c, cands = sl, cost = total(sl), short = "Hire " .. #sl .. " in sales, " .. D.city(best_c).name })
 		end
 		-- someone who isn't selling
 		for _, s in ipairs(b.staff_of("sales")) do
@@ -265,7 +303,7 @@ function M.after(rep)
 				local won = 0
 				for _, w in ipairs(co.wins or {}) do if w.q >= S().q - 3 and (w.by == s.id or w.closer == s.id) then won = won + w.acv end end
 				if won < s.salary * 1.5 then
-					rec("cro", s.name .. " won " .. U.money(won) .. " in a year against a cost of " .. U.money(s.salary * 1.12) .. ". Let them go.", { kind = "fire", ids = { s.id }, short = "Let " .. s.name .. " go" })
+					rec("cro", s.name .. " won " .. U.money(won) .. " in a year against a cost of " .. U.money(s.salary * 1.12) .. " (salary plus overheads). Let them go.", { kind = "fire", ids = { s.id }, short = "Let " .. s.name .. " go" })
 					break
 				end
 			end
@@ -280,7 +318,8 @@ function M.after(rep)
 		if wrong(cco) then loose = loose * U.rnd(0.5, 1.6) end
 		if loose >= D.CSM_BOOK * 0.6 then
 			local n = math.max(1, math.floor(loose / D.CSM_BOOK + 0.4))
-			rec("cco", U.money(loose) .. " a year of accounts have no CSM. Hire " .. n .. ".", { kind = "hire", role = "csm", n = n, cost = hire_cost("csm", n), short = "Hire " .. n .. " CSM" .. (n > 1 and "s" or "") })
+			local sl = M.shortlist("csm", n)
+			rec("cco", U.money(loose) .. " a year of contracts have no CSM. Without one, about half of an account's renewals walk away; with one, about four in five stay. A CSM looks after about " .. U.money(D.CSM_BOOK) .. " a year.", { kind = "hire", role = "csm", n = #sl, cands = sl, cost = total(sl), short = "Hire " .. #sl .. " CSM" .. (#sl > 1 and "s" or "") })
 		end
 		local _, books = b.csm_books()
 		for _, bk in pairs(books) do
@@ -290,23 +329,59 @@ function M.after(rep)
 			end
 		end
 	end
-	-- leaders act on their own calls if you let them (the default); you see what they did in the report
-	if co.lead_auto ~= false then
-		local done = {}
-		for i = #co.recs, 1, -1 do
-			local r = co.recs[i]
-			local ok = r.kind == "hire" or r.kind == "fire" or r.kind == "raise"
-			-- they won't hire into a cash crunch
-			if r.kind == "hire" and co.cash < b.payroll_year() / 2 + (r.cost or 0) then ok = false end
-			if ok then
-				local m = M.approve(r)
-				table.insert(done, D.ROLES[r.by].short .. ": " .. (r.short or r.text) .. ". " .. m)
-			end
-		end
-		if #done > 0 then rep.leaders_did = done end
-	end
+	-- people decisions (hire, cut, pay) always come to you, the CEO, as a yes or no (owner's call, 0.5.4)
 	-- the Chief of Staff's brief for next quarter
 	co.brief = M.make_brief()
+end
+-- everything you need for a yes or no
+function M.paper(r)
+	local b = B()
+	local co = S().co
+	local lines = { r.text }
+	if r.kind == "hire" and r.cands then
+		table.insert(lines, "")
+		table.insert(lines, "THE SHORTLIST")
+		local ask, offer = 0, 0
+		for _, c in ipairs(r.cands) do
+			ask = ask + (c.ask or c.salary); offer = offer + c.salary
+			table.insert(lines, c.name .. ": " .. D.ROLES[c.role].name .. (c.spec and (", " .. require("game.econ").cat(c.spec).name) or "") ..
+				", talent " .. c.talent .. ". Asked " .. U.money(c.ask or c.salary) .. ((c.ask and U.money(c.ask) ~= U.money(c.salary)) and (", HR's offer " .. U.money(c.salary)) or "") .. " a year.")
+		end
+		table.insert(lines, "")
+		if b.exec_of("chro") and ask > offer then
+			table.insert(lines, "HR negotiated " .. U.money(ask - offer) .. " a year off the asks, within what each will accept happily: they join at normal morale.")
+		elseif not b.exec_of("chro") then
+			table.insert(lines, "No CHRO, so offers go out at what they ask.")
+		end
+		table.insert(lines, "Cost " .. U.money(offer) .. " a year (" .. U.money(offer / 12) .. " a month), " .. math.floor(offer / math.max(1, b.payroll_year()) * 100 + 0.5) .. "% more on payroll. Cash in the bank " .. U.money(co.cash) .. ".")
+		if #co.staff + #r.cands >= b.seats() then table.insert(lines, "The office can't seat them all: move to a bigger office first.") end
+	elseif r.kind == "fire" and r.ids then
+		table.insert(lines, "")
+		table.insert(lines, "WHO WOULD GO")
+		local sev = 0
+		for _, id in ipairs(r.ids) do
+			local s = U.find(co.staff, id)
+			if s then
+				sev = sev + s.salary / 6
+				local won = 0
+				for _, w in ipairs(co.wins or {}) do if w.q >= S().q - 3 and (w.by == s.id or w.closer == s.id) then won = won + w.acv end end
+				table.insert(lines, s.name .. ": " .. D.ROLES[s.role].name .. ", talent " .. s.talent .. ", " .. U.money(s.salary) .. " a year, with you " ..
+					math.max(0, S().q - (s.joined or S().q)) .. " quarters" .. (s.role == "sales" and (", won " .. U.money(won) .. " in the last year") or "") .. ".")
+			end
+		end
+		table.insert(lines, "")
+		table.insert(lines, "Severance " .. U.money(sev) .. " (two months' pay). Everyone else's morale dips a little.")
+	elseif r.kind == "raise" and r.ids then
+		table.insert(lines, "")
+		for _, id in ipairs(r.ids) do
+			local s = U.find(co.staff, id)
+			if s then
+				local m = b.salary_for(s.role, s.talent)
+				table.insert(lines, s.name .. ": " .. D.ROLES[s.role].name .. ", talent " .. s.talent .. ", paid " .. U.money(s.salary) .. ", market " .. U.money(m) .. ".")
+			end
+		end
+	end
+	return table.concat(lines, "\n")
 end
 function M.recs()
 	local co = S().co
@@ -319,12 +394,11 @@ function M.approve(r)
 	local co = S().co
 	U.remove_id(co.recs, r.id)
 	if r.kind == "hire" then
-		local cands = b.candidates(r.role, "office", r.n * 3, r.city or "delhi")
-		table.sort(cands, function(x, y) return x.talent / x.salary > y.talent / y.salary end)
+		local cands = r.cands or M.shortlist(r.role, r.n, r.city)
 		local n = 0
-		for i = 1, r.n do
+		for _, c in ipairs(cands) do
 			if #co.staff + 1 >= b.seats() then break end
-			if cands[i] then b.hire(cands[i]); n = n + 1 end
+			b.hire(c); n = n + 1
 		end
 		return n > 0 and ("Hired " .. n .. " " .. (n > 1 and D.ROLES[r.role].plural:lower() or D.ROLES[r.role].name:lower()) .. ".") or "The office is full: move first."
 	elseif r.kind == "fire" then

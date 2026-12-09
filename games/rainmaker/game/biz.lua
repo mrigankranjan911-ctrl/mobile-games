@@ -107,7 +107,7 @@ function M.candidates(role, source, n, city)
 end
 function M.hire(c)
 	local co = S.co
-	local s = { id = nid("s"), name = c.name, sex = c.sex, role = c.role, talent = c.talent, salary = c.salary, morale = 75,
+	local s = { id = nid("s"), name = c.name, sex = c.sex, role = c.role, talent = c.talent, salary = c.salary, morale = c.morale or 75,
 		joined = S.q, ramp = 0.5, assign = nil, deals = 0, city = c.city or "delhi", age = c.age, rom = c.rom,
 		pt = c.pt, spec = c.spec, trait = c.trait, exec = c.exec }
 	if s.role == "eng" then
