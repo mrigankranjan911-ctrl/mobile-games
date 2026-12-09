@@ -273,6 +273,14 @@ function M.migrate()
 		end
 	end
 	require("game.partners").ensure()
+	-- 0.5.3: the market model changed (maturity means slower growth, not a smaller market); pull
+	-- over-matured categories back so mature practices are big steady markets again
+	if not S.v053 then
+		S.v053 = true
+		for id, c in pairs(S.econ.cats or {}) do
+			c.maturity = math.min(c.maturity, id == "erp" and 0.72 or 0.68)
+		end
+	end
 end
 
 return M

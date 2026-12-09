@@ -320,15 +320,22 @@ M.LIST = {
 	{ id = "roundtable", place = "conference", label = "Host a CXO roundtable", when = function()
 			if not founder() then return false end return #M.contacts(function(c) return c.kind == "client" end) >= 3, "Know at least three client executives" end,
 		cost = function() return 4 + p().level * 0.3 end,
-		desc = function() return "A private dinner-discussion for your best client contacts. Warms everyone up and builds the brand." end,
-		run = function()
-			local list = M.contacts(function(c) return c.kind == "client" end)
+		desc = function() return "A private dinner-discussion: you choose up to 15 guests from your clients, prospects and SI partners. Warms everyone up and builds the brand." end,
+		run = function(guests)
+			-- guests: the people you picked (0.5.3); without a list, your six warmest client contacts
+			local list = guests or M.contacts(function(c) return c.kind == "client" end)
 			local n = 0
-			for i = 1, math.min(6, #list) do
+			local P = require("game.partners")
+			for i = 1, math.min(guests and 15 or 6, #list) do
 				local c = list[i]
-				W.touch(c, 10)
-				local d = deal_at(c.company)
-				if d and not d.ready then B.advance(d, 20, true) end
+				W.touch(c, guests and 9 or 10)
+				if c.si then
+					local si = P.get(c.si)
+					if si then P.touch(si, 6) end
+				else
+					local d = deal_at(c.company)
+					if d and not d.ready then B.advance(d, 20, true) end
+				end
 				n = n + 1
 			end
 			S().co.brand = math.min(100, S().co.brand + 4)

@@ -25,11 +25,16 @@ function app.leaders_popup()
 		end
 	end
 	local n = #X.recs()
+	local co = sim.state().co
+	local auto = co.lead_auto ~= false
 	local buttons = {}
+	table.insert(buttons, { auto and "Leaders act on their own: ON" or "Leaders act on their own: OFF", function()
+		co.lead_auto = not auto; app.save(); app.leaders_popup() end, style = auto and "gold" or "secondary" })
 	if n > 0 then table.insert(buttons, { n .. " recommendation" .. (n > 1 and "s" or ""), function() app.recs_popup() end, style = "gold" }) end
 	if sim.state().co.brief then table.insert(buttons, { "Chief of Staff's brief", function() app.brief_popup() end, style = "secondary" }) end
 	table.insert(buttons, { "Close" })
-	app.popup({ title = "Leadership", text = "Leaders run their part of the company and bring you the big calls.", list = list, buttons = buttons })
+	app.popup({ title = "Leadership", text = auto and "Leaders run their part of the company and make their own calls on hiring, cutting and pay (not into a cash crunch). The quarterly report says what they did." or
+		"Leaders run their part of the company and bring hiring, cutting and pay to you as recommendations.", list = list, buttons = buttons })
 end
 
 function app.recs_popup()

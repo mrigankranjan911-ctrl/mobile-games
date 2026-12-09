@@ -89,9 +89,29 @@ function M.before_work(rep)
 		local sales = {}
 		for _, s in ipairs(b.staff_of("sales")) do if not s.notice then table.insert(sales, s) end end
 		-- every deal below your threshold goes to the best-placed salesperson: same city, lightest load
-		local load = {}
-		for _, s in ipairs(sales) do load[s.id] = 0 end
+		local load, cap = {}, {}
+		for _, s in ipairs(sales) do load[s.id] = 0; cap[s.id] = b.rep_slots(s) end
 		for _, d in ipairs(co.deals) do if load[d.owner] then load[d.owner] = load[d.owner] + 1 end end
+		-- first, take deals off anyone carrying more than they can work (newest, least advanced first)
+		local moved = 0
+		for _, s in ipairs(sales) do
+			if load[s.id] > cap[s.id] then
+				local theirs = {}
+				for _, d in ipairs(co.deals) do if d.owner == s.id and not d.ready then table.insert(theirs, d) end end
+				table.sort(theirs, function(x, y) if x.stage ~= y.stage then return x.stage < y.stage end return x.tcv < y.tcv end)
+				for _, d in ipairs(theirs) do
+					if load[s.id] <= cap[s.id] then break end
+					local to, room = nil, 0
+					for _, o in ipairs(sales) do
+						local r = cap[o.id] - load[o.id] + ((o.city or "delhi") == (d.city or "delhi") and 1 or 0)
+						if o ~= s and r > room then to, room = o, r end
+					end
+					if not to then break end
+					d.owner = to.id; load[s.id] = load[s.id] - 1; load[to.id] = load[to.id] + 1; moved = moved + 1
+				end
+			end
+		end
+		if moved > 0 then rep.cro_moved = moved end
 		for _, d in ipairs(co.deals) do
 			local floor = co.founder_floor or 0
 			local mine = d.owner == "you" and (d.worked == S().q or (floor > 0 and d.tcv >= floor and d.worked >= S().q - 1))
@@ -100,7 +120,7 @@ function M.before_work(rep)
 			if not mine and not keep and not d.ready and (d.owner == "you" or not load[d.owner]) and d.owner ~= cro.id then
 				local best, bv = nil, -1e9
 				for _, s in ipairs(sales) do
-					local v = s.talent / 10 - load[s.id] * 3 + ((s.city or "delhi") == (d.city or "delhi") and 6 or 0)
+					local v = s.talent / 10 + (cap[s.id] - load[s.id]) * 6 + ((s.city or "delhi") == (d.city or "delhi") and 6 or 0)
 					if v > bv then best, bv = s, v end
 				end
 				if best then d.owner = best.id; load[best.id] = load[best.id] + 1
@@ -241,7 +261,7 @@ function M.after(rep)
 		end
 		-- someone who isn't selling
 		for _, s in ipairs(b.staff_of("sales")) do
-			if S().q - (s.joined or S().q) >= 4 then
+			if S().q - (s.joined or S().q) >= 4 and not s.family then
 				local won = 0
 				for _, w in ipairs(co.wins or {}) do if w.q >= S().q - 3 and (w.by == s.id or w.closer == s.id) then won = won + w.acv end end
 				if won < s.salary * 1.5 then
@@ -269,6 +289,21 @@ function M.after(rep)
 				break
 			end
 		end
+	end
+	-- leaders act on their own calls if you let them (the default); you see what they did in the report
+	if co.lead_auto ~= false then
+		local done = {}
+		for i = #co.recs, 1, -1 do
+			local r = co.recs[i]
+			local ok = r.kind == "hire" or r.kind == "fire" or r.kind == "raise"
+			-- they won't hire into a cash crunch
+			if r.kind == "hire" and co.cash < b.payroll_year() / 2 + (r.cost or 0) then ok = false end
+			if ok then
+				local m = M.approve(r)
+				table.insert(done, D.ROLES[r.by].short .. ": " .. (r.short or r.text) .. ". " .. m)
+			end
+		end
+		if #done > 0 then rep.leaders_did = done end
 	end
 	-- the Chief of Staff's brief for next quarter
 	co.brief = M.make_brief()

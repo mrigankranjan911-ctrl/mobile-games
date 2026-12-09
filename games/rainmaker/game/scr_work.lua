@@ -242,8 +242,8 @@ local function deal_popup(d)
 	if #sales > 0 then
 		table.insert(buttons, { d.owner == "you" and "Hand it to sales" or "Take it over yourself", function()
 			if d.owner == "you" then
-				table.sort(sales, function(a, b) return a.talent > b.talent end)
-				d.owner = sales[1].id
+				local s = B.best_rep(d)
+				if s then d.owner = s.id; sim.toast("Handed to " .. s.name .. " (now " .. B.rep_load(s) .. " deals)", "info") end
 			else d.owner = "you" end
 			app.save()
 		end, style = "secondary" })
@@ -299,7 +299,8 @@ local function pipeline()
 		ui.button("", 24, yy, 672, 120, function() deal_popup(d) end, { style = "card", tint = d.ready and C.card3 or C.card })
 		ui.text(cl.name, 48, yy + 14, 430, { font = FT.bold, shadow = false, fit = true })
 		ui.text(U.money(d.tcv), 470, yy + 14, 200, { font = FT.num, align = "right", color = C.gold, shadow = false })
-		local stage = (d.ready and "Ready to close" or D.STAGES[d.stage]) .. (d.rfp and (" · " .. math.floor(d.months / 12 + 0.5) .. "-yr RFP") or "") ..
+		local own = d.owner ~= "you" and U.find(co.staff, d.owner)
+		local stage = (own and (own.name:match("^(%S+)") .. " · ") or "") .. (d.ready and "Ready to close" or D.STAGES[d.stage]) .. (d.rfp and (" · " .. math.floor(d.months / 12 + 0.5) .. "-yr RFP") or "") ..
 			((d.parts and #d.parts > 1) and " · platform" or "") .. (d.si and " · partner" or "")
 		local who = d.owner == "you" and "you" or ((U.find(co.staff, d.owner) or {}).name or "sales"):match("^(%S+)")
 		ui.text(stage .. " · " .. D.city(d.city or cl.city).name .. " · " .. who, 48, yy + 52, 430, { font = FT.tiny, color = d.ready and C.good or C.dim, shadow = false, fit = true })
@@ -513,7 +514,7 @@ local function products()
 end
 
 ------------------------------------------------------------------ company: money (the MIS)
-local function neg(v) return v > 0.005 and ("−" .. U.money(v)) or "—" end
+local function neg(v) return v > 0.005 and ("–" .. U.money(v)) or "—" end
 local function money()
 	local st = sim.state()
 	local co = st.co

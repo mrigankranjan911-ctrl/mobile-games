@@ -73,7 +73,7 @@ function M.money(lakh, opts)
 	elseif v < 10000 then s = "₹" .. string.format(v < 1000 and "%.2f" or "%.1f", v / 100) .. " Cr"
 	else s = "₹" .. grp(v / 100) .. " Cr" end
 	s = s:gsub("%.0L$", "L"):gsub("%.00 Cr$", " Cr"):gsub("%.0 Cr$", " Cr")
-	if neg then s = "−" .. s end
+	if neg then s = "–" .. s end
 	if opts.sign and not neg and lakh > 0 then s = "+" .. s end
 	return s
 end

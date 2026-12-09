@@ -169,6 +169,19 @@ local function me(y)
 	stat("Fitness", p.fitness, nil, C.good)
 	stat("Stress", p.stress, nil, p.stress > 75 and C.bad or C.warn)
 	y = y + 10
+	y = app.section("PR firm (gossip " .. math.floor(st.gossip or 0) .. ")", y)
+	local cur = R.pr()
+	for i, x in ipairs(R.PR) do
+		local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+		local label = x.cost == 0 and "None" or (x.name .. " · " .. U.money(R.pr_cost(x)) .. "/qtr")
+		ui.button(label, 24 + col * 342, y + row * 66, 330, 56, function() R.set_pr(x.id); app.save(); app.refresh() end,
+			{ style = cur.id == x.id and "gold" or "card", tint = cur.id ~= x.id and C.card or nil, font = FT.tiny })
+	end
+	y = y + 2 * 66 + 4
+	local prtxt = cur.cost == 0 and "Stories about your private life fade slowly on their own. A PR firm kills them before they run and builds your name." or
+		("Kills about " .. cur.cut .. " points of gossip a quarter, cuts the chance of a tabloid story by " .. math.floor((1 - cur.tab) * 100) .. "% and of word reaching your partner by " .. math.floor((1 - cur.found) * 100) .. "%, and adds reputation. Paid from your savings.")
+	ui.text(prtxt, 32, y, 656, { font = FT.tiny, color = C.dim, shadow = false })
+	y = y + ui.text_height(prtxt, 656, FT.tiny) + 16
 	y = app.section("Milestones", y)
 	local all = {}
 	for id, m in pairs(D.MILESTONES) do table.insert(all, { id = id, m = m }) end
@@ -498,9 +511,11 @@ app.screens.swipe = function()
 	ui.button("–", 316, fy, 56, 50, function() set(ag.lo, ag.hi - 1) end, { style = "secondary", font = FT.bold, enabled = ag.hi > ag.lo })
 	ui.text(tostring(ag.hi), 372, fy + 10, 60, { font = FT.bold, align = "center" })
 	ui.button("+", 432, fy, 56, 50, function() set(ag.lo, ag.hi + 1) end, { style = "secondary", font = FT.bold, enabled = ag.hi < R.APP_MAX })
-	ui.button("Any age", 508, fy, 180, 50, function() set(R.APP_MIN, R.APP_MAX) end, { style = "card", tint = C.card, font = FT.small })
+	ui.button("Any", 496, fy, 70, 50, function() set(R.APP_MIN, R.APP_MAX) end, { style = "card", tint = C.card, font = FT.tiny })
+	ui.button(R.APP_STATUS_NAME[R.app_status()], 574, fy, 114, 50, function() R.next_app_status(); app.save(); app.refresh() end,
+		{ style = R.app_status() == "all" and "card" or "gold", tint = R.app_status() == "all" and C.card or nil, font = FT.tiny })
 	if left <= 0 or #list == 0 then
-		ui.text(left <= 0 and "That's enough for one quarter." or "No one here in that age range. Widen the ages, try Second look, or another city.", 32, 340, 656, { font = FT.head, align = "center", shadow = false })
+		ui.text(left <= 0 and "That's enough for one quarter." or "No one here who fits your filters. Widen the ages, change the status filter, try Second look, or another city.", 32, 340, 656, { font = FT.head, align = "center", shadow = false })
 		return
 	end
 	local w = list[1]

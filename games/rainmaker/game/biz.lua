@@ -446,6 +446,25 @@ function M.make_platform(d)
 	M.price_deal(d)
 	return added
 end
+-- how many deals a salesperson can work properly at once
+function M.rep_slots(s) return 3 + math.floor(s.talent / 25) end
+function M.rep_load(s)
+	local n = 0
+	for _, d in ipairs(S.co.deals) do if d.owner == s.id then n = n + 1 end end
+	return n
+end
+-- the salesperson with most room for this deal: free capacity first, the deal's city second, talent third
+function M.best_rep(d)
+	local best, bv
+	for _, s in ipairs(M.staff_of("sales")) do
+		if not s.notice then
+			local room = M.rep_slots(s) - M.rep_load(s)
+			local v = room * 10 + ((s.city or "delhi") == (d.city or "delhi") and 15 or 0) + s.talent / 10
+			if not bv or v > bv then best, bv = s, v end
+		end
+	end
+	return best
+end
 -- how big a commitment clients will trust you with (engineers' worth)
 function M.credibility()
 	local co = S.co
@@ -773,6 +792,16 @@ local function month(rep)
 	for _, k in ipairs(co.contracts) do
 		local csm = cover[k.client]
 		local care = csm and (6 + csm.talent / 8) * (csm.ramp or 1) * (1 + 0.3 * M.exec_bonus("cco")) or 0
+		-- a CSM keeps in touch with the client's people, so relationships don't wither between your visits
+		if csm then
+			local cap = 62 + csm.talent / 6 + 10 * M.exec_bonus("cco")
+			for _, c in ipairs(S.contacts) do
+				if c.company == k.client and c.kind == "client" then
+					if c.rel < cap then c.rel = math.min(cap, c.rel + 4 + csm.talent / 20) end
+					c.touched = S.q
+				end
+			end
+		end
 		if k.left > 0 then
 			if k.kind == "services" then
 				local billed = k.fee * fill * (1 - k.adv)
@@ -845,14 +874,14 @@ local function staff_work(rep)
 			-- every customer adds support and maintenance load: quality slips unless engineers keep up
 			if pr.live then
 				local p_cov = M.pm_cover()
-				pr.quality = math.max(0, pr.quality - (1.5 + 0.25 * M.customers(pr)) * (1 - 0.4 * p_cov) * (1 - 0.3 * M.exec_bonus("cto")))
+				pr.quality = math.max(0, pr.quality - (0.9 + 0.55 * math.sqrt(M.customers(pr))) * (1 - 0.4 * p_cov) * (1 - 0.3 * M.exec_bonus("cto")))
 			end
 		end
 	end
 	-- salespeople work their deals and find new ones
 	local sales = M.staff_of("sales")
 	for _, s in ipairs(sales) do
-		local slots = 2 + math.floor(s.talent / 30)
+		local slots = M.rep_slots(s)
 		local mine = {}
 		for _, d in ipairs(co.deals) do if d.owner == s.id then table.insert(mine, d) end end
 		-- pick up unowned deals the founder isn't working
@@ -860,13 +889,17 @@ local function staff_work(rep)
 			if #mine >= slots then break end
 			if d.owner == "you" and not d.ready and (d.worked < S.q or d.tcv < (co.founder_floor or 0)) then d.owner = s.id; table.insert(mine, d) end
 		end
-		for _, d in ipairs(mine) do
+		-- they put real time into their best few deals (furthest along, then biggest); the rest get scraps
+		table.sort(mine, function(a, b) if (a.ready or false) ~= (b.ready or false) then return a.ready == true end
+			if a.stage ~= b.stage then return a.stage > b.stage end return a.tcv > b.tcv end)
+		for i, d in ipairs(mine) do
 			local pts = (55 + s.talent * 0.9) * (s.ramp or 1) * (0.6 + s.morale / 250) * (s.notice and 0.7 or 1) * (1 + 0.25 * M.exec_bonus("cro"))
+			if i > slots then pts = pts * 0.25 end
 			if d.stage == 4 then pts = pts + (M.deal_capability(d) - 50) * 0.4 end
 			M.advance(d, pts, false)
 		end
 		local offers = M.live_offerings()
-		if #offers > 0 then
+		if #offers > 0 and #mine < slots then
 			for _ = 1, U.poisson((0.5 + s.talent / 90) * E.r(S.econ).leads) do
 				local cl = pick_client(co.brand + s.talent / 2, s.city or "delhi")
 				if cl then local d = M.new_deal(cl, U.pick(offers).id, "outbound"); d.owner = s.id; d.by = s.id end

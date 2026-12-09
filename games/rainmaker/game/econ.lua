@@ -35,8 +35,9 @@ function M.cat(id) for _, c in ipairs(M.CATEGORIES) do if c.id == id then return
 function M.new()
 	local e = { regime = U.pick({ "recovery", "expansion", "expansion" }), q = 0, left = 6, multiple = 7.5, wage_index = 1,
 		it_index = 1, vc_index = 1, history = {}, news = {}, cats = {} }
-	-- 2026-ish starting point: AI hot, ERP and digital mature
-	local start = { data = { 1.0, 0.5 }, cloud = { 0.95, 0.65 }, security = { 1.05, 0.45 }, erp = { 0.8, 0.85 }, ai = { 1.4, 0.15 }, digital = { 0.85, 0.75 } }
+	-- 2026-ish starting point: AI hot and young; ERP mature but enormous (the S/4HANA migration wave);
+	-- security growing for good
+	local start = { data = { 1.05, 0.5 }, cloud = { 1.05, 0.55 }, security = { 1.15, 0.4 }, erp = { 1.05, 0.7 }, ai = { 1.35, 0.15 }, digital = { 0.95, 0.65 } }
 	for id, v in pairs(start) do e.cats[id] = { demand = v[1], maturity = v[2], wave = 0 } end
 	local r = M.REGIMES[e.regime]
 	e.left = U.irnd(r.dur[1], r.dur[2])
@@ -73,11 +74,16 @@ function M.step(e)
 	e.it_index = e.it_index * (1 + r.it / 4)
 	e.vc_index = U.clamp(e.vc_index + (r.vc - e.vc_index) * 0.4, 0.15, 1.8)
 	-- technology waves: categories mature; every few years a new wave lifts one
+	-- (0.5.3) Maturity is about growth, not size: a mature category is a vast, steady market (hundreds of
+	-- billions of dollars of ERP and cloud work don't vanish because the hype has moved on). Demand holds
+	-- near normal for most of a category's life, young ones run hot, and only the very mature dip a little.
 	for id, c in pairs(e.cats) do
-		c.maturity = U.clamp(c.maturity + 0.012, 0, 1)
+		c.maturity = U.clamp(c.maturity + 0.005, 0, 1)
 		if c.wave > 0 then c.wave = c.wave - 1 end
-		local hype = c.wave > 0 and 0.35 or 0
-		local base = 1.25 - 0.55 * c.maturity + hype
+		local hype = c.wave > 0 and 0.25 or 0
+		local young = math.max(0, 0.35 - c.maturity) * 0.9
+		local late = math.max(0, c.maturity - 0.85) * 1.2
+		local base = 1.0 + young - late + (id == "security" and 0.08 or 0) + hype
 		c.demand = U.clamp(c.demand + (base - c.demand) * 0.25 + U.gauss(0, 0.03), 0.35, 1.8)
 	end
 	if U.chance(0.06) then
@@ -87,7 +93,7 @@ function M.step(e)
 		local id = U.pick(ids)
 		local c = e.cats[id]
 		c.wave = U.irnd(6, 12)
-		c.maturity = math.max(0.1, c.maturity - 0.35)
+		c.maturity = math.max(0.1, c.maturity - 0.25)
 		table.insert(heads, { t = "A new wave in " .. M.cat(id).name .. ": analysts call it the next big thing.", k = "info", big = true })
 	end
 	table.insert(e.history, { q = e.q, regime = e.regime, multiple = e.multiple })
@@ -101,7 +107,7 @@ function M.demand(e, cat)
 	return (c and c.demand or 1) * M.r(e).leads
 end
 -- market bar a product must keep up with (rises every quarter; faster in hot categories)
-function M.bar(e, cat) local c = e.cats[cat]; return 30 + (c and c.maturity or 0.5) * 50 end
+function M.bar(e, cat) local c = e.cats[cat]; return 30 + (c and c.maturity or 0.5) * 45 end
 function M.interest(e) return M.r(e).rate + 0.035 end   -- bank lending rate for a small firm
 
 function M.describe(e)

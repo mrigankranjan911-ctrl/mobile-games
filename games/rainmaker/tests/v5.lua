@@ -137,6 +137,18 @@ for q = 1, quarters do
 	for _, st in ipairs(co.staff) do if st.notice and st.exec then B.retain(st, "counter") end end
 end
 for _, si in ipairs(P.ensure()) do if si.since then partners_signed = partners_signed + 1 end end
+-- 0.5.3: nobody carries 30 deals; covered clients' relationships hold
+local loads = {}
+for _, st in ipairs(B.staff_of("sales")) do table.insert(loads, B.rep_load(st) .. "/" .. B.rep_slots(st)) end
+print("sales loads (deals/capacity): " .. table.concat(loads, " "))
+for _, st in ipairs(B.staff_of("sales")) do check(B.rep_load(st) <= B.rep_slots(st) + 3, "the CRO keeps loads near capacity") end
+local cover = B.csm_books()
+local covered, warm = 0, 0
+for _, c in ipairs(s.contacts) do
+	if c.kind == "client" and cover[c.company] then covered = covered + 1; if c.rel >= 50 then warm = warm + 1 end end
+end
+print("contacts at CSM-covered clients: " .. covered .. ", warm (50+): " .. warm)
+check(covered == 0 or quarters < 8 or warm / covered >= 0.7, "CSMs keep client relationships warm")
 local execs = 0
 for _, r in ipairs(D.EXEC_ORDER) do if B.exec_of(r) then execs = execs + 1 end end
 print(string.format("after %d quarters: staff %d, run-rate %s, valuation %s, contracts %d, leaders %d/5", quarters, #co.staff, U.money(co.runrate), U.money(co.valuation), #co.contracts, execs))

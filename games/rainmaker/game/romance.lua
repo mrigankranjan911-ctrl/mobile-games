@@ -165,9 +165,25 @@ function M.app_ages()
 	S.app_ages = S.app_ages or { lo = 18, hi = math.min(M.APP_MAX, math.max(30, S.player.age + 6)) }
 	return S.app_ages
 end
+-- the app's status filter (0.5.3): all, single, married, divorced (or separated)
+M.APP_STATUS = { "all", "single", "married", "divorced" }
+M.APP_STATUS_NAME = { all = "Anyone", single = "Single", married = "Married", divorced = "Divorced" }
+function M.app_status() return S.app_status or "all" end
+function M.next_app_status()
+	local cur = M.app_status()
+	local list = {}
+	for _, x in ipairs(M.APP_STATUS) do if M.mature() or x ~= "married" then table.insert(list, x) end end
+	for i, x in ipairs(list) do if x == cur then S.app_status = list[i % #list + 1] return S.app_status end end
+	S.app_status = "all"; return "all"
+end
 local function in_filter(w)
 	local a = M.app_ages()
-	return w.age >= a.lo and w.age <= a.hi
+	if w.age < a.lo or w.age > a.hi then return false end
+	local f = M.app_status()
+	if f == "all" then return true end
+	local m = M.marital(w) or "single"
+	if f == "divorced" then return m == "divorced" or m == "separated" end
+	return m == f
 end
 function M.persona(w)
 	if not w.persona then
@@ -307,6 +323,21 @@ end
 
 ------------------------------------------------------------------ dates and nights
 function M.gossip(d) S.gossip = U.clamp((S.gossip or 0) + d, 0, 100) end
+-- PR firms (0.5.3): a retainer a quarter (lakh, more as you get richer) that kills stories before they
+-- run. cut: extra gossip gone each quarter; tab / found: how much it dampens tabloids and partners
+-- hearing things; rep: reputation it builds.
+M.PR = {
+	{ id = "none", name = "No PR firm", cost = 0, cut = 0, tab = 1, found = 1, rep = 0 },
+	{ id = "boutique", name = "Boutique PR firm", cost = 8, cut = 8, tab = 0.6, found = 0.85, rep = 1 },
+	{ id = "agency", name = "Top-tier agency", cost = 25, cut = 15, tab = 0.35, found = 0.7, rep = 2 },
+	{ id = "crisis", name = "Crisis-management team", cost = 75, cut = 26, tab = 0.15, found = 0.55, rep = 3 },
+}
+function M.pr()
+	for _, x in ipairs(M.PR) do if x.id == (S.pr or "none") then return x end end
+	return M.PR[1]
+end
+function M.pr_cost(x) return U.round((x or M.pr()).cost * (1 + 0.5 * M.wealth_tier()), 1) end
+function M.set_pr(id) S.pr = id end
 
 function M.date(w, kind)
 	local dt
@@ -626,7 +657,12 @@ function M.baby_odds(w)
 	if (w.age or 30) < 24 or w.student then p = p - 0.2 end
 	if w.kind == "client" or w.kind == "investor" or w.role then p = p - 0.12 end
 	p = p + 0.03 * M.wealth_tier() + (r.aff - 60) / 200
-	if M.marital(w) == "married" and r.status ~= "wife" then p = p * 0.5 end
+	-- a married woman is taking a real risk; a close, long affair and a ticking clock make it likelier
+	if M.marital(w) == "married" and r.status ~= "wife" then
+		p = p * 0.8
+		if r.aff >= 75 and (r.dates or 0) + (r.nights or 0) >= 8 then p = p + 0.12 end
+		if (w.age or 30) >= 33 then p = p + 0.08 end
+	end
 	return U.clamp(p, 0.02, 0.95)
 end
 function M.can_try_baby(w)
@@ -729,7 +765,7 @@ function M.mistress_quarter(ev)
 	local main = M.partner_of()
 	if main then
 		local discretion = (S.player.charisma + S.player.skills.people) / 300
-		if U.chance(0.015 * #list * (1 - discretion * 0.6)) then
+		if U.chance(0.015 * #list * (1 - discretion * 0.6) * M.pr().found) then
 			main.rom.aff = math.max(0, main.rom.aff - 35)
 			main.rom.how = "cheated"
 			local tail = (main.rom.aff < 25 and U.chance(0.5)) and M.break_up(main) or "She hasn't left. Yet."
@@ -846,11 +882,24 @@ function M.quarter_end(rep)
 			end
 		end
 	end
+	-- the PR firm's retainer; if you can't pay, they walk
+	local pr = M.pr()
+	if pr.cost > 0 then
+		local fee = M.pr_cost(pr)
+		if S.player.savings >= fee then
+			S.player.savings = S.player.savings - fee
+			rep.pr_fee = fee
+			S.player.reputation = math.min(100, S.player.reputation + pr.rep)
+		else
+			S.pr = "none"; pr = M.PR[1]
+			table.insert(ev, "Your PR firm resigned the account: the retainer went unpaid.")
+		end
+	end
 	-- secrets come out: partners, HR complaints, tabloids
 	local g = S.gossip or 0
 	local discretion = (S.player.charisma + S.player.skills.people) / 300
 	local p = M.partner_of()
-	if p and g > 10 and U.chance(g / 160 * (1 - discretion)) then
+	if p and g > 10 and U.chance(g / 160 * (1 - discretion) * pr.found) then
 		p.rom.aff = math.max(0, p.rom.aff - 40)
 		table.insert(ev, p.name .. " found out about the other women. She's furious.")
 		p.rom.how = "cheated"
@@ -873,13 +922,14 @@ function M.quarter_end(rep)
 			end
 		end
 	end
-	if g >= 40 and S.player.reputation >= 25 and U.chance(g / 250) then
+	if g >= 40 and S.player.reputation >= 25 and U.chance(g / 250 * pr.tab) then
 		S.player.reputation = math.max(0, S.player.reputation - 10)
 		if S.co and not S.co.folded then S.co.brand = math.max(0, S.co.brand - 6) end
 		table.insert(ev, "Tabloid scandal: your love life is all over the gossip pages.")
 		W.news("Gossip pages: " .. S.player.name .. "'s complicated love life.", "bad")
 	end
-	S.gossip = math.max(0, (S.gossip or 0) - 4)
+	-- talk dies down: faster when there's more of it, and much faster with a PR firm on it
+	S.gossip = math.max(0, (S.gossip or 0) * 0.88 - 4 - pr.cut)
 	-- visitors fly home
 	for _, w in ipairs(S.women or {}) do
 		if w.visiting then

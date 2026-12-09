@@ -107,7 +107,58 @@ local function result(r, a)
 	app.popup({ title = a.label, text = r.text, mood = r.mood, portrait = r.woman and r.woman.pt, name = r.woman and r.woman.name, buttons = { { "OK" } } })
 end
 
+-- the roundtable guest list (0.5.3): pick up to 15 from your clients, prospects and SI partners
+local guests = {}
+app.screens.roundtable = function()
+	local st = sim.state()
+	local a = A.get("roundtable")
+	ui.background()
+	ui.text("Your roundtable", 32, 36, 520, { font = FT.title, shadow = false })
+	ui.button("Back", 560, 40, 130, 60, function() guests = {}; app.go("city") end, { style = "secondary", font = FT.small })
+	local people = {}
+	for _, c in ipairs(st.contacts) do
+		if c.kind == "client" or c.kind == "partner" then table.insert(people, c) end
+	end
+	-- the people with the most riding on them first: open deal value, then relationship
+	local open = {}
+	if st.co then for _, d in ipairs(st.co.deals) do open[d.client] = (open[d.client] or 0) + d.tcv end end
+	table.sort(people, function(x, y)
+		local vx, vy = open[x.company] or (x.si and 1 or 0), open[y.company] or (y.si and 1 or 0)
+		if vx ~= vy then return vx > vy end
+		return x.rel > y.rel
+	end)
+	local n = 0
+	for _ in pairs(guests) do n = n + 1 end
+	ui.text(n .. " of 15 invited · cost " .. U.money(a.cost and a.cost() or 0) .. " · tap to invite", 32, 108, 656, { font = FT.small, color = C.dim, shadow = false })
+	local y0 = ui.scroll_begin("rt", 0, 150, 720, 930)
+	local y = y0
+	for _, c in ipairs(people) do
+		local on = guests[c.id]
+		local where = c.si and (require("game.partners").get(c.si) or {}).name or (W.client(c.company) or {}).name or ""
+		local deal = open[c.company] and (" · open deals " .. U.money(open[c.company])) or ""
+		ui.button("", 24, y, 672, 92, function()
+			if on then guests[c.id] = nil elseif n < 15 then guests[c.id] = true end
+			app.refresh()
+		end, { style = on and "gold" or "card", tint = (not on) and C.card or nil })
+		ui.portrait(c.pt, 40, y + 12, 68, { name = c.name })
+		ui.text(c.name .. (on and "  · invited" or ""), 124, y + 14, 520, { font = FT.bold, shadow = false, fit = true, color = on and ui.COL.bg or C.text })
+		ui.text(c.title .. ", " .. where .. " · relationship " .. math.floor(c.rel) .. deal, 124, y + 52, 556, { font = FT.tiny, shadow = false, fit = true, color = on and ui.COL.bg or C.dim })
+		y = y + 102
+	end
+	ui.scroll_end(y - y0 + 10)
+	ui.button(n == 0 and "Pick your guests" or ("Host the roundtable for " .. n), 60, 1160, 600, 84, function()
+		if n == 0 then return end
+		local list = {}
+		for _, c in ipairs(people) do if guests[c.id] then table.insert(list, c) end end
+		guests = {}
+		app.go("city")
+		local r = A.run(a, list)
+		result(r, a)
+	end, { style = "gold", font = FT.head, enabled = n > 0 and A.available(a) })
+end
+
 local function do_action(a)
+	if a.id == "roundtable" then app.go("roundtable") return end
 	if a.target then
 		local ts = A.targets(a)
 		if #ts == 0 then app.msg("Nothing to choose from right now.", "bad") return end
@@ -297,6 +348,8 @@ app.screens.report = function()
 		if rep.churned then table.insert(s, { rep.churned .. " customer" .. (rep.churned > 1 and "s" or "") .. " cancelled.", C.bad }) end
 		if rep.cold then table.insert(s, { rep.cold .. " deal" .. (rep.cold > 1 and "s" or "") .. " went cold.", C.warn }) end
 		if rep.quit then table.insert(s, { "Left today: " .. table.concat(rep.quit, ", ") .. ".", C.bad }) end
+		if rep.leaders_did then for _, l in ipairs(rep.leaders_did) do table.insert(s, { l, C.info }) end end
+		if rep.cro_moved then table.insert(s, { "Your CRO moved " .. rep.cro_moved .. " deal" .. (rep.cro_moved > 1 and "s" or "") .. " off overloaded salespeople.", C.info }) end
 		if rep.chro_saved then table.insert(s, { "Your CHRO talked " .. table.concat(rep.chro_saved, ", ") .. " out of resigning.", C.good }) end
 		if rep.cro_deals then table.insert(s, { "Your CRO opened " .. rep.cro_deals .. " big account" .. (rep.cro_deals > 1 and "s" or "") .. " through his network.", C.good }) end
 		if rep.si_deals then table.insert(s, { "Partners brought " .. rep.si_deals .. " deal" .. (rep.si_deals > 1 and "s" or "") .. ".", C.good }) end
@@ -311,6 +364,7 @@ app.screens.report = function()
 	local lf = {}
 	if rep.life and (rep.life.upkeep > 0 or rep.life.family > 0) then table.insert(lf, { "Upkeep " .. U.money(rep.life.upkeep) .. ", family " .. U.money(rep.life.family) .. "." }) end
 	if rep.kid_fees then table.insert(lf, { "School and university fees " .. U.money(rep.kid_fees) .. "." }) end
+	if rep.pr_fee then table.insert(lf, { "PR retainer " .. U.money(rep.pr_fee) .. "." }) end
 	if rep.mistress_upkeep then table.insert(lf, { "Allowances, discreetly paid: " .. U.money(rep.mistress_upkeep) .. ".", C.dim }) end
 	for _, e in ipairs(rep.love or {}) do table.insert(lf, { e, C.love }) end
 	if rep.flew_home then table.insert(lf, { "You flew home from " .. rep.flew_home .. ".", C.dim }) end
