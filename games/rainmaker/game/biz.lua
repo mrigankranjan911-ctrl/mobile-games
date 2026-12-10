@@ -21,7 +21,7 @@ function M.found(name, offering_id, invest, founder_salary)
 	N.mark_used(name)
 	invest = math.min(invest, p.savings)
 	p.savings = p.savings - invest
-	S.co = {
+	local co = {
 		name = name, founded = S.q, cash = invest, invested = invest, founder_salary = founder_salary or 0,
 		offerings = {}, products = {}, staff = {}, deals = {}, contracts = {}, invoices = {}, fundraise = nil,
 		brand = 4 + p.reputation / 5, office = 1, mkt_budget = 0, loan = 0, round = 0, founder_pct = 1,
@@ -29,6 +29,9 @@ function M.found(name, offering_id, invest, founder_salary)
 		missed_pay = 0, valuation = 0, runrate = 0, fy_profit = 0, morale = 70, unpaid_salary = 0,
 		branches = { delhi = true },
 	}
+	-- 0.6.0: you can own several; the one you had keeps its clients
+	require("game.late").add(co)
+	if #S.cos >= 2 then sim().milestone("second_co") end
 	M.add_offering(offering_id)
 	if S.corp then S.corp.active = false end
 	W.news(name .. " is born: " .. p.name .. " quits " .. D.FIRM .. " to go it alone.", "good")
@@ -152,7 +155,7 @@ function M.hire(c)
 	local co = S.co
 	local s = { id = nid("s"), name = c.name, sex = c.sex, role = c.role, talent = c.talent, salary = c.salary, morale = c.morale or 75,
 		joined = S.q, ramp = 0.5, assign = nil, deals = 0, city = c.city or "delhi", age = c.age, rom = c.rom,
-		pt = c.pt, spec = c.spec, trait = c.trait, exec = c.exec }
+		pt = c.pt, spec = c.spec, trait = c.trait, exec = c.exec, family = c.family }
 	if s.role == "eng" then
 		-- new engineers go where the work is
 		local pr = nil
@@ -572,6 +575,8 @@ function M.work_deal(d, bonus)
 	local pts = 30 + p.skills.sales * 0.45 + p.charisma * 0.22 + (c and c.rel * 0.2 or 0) + (bonus or 0)
 	if d.stage == 4 then pts = pts + (M.deal_capability(d) - 50) * 0.5 + p.skills.product * 0.15 end
 	if p.stress > 75 then pts = pts * 0.8 end
+	-- your CEO asked you into this one (0.6.0): your being there counts for more
+	if d.ceo_ask == S.q then pts = pts * 1.5 end
 	if c then W.touch(c, 6) end
 	p.skills.sales = math.min(100, p.skills.sales + 0.6)
 	return M.advance(d, math.max(10, pts), true), pts
@@ -1277,6 +1282,7 @@ function M.quarter_end(rep)
 end
 
 -- the stake you own, at today's valuation
-function M.stake_value() return S.co and not S.co.folded and S.co.valuation * S.co.founder_pct or 0 end
+-- 0.6.0: across every company you own
+function M.stake_value() return require("game.late").stakes() end
 
 return M

@@ -37,6 +37,10 @@ end
 function M.find(list, id)
 	for i, e in ipairs(list) do if e.id == id then return e, i end end
 end
+function M.remove_value(list, v)
+	for i = #list, 1, -1 do if list[i] == v then table.remove(list, i) return true end end
+	return false
+end
 function M.remove_id(list, id)
 	for i, e in ipairs(list) do if e.id == id then table.remove(list, i); return e end end
 end

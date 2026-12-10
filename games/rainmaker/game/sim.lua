@@ -9,6 +9,7 @@ local B = require("game.biz")
 local F = require("game.fund")
 local R = require("game.romance")
 local L = require("game.life")
+local LT = require("game.late")
 local M = {}
 
 M.VERSION = 1
@@ -122,7 +123,7 @@ function M.can_pay(amount) return amount <= 0 or M.purse() >= amount end
 function M.net_worth()
 	local v = 0
 	for _, it in ipairs(L.items()) do v = v + it.price * (it.kind == "home" and 1 or 0.6) end
-	return S.player.savings + B.stake_value() + v
+	return S.player.savings + B.stake_value() + LT.holdings_value() + v
 end
 
 ------------------------------------------------------------------ the turn
@@ -142,20 +143,35 @@ function M.end_quarter()
 	local p = S.player
 	if S.phase == "job" then C.quarter_end(rep)
 	elseif M.founder() then
-		F.quarter_end(rep)
-		B.quarter_end(rep)
-		-- a founder's own pay
-		local fs = S.co.founder_salary / 4
-		-- living costs; with no pay and no savings you move back in with your parents
+		-- 0.6.0: every company you own has its quarter; the one on screen writes the main report
+		local main = S.co
+		local fs, folded = 0, {}
+		rep.subs = {}
+		LT.each(function(co)
+			local r = co == main and rep or { q = S.q, name = rep.name, heads = {} }
+			F.quarter_end(r)
+			B.quarter_end(r)
+			LT.quarter_end(r)
+			fs = fs + (co.founder_salary or 0) / 4
+			if r.fold then table.insert(folded, co); if co == main then rep.main_folded = true end end
+			if co ~= main then table.insert(rep.subs, { name = co.name, rep = r, cash = co.cash, decisions = #(co.recs or {}), offers = #(co.offers or {}) }) end
+		end)
+		-- a founder's own pay; living costs; with no pay and no savings you move back in with your parents
 		p.savings = math.max(math.min(p.savings, 0), p.savings + fs * 0.75 - (0.9 + 0.15 * fs))
-		if rep.fold then
-			S.co.folded = true
-			S.phase = "between"
-			W.news(S.co.name .. " shuts down. " .. p.name .. " couldn't make payroll.", "bad")
+		for _, co in ipairs(folded) do
+			co.folded = true
+			W.news(co.name .. " shuts down. " .. p.name .. " couldn't make payroll.", "bad")
+			rep.folded = co.name
+			LT.remove(co)
 		end
+		LT.settle_ousted(rep)
+		if #LT.list() == 0 then S.phase = "between" end
 	else
 		p.savings = math.max(math.min(p.savings, 0), p.savings - 1.2)
 	end
+	-- after a sale: the handover and the earnout; shares in companies you no longer run
+	LT.handover_quarter(rep)
+	LT.holdings_quarter()
 	-- your life
 	L.quarter_end(rep)
 	R.quarter_end(rep)
@@ -185,10 +201,10 @@ function M.end_quarter()
 		-- people keep arriving in a city, so the pool you can meet moves along with your own age)
 		for _, w in ipairs(S.women or {}) do if w.rom.status ~= "unmet" then w.age = w.age + 1 end end
 		for _, c in ipairs(S.contacts) do if c.age then c.age = c.age + 1 end end
-		if S.co then for _, s in ipairs(S.co.staff) do if s.age then s.age = s.age + 1 end end end
+		for _, co in ipairs(LT.list()) do for _, s in ipairs(co.staff) do if s.age then s.age = s.age + 1 end end end
 	end
 	if S.phase == "job" then S.month = S.q * 3 end
-	if M.founder() then B.begin_quarter() end
+	if M.founder() then LT.each(function() B.begin_quarter() end) end
 	-- milestones that look at totals
 	local nw = M.net_worth()
 	if nw >= 100 then M.milestone("networth_1cr") end
@@ -234,6 +250,8 @@ end
 ------------------------------------------------------------------ saves
 function M.migrate()
 	if not S then return end
+	-- 0.6.0: you can own several companies
+	LT.ensure()
 	S.toasts = S.toasts or {}
 	S.city = S.city or "delhi"
 	S.women = S.women or {}

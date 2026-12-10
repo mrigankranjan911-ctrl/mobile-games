@@ -337,7 +337,7 @@ app.screens.report = function()
 		end
 	end
 	-- the company
-	if rep.mis then
+	if rep.mis and st.co and not rep.main_folded then
 		local m = rep.mis
 		local lines = {
 			{ "Revenue " .. U.money(m.rev) .. " · EBITDA " .. U.money(m.ebitda), m.ebitda >= 0 and C.good or C.bad },
@@ -368,6 +368,7 @@ app.screens.report = function()
 		if rep.cro_deals then table.insert(s, { "Your CRO opened " .. rep.cro_deals .. " big account" .. (rep.cro_deals > 1 and "s" or "") .. " through his network.", C.good }) end
 		if rep.si_deals then table.insert(s, { "Partners brought " .. rep.si_deals .. " deal" .. (rep.si_deals > 1 and "s" or "") .. ".", C.good }) end
 		if rep.si_lapsed then table.insert(s, { rep.si_lapsed .. " let the partnership lapse. Meet them more often.", C.bad }) end
+		if rep.gossip_hint then table.insert(s, { "Gossip about you is at " .. rep.gossip_hint .. " of 100. Hire a PR firm on Life > Me to kill stories before they run.", C.warn }) end
 		if rep.fav_back then table.insert(s, { "Back on the app: " .. table.concat(rep.fav_back, ", ") .. ".", C.love or C.good }) end
 		if rep.si_warn then table.insert(s, { rep.si_warn .. " is cooling on you. Meet them this quarter (Business district) or they walk.", C.bad }) end
 		local nrec = #require("game.cxo").recs()
@@ -375,7 +376,37 @@ app.screens.report = function()
 		for _, a in ipairs(rep.alerts or {}) do table.insert(s, { a, C.bad }) end
 		if #s > 0 then card("Sales and people", s) end
 	end
-	if rep.fold then card("The end of " .. st.co.name, { { "You couldn't make payroll. The company has folded. You can go back to a job, or save up and try again.", C.bad } }, C.bad) end
+	-- 0.6.0: the owner's desk: your CEO, offers, the listing, the board, the handover, your other companies
+	local LT = require("game.late")
+	local o = {}
+	if rep.ceo_did then table.insert(o, { "Your CEO took " .. (rep.ceo_did.yes + rep.ceo_did.no) .. " routine decision" .. (rep.ceo_did.yes + rep.ceo_did.no > 1 and "s" or "") .. " himself (" .. rep.ceo_did.yes .. " yes, " .. rep.ceo_did.no .. " no).", C.info }) end
+	if rep.ceo_deals then table.insert(o, { "Your CEO opened " .. rep.ceo_deals .. " big account" .. (rep.ceo_deals > 1 and "s" or "") .. ".", C.good }) end
+	if st.co and st.co.asks and #st.co.asks > 0 and LT.ceo_of() then
+		local names = {}
+		for _, id in ipairs(st.co.asks) do local d = U.find(st.co.deals, id); if d then table.insert(names, W.client(d.client).name .. " (" .. U.money(d.tcv) .. ")") end end
+		if #names > 0 then table.insert(o, { "Your CEO asks you into " .. table.concat(names, " and ") .. ": your time on these counts half as much again this quarter.", C.gold }) end
+	end
+	if rep.offers then table.insert(o, { rep.offers .. " offer" .. (rep.offers > 1 and "s" or "") .. " to buy " .. (st.co and st.co.name or "your company") .. ". See Funds.", C.gold }) end
+	if rep.war_raised then table.insert(o, { rep.war_raised .. " raised its bid in the bidding war.", C.good }) end
+	if rep.war_walked then table.insert(o, { rep.war_walked .. " walked away from the bidding war.", C.bad }) end
+	if rep.sale_bids then table.insert(o, { "Your bankers have bids in. See Funds.", C.gold }) end
+	if rep.ipo then table.insert(o, { "Listed in " .. rep.ipo.ex .. ": raised " .. U.money(rep.ipo.raise) .. " at " .. U.money(rep.ipo.post) .. "; first day " .. (rep.ipo.pop >= 1 and "+" or "–") .. U.pct(math.abs(rep.ipo.pop - 1), 0) .. "." .. (rep.ipo.mine > 0 and (" You sold shares for " .. U.money(rep.ipo.mine) .. " after tax.") or ""), C.good }) end
+	if rep.listed then
+		local L = rep.listed
+		table.insert(o, { (L.beat and "Beat" or "Missed") .. " guidance: grew " .. U.pct(L.g, 1) .. " against " .. U.pct(L.target, 0) .. " promised. Shares " .. (L.change >= 0 and "up " or "down ") .. U.pct(math.abs(L.change), 0) .. "; market value " .. U.money(L.mcap) .. ".", L.beat and C.good or C.bad })
+	end
+	if rep.board_warn then table.insert(o, { "The board of " .. rep.board_warn .. " is unhappy after two bad quarters. Another could bring a vote: host them, or deliver.", C.bad }) end
+	if rep.board_fired_ceo then table.insert(o, { "The board fired your CEO, " .. rep.board_fired_ceo .. ".", C.bad }) end
+	if rep.ousted_keep then table.insert(o, { "The board voted you out of " .. rep.ousted_keep .. ". You keep your shares (Funds), but not the company.", C.bad }) end
+	if rep.handover then table.insert(o, { "Handover at " .. rep.handover.co .. ": " .. rep.handover.done .. " of " .. rep.handover.need .. " quarters done, " .. rep.handover.left .. " to go. One Handover meeting a quarter at the office.", C.info }) end
+	if rep.earnout then table.insert(o, { "Earnout from " .. rep.earnout.co .. ": " .. U.money(rep.earnout.got) .. " of " .. U.money(rep.earnout.of) .. ".", rep.earnout.got >= rep.earnout.of * 0.99 and C.good or C.warn }) end
+	for _, sb in ipairs(rep.subs or {}) do
+		local m = sb.rep.mis or {}
+		table.insert(o, { sb.name .. ": revenue " .. U.money(m.rev or 0) .. ", EBITDA " .. U.money(m.ebitda or 0) .. ", cash " .. U.money(sb.cash or 0) ..
+			(sb.decisions > 0 and (" · " .. sb.decisions .. " decision" .. (sb.decisions > 1 and "s" or "")) or "") .. (sb.offers > 0 and " · offers waiting" or "") .. ".", (m.ebitda or 0) >= 0 and C.text or C.warn })
+	end
+	if #o > 0 then card("Owner's desk", o, C.gold) end
+	if rep.folded then card("The end of " .. rep.folded, { { "You couldn't make payroll. The company has folded. You can go back to a job, or save up and try again.", C.bad } }, C.bad) end
 	-- life
 	local lf = {}
 	if rep.life and (rep.life.upkeep > 0 or rep.life.family > 0) then table.insert(lf, { "Upkeep " .. U.money(rep.life.upkeep) .. ", family " .. U.money(rep.life.family) .. "." }) end

@@ -1007,11 +1007,13 @@ function M.quarter_end(rep)
 	if g >= 40 and S.player.reputation >= 25 and U.chance(g / 250 * pr.tab) then
 		S.player.reputation = math.max(0, S.player.reputation - 10)
 		if S.co and not S.co.folded then S.co.brand = math.max(0, S.co.brand - 6) end
-		table.insert(ev, "Tabloid scandal: your love life is all over the gossip pages.")
+		table.insert(ev, "Tabloid scandal: your love life is all over the gossip pages." .. (pr.cost == 0 and " A PR firm (Life > Me) kills most of these before they run." or ""))
 		W.news("Gossip pages: " .. S.player.name .. "'s complicated love life.", "bad")
 	end
 	-- talk dies down: faster when there's more of it, and much faster with a PR firm on it
 	S.gossip = math.max(0, (S.gossip or 0) * 0.88 - 4 - pr.cut)
+	-- 0.5.9: say where the PR firms are when talk is loud and none is hired
+	if pr.cost == 0 and S.gossip >= 25 then rep.gossip_hint = math.floor(S.gossip) end
 	-- visitors fly home
 	for _, w in ipairs(S.women or {}) do
 		if w.visiting then

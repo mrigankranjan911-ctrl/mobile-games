@@ -86,16 +86,18 @@ M.ROLES.cto = { name = "Chief Technology Officer", plural = "Technology", exec =
 M.ROLES.cco = { name = "Chief Customer Officer", plural = "Customers", exec = true, short = "CCO" }
 M.ROLES.chro = { name = "Chief HR Officer", plural = "People", exec = true, short = "CHRO" }
 M.ROLES.cos = { name = "Chief of Staff", plural = "Your office", exec = true, short = "Chief of Staff" }
+M.ROLES.ceo = { name = "Chief Executive Officer", plural = "Leadership", exec = true, short = "CEO" }
 M.ROLE_ORDER = { "eng", "pm", "sales", "csm", "mkt", "fin" }
-M.EXEC_ORDER = { "cos", "cro", "cto", "cco", "chro" }
+M.EXEC_ORDER = { "cos", "cro", "cto", "cco", "chro", "ceo" }
 M.EXEC_JOB = {
 	cos = "Runs your office: briefs you every quarter on your leaders, where the big deals are brewing and who you should see.",
 	cro = "Owns revenue: routes every deal to the right salesperson, wins big accounts personally, and tells you when to hire or cut sales headcount.",
 	cto = "Owns engineering: puts engineers where the work is, keeps products ahead of the market and delivery sharp, and asks for the people he needs.",
 	cco = "Owns customers: runs the CSMs, protects renewals, and tells you when to add or remove CSMs.",
 	chro = "Owns people: morale, pay, retention and payroll. Talks resigning people round and flags who is underpaid.",
+	ceo = "Runs the company so you can be its Chairman: takes your leaders' routine papers himself, opens big accounts, and brings you only the big calls and the deals worth your time.",
 }
-M.EXEC_STAFF = { cos = 15, cro = 30, cto = 30, cco = 30, chro = 30 }   -- team size before each seat makes sense
+M.EXEC_STAFF = { cos = 15, cro = 30, cto = 30, cco = 30, chro = 30, ceo = 40 }   -- team size before each seat makes sense
 -- what kind of leader: how they help, and how they go wrong
 M.EXEC_TRAITS = {
 	{ id = "operator", name = "Operator", text = "Runs a tight ship. Steady, reliable results.", fx = 1.1, poach = 1 },
@@ -363,6 +365,14 @@ M.MILESTONES.kid_uni = { "A child goes to university", 120 }
 M.MILESTONES.kid_scholar = { "A child won a scholarship", 150 }
 M.MILESTONES.kid_career = { "A child starts a career", 150 }
 M.MILESTONES.kid_joins = { "A child joins your company", 200 }
+-- the late game (0.6.0)
+M.MILESTONES.chairman = { "Hired a CEO: you're the Chairman now", 300 }
+M.MILESTONES.second_co = { "Running a second company", 300 }
+M.MILESTONES.stake_sale = { "Sold a stake to private equity", 250 }
+M.MILESTONES.exit = { "Sold a company", 500 }
+M.MILESTONES.exit_1000cr = { "Took home ₹1,000 Cr from a sale", 800 }
+M.MILESTONES.ipo = { "Rang the bell: your company is listed", 800 }
+M.MILESTONES.kid_ceo = { "Your child runs your company", 400 }
 
 -- children (0.5.0). fee: lakh a year; grow: how much the school adds to a child's merit each year
 M.SCHOOLS = {

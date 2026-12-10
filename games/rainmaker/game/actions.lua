@@ -261,6 +261,36 @@ M.LIST = {
 			sim().stress(4)
 			return { text = t, mood = mood }
 		end },
+	-- 0.6.0: after a sale, the handover; with investors or a listing, the board
+	{ id = "handover", place = "district", label = "Handover meeting", when = function()
+			local h = S().handover
+			if not h or S().q >= h.until_q then return false end
+			if h.met == S().q then return false, "Done this quarter" end
+			return true
+		end,
+		desc = function() local h = S().handover; return "A working session with " .. h.buyer .. "'s team on " .. h.co .. ". One a quarter keeps your earnout safe (" .. h.done .. " of " .. h.need .. " done)." end,
+		run = function()
+			local h = S().handover
+			h.met = S().q
+			sim().stress(3)
+			return { text = "You walk " .. h.buyer .. "'s people through " .. h.co .. "'s clients and quirks. They're grateful; the earnout is safe for this quarter.", mood = "good" }
+		end },
+	{ id = "host_board", place = "restaurant", label = "Dinner with your board", when = function()
+			if not founder() then return false end
+			local LT = require("game.late")
+			if not LT.has_board() then return false, "No outside shareholders yet" end
+			if S().co.board_q == S().q then return false, "Done this quarter" end
+			return true
+		end,
+		desc = function()
+			local LT = require("game.late")
+			return "Keep your directors on side. You own " .. U.pct(S().co.founder_pct, 1) .. " of " .. S().co.name .. ": " .. LT.CONTROL[LT.control()] .. "."
+		end,
+		run = function()
+			S().co.board_q = S().q
+			sim().stress(2)
+			return { text = require("game.late").host_board(), mood = "good" }
+		end },
 	{ id = "visit_client", place = "district", label = "Visit a client", when = function()
 			if not founder() then return false end return #S().co.contracts > 0, "No clients yet" end,
 		target = "account",

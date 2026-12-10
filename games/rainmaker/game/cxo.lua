@@ -18,11 +18,14 @@ function M.market(role, talent)
 	local co = S().co
 	local size = U.clamp(0.55 + (co and co.runrate or 0) / 40000, 0.55, 2.2)
 	if role == "cos" then return (22 + talent * 0.6) * (0.8 + size * 0.2) end
+	if role == "ceo" then return (220 + talent * 5.5) * size end
 	return (90 + talent * 2.6) * size
 end
 function M.seat_open(role)
 	local co = S().co
 	if B().exec_of(role) then return false, "You already have a " .. D.ROLES[role].short .. "." end
+	-- a CEO (0.6.0): from 40 people, or once the company is worth Rs 250 Cr
+	if role == "ceo" and (#co.staff >= D.EXEC_STAFF.ceo or (co.valuation or 0) >= 25000) then return true end
 	if #co.staff < D.EXEC_STAFF[role] then return false, "Makes sense from " .. D.EXEC_STAFF[role] .. " people (you have " .. #co.staff .. ")." end
 	return true
 end
@@ -42,13 +45,24 @@ function M.candidates(role, n)
 		c.age = age or (role == "cos" and (U.chance(0.5) and U.irnd(26, 29) or U.irnd(33, 37)) or U.irnd(40, 56))
 		table.insert(out, c)
 	end
+	-- your own children at the company can be considered for CEO
+	if role == "ceo" then for _, c in ipairs(require("game.late").family_candidates()) do table.insert(out, c) end end
 	return out
 end
 function M.hired(s)
 	sim().milestone("first_exec")
 	local all = true
-	for _, r in ipairs(D.EXEC_ORDER) do if not B().exec_of(r) then all = false end end
+	for _, r in ipairs({ "cos", "cro", "cto", "cco", "chro" }) do if not B().exec_of(r) then all = false end end
 	if all then sim().milestone("full_bench") end
+	if s.role == "ceo" then
+		sim().milestone("chairman")
+		if s.family then
+			sim().milestone("kid_ceo")
+			-- they move up: their old job goes
+			if s.was then U.remove_id(S().co.staff, s.was) end
+		end
+		W.news(S().co.name .. " names " .. s.name .. " CEO; " .. S().player.name .. " becomes Chairman.", "good")
+	end
 end
 
 ------------------------------------------------------------------ the quarter: before the team works
@@ -207,6 +221,7 @@ function M.before_work(rep)
 			if d.owner == cro.id and not d.ready then b.advance(d, (60 + cro.talent) * (cro.ramp or 1) * (cro.notice and 0.7 or 1), false) end
 		end
 	end
+	require("game.late").before_work(rep)
 end
 
 ------------------------------------------------------------------ recommendations
@@ -408,6 +423,8 @@ function M.after(rep)
 		end
 	end
 	-- people decisions (hire, cut, pay) always come to you, the CEO, as a yes or no (owner's call, 0.5.4)
+	-- 0.6.0: with a CEO in the seat, he takes the routine papers himself and only the big ones reach you
+	require("game.late").ceo_decide(rep)
 	-- the Chief of Staff's brief for next quarter
 	co.brief = M.make_brief()
 end
@@ -416,6 +433,7 @@ function M.paper(r)
 	local b = B()
 	local co = S().co
 	local lines = { r.text }
+	if r.escalated then table.insert(lines, 1, "Your CEO sends this one up to you as Chairman.") end
 	if r.kind == "hire" and r.cands then
 		table.insert(lines, "")
 		table.insert(lines, "THE SHORTLIST")

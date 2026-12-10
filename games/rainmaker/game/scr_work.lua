@@ -11,6 +11,8 @@ local D = require("game.data")
 local U = require("game.util")
 local city = require("game.scr_city")
 require("game.scr_lead")
+require("game.scr_late")
+local LT = require("game.late")
 local C, FT = ui.COL, ui.FONT
 
 local tab = "overview"
@@ -109,7 +111,9 @@ app.screens.found = function()
 	ui.text(blurb, 32, y, 656, { font = FT.tiny, color = C.dim, shadow = false })
 	y = y + ui.text_height(blurb, 656, FT.tiny) + 16
 	y = app.section("Put in from your savings (" .. U.money(p.savings) .. ")", y)
-	local inv = { { 0.5, "50%" }, { 0.75, "75%" }, { 1, "All of it" } }
+	-- 0.6.0: a rich founder puts in a slice, not everything
+	local inv = p.savings > 10000 and { { 0.02, "2%" }, { 0.05, "5%" }, { 0.15, "15%" } } or { { 0.5, "50%" }, { 0.75, "75%" }, { 1, "All of it" } }
+	if fd.invest > inv[3][1] then fd.invest = inv[1][1] end
 	for i, e in ipairs(inv) do
 		ui.button(e[2], 24 + (i - 1) * 226, y, 216, 64, function() fd.invest = e[1]; app.refresh() end, { style = fd.invest == e[1] and "gold" or "card", font = FT.small })
 	end
@@ -123,10 +127,12 @@ app.screens.found = function()
 	y = y + 84
 	local money = math.max(0, p.savings * fd.invest)
 	ui.text("Starting cash " .. U.money(money) .. ". Your pay " .. U.money(cur * fd.salary) .. " a year, from company cash.", 32, y, 656, { font = FT.small, shadow = false })
-	ui.button("Resign and found " .. (fd.name ~= "" and fd.name or "it"), 60, 1150, 600, 88, function()
+	local in_job = st.phase == "job"
+	ui.button((in_job and "Resign and found " or "Found ") .. (fd.name ~= "" and fd.name or "it"), 60, 1150, 600, 88, function()
 		if fd.name == "" then app.msg("Give your company a name.", "bad") return end
 		app.stop_text()
-		app.popup({ title = "Are you sure?", text = "You'll resign from " .. D.FIRM .. " and put " .. U.money(money) .. " into " .. fd.name .. ". There's no going back to this role.", buttons = {
+		app.popup({ title = "Are you sure?", text = in_job and ("You'll resign from " .. D.FIRM .. " and put " .. U.money(money) .. " into " .. fd.name .. ". There's no going back to this role.") or
+			("You'll put " .. U.money(money) .. " of your savings into " .. fd.name .. "."), buttons = {
 			{ "Do it", function()
 				sim.found(fd.name, fd.oid, money, cur * fd.salary)
 				local o2 = D.offering(fd.oid)
@@ -426,7 +432,7 @@ local function team()
 	local filled = 0
 	for _, r in ipairs(D.EXEC_ORDER) do if B.exec_of(r) then filled = filled + 1 end end
 	local nrec = #require("game.cxo").recs()
-	ui.button("Leadership " .. filled .. "/5" .. (nrec > 0 and (" · " .. nrec .. " decision" .. (nrec > 1 and "s" or "")) or ""), 24, y, 672, 56,
+	ui.button("Leadership " .. filled .. "/" .. #D.EXEC_ORDER .. (nrec > 0 and (" · " .. nrec .. " decision" .. (nrec > 1 and "s" or "")) or ""), 24, y, 672, 56,
 		function() app.leaders_popup() end, { style = nrec > 0 and "gold" or "card", tint = nrec == 0 and C.card or nil, font = FT.small, icon = "people" })
 	y = y + 66
 	ui.text("Hire at the Office (interviews) or the Campus (graduates).", 32, y, 656, { font = FT.tiny, color = C.dim, shadow = false })
@@ -657,6 +663,10 @@ local function funding()
 	local co = st.co
 	local y0 = ui.scroll_begin("funding", 0, 250, 720, 910)
 	local y = y0
+	-- 0.6.0: the owner's desk once the company is worth something, or anything late-game is going on
+	if (co.valuation or 0) >= 10000 or co.listed or co.ipo or #(co.offers or {}) > 0 or LT.ceo_of() or #LT.list() > 1 or co.war or co.sale then
+		y = app.owner_panel(y)
+	end
 	ui.card(24, y, 672, 160)
 	local yy = y + 16
 	yy = app.kv("Next round", D.ROUNDS[F.next_round()], yy, C.gold)
@@ -747,10 +757,18 @@ app.screens.work = function(args)
 		if tab == "overview" then overview() elseif tab == "pipeline" then pipeline() elseif tab == "team" then team()
 		elseif tab == "product" then products() elseif tab == "money" then money() else funding() end
 	else
-		ui.text("Between jobs", 32, 190, 656, { font = FT.head, shadow = false })
-		ui.text("Savings " .. U.money(st.player.savings) .. ".", 32, 250, 656, { font = FT.body, color = C.dim, shadow = false })
-		ui.button("Go back to " .. D.FIRM, 60, 340, 600, 84, function() sim.rejoin(); app.save(); app.go("work") end, { style = "gold" })
-		ui.button("Start another company", 60, 444, 600, 84, function() app.go("found") end, { style = "secondary", enabled = st.player.savings >= 3 })
+		local y0 = ui.scroll_begin("between", 0, 170, 720, 990)
+		local y = y0 + 20
+		ui.text(st.exits and #st.exits > 0 and "Between companies" or "Between jobs", 32, y, 656, { font = FT.head, shadow = false })
+		ui.text("Savings " .. U.money(st.player.savings) .. " · net worth " .. U.money(sim.net_worth()) .. ".", 32, y + 60, 656, { font = FT.body, color = C.dim, shadow = false, fit = true })
+		y = y + 120
+		y = app.between_panel(y)
+		local ok, why = LT.can_found_another()
+		ui.button("Start another company", 60, y + 10, 600, 84, function() app.go("found") end, { style = "gold", enabled = ok and st.player.savings >= 3 })
+		if not ok then ui.text(why, 60, y + 104, 600, { font = FT.tiny, color = C.dim, shadow = false }) end
+		y = y + 150
+		ui.button("Go back to " .. D.FIRM, 60, y, 600, 84, function() sim.rejoin(); app.save(); app.go("work") end, { style = "secondary", enabled = not (st.handover and st.q < st.handover.until_q) })
+		ui.scroll_end(y + 100 - y0)
 	end
 	app.tabbar("work")
 	app.show_toasts()

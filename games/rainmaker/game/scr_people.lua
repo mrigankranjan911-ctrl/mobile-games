@@ -148,6 +148,19 @@ local function me(y)
 	ui.text("Age " .. p.age .. " · Level " .. p.level .. " · " .. p.xp .. " XP (next at " .. sim.xp_for(p.level) .. ")", 196, y + 66, 480, { font = FT.small, color = C.dim, shadow = false, fit = true })
 	ui.text("Net worth " .. U.money(sim.net_worth()) .. " · savings " .. U.money(p.savings), 196, y + 104, 480, { font = FT.bold, color = C.money, shadow = false, fit = true })
 	y = y + 236
+	y = app.section("PR firm (gossip " .. math.floor(st.gossip or 0) .. ")", y)
+	local cur = R.pr()
+	for i, x in ipairs(R.PR) do
+		local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+		local label = x.cost == 0 and "None" or (x.name .. " · " .. U.money(R.pr_cost(x)) .. "/qtr")
+		ui.button(label, 24 + col * 342, y + row * 66, 330, 56, function() R.set_pr(x.id); app.save(); app.refresh() end,
+			{ style = cur.id == x.id and "gold" or "card", tint = cur.id ~= x.id and C.card or nil, font = FT.tiny })
+	end
+	y = y + 2 * 66 + 4
+	local prtxt = cur.cost == 0 and "Stories about your private life fade slowly on their own. A PR firm kills them before they run and builds your name." or
+		("Kills about " .. cur.cut .. " points of gossip a quarter, cuts the chance of a tabloid story by " .. math.floor((1 - cur.tab) * 100) .. "% and of word reaching your partner by " .. math.floor((1 - cur.found) * 100) .. "%, and adds reputation. Paid from your savings.")
+	ui.text(prtxt, 32, y, 656, { font = FT.tiny, color = C.dim, shadow = false })
+	y = y + ui.text_height(prtxt, 656, FT.tiny) + 16
 	if p.points > 0 then
 		ui.text("You have " .. p.points .. " point" .. (p.points > 1 and "s" or "") .. " to spend: tap + (3 per point).", 32, y, 656, { font = FT.small, color = C.violet, shadow = false })
 		y = y + 40
@@ -169,19 +182,6 @@ local function me(y)
 	stat("Fitness", p.fitness, nil, C.good)
 	stat("Stress", p.stress, nil, p.stress > 75 and C.bad or C.warn)
 	y = y + 10
-	y = app.section("PR firm (gossip " .. math.floor(st.gossip or 0) .. ")", y)
-	local cur = R.pr()
-	for i, x in ipairs(R.PR) do
-		local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
-		local label = x.cost == 0 and "None" or (x.name .. " · " .. U.money(R.pr_cost(x)) .. "/qtr")
-		ui.button(label, 24 + col * 342, y + row * 66, 330, 56, function() R.set_pr(x.id); app.save(); app.refresh() end,
-			{ style = cur.id == x.id and "gold" or "card", tint = cur.id ~= x.id and C.card or nil, font = FT.tiny })
-	end
-	y = y + 2 * 66 + 4
-	local prtxt = cur.cost == 0 and "Stories about your private life fade slowly on their own. A PR firm kills them before they run and builds your name." or
-		("Kills about " .. cur.cut .. " points of gossip a quarter, cuts the chance of a tabloid story by " .. math.floor((1 - cur.tab) * 100) .. "% and of word reaching your partner by " .. math.floor((1 - cur.found) * 100) .. "%, and adds reputation. Paid from your savings.")
-	ui.text(prtxt, 32, y, 656, { font = FT.tiny, color = C.dim, shadow = false })
-	y = y + ui.text_height(prtxt, 656, FT.tiny) + 16
 	y = app.section("Milestones", y)
 	local all = {}
 	for id, m in pairs(D.MILESTONES) do table.insert(all, { id = id, m = m }) end
