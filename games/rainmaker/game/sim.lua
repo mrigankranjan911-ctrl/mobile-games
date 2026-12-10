@@ -273,6 +273,30 @@ function M.migrate()
 		end
 	end
 	require("game.partners").ensure()
+	-- 0.5.5: repair any deal carried over from older versions with fields missing (one froze the pipeline)
+	if not S.v055 and S.co then
+		S.v055 = true
+		local keep = {}
+		for _, d in ipairs(S.co.deals) do
+			local cl = W.client(d.client)
+			if cl then
+				d.months = tonumber(d.months) or 12
+				d.stage = tonumber(d.stage) or 1
+				d.prog = tonumber(d.prog) or 0
+				d.heat = tonumber(d.heat) or 50
+				d.source = d.source or "outbound"
+				d.owner = d.owner or "you"
+				if not d.parts or #d.parts == 0 then d.parts = { B.part_value(cl, d.oid) } end
+				for i, pt in ipairs(d.parts) do
+					local bad = pt.kind == "services" and not (pt.fte and pt.rate) or pt.kind ~= "services" and not (pt.lic and pt.lprice)
+					if bad or not tonumber(pt.acv) then d.parts[i] = B.part_value(cl, pt.oid or d.oid) end
+				end
+				B.price_deal(d)
+				table.insert(keep, d)
+			end
+		end
+		S.co.deals = keep
+	end
 	-- 0.5.3: the market model changed (maturity means slower growth, not a smaller market); pull
 	-- over-matured categories back so mature practices are big steady markets again
 	if not S.v053 then

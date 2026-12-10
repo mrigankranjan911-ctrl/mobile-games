@@ -135,11 +135,11 @@ M.LIST = {
 	{ id = "interview", place = "office", label = "Interview candidates", when = function()
 			if not founder() then return false end
 			return S().co.branches[S().city] ~= nil, "Open an office here first" end, target = "role",
-		desc = function() return at_home() and "Meet four candidates for a role. Hiring them is free; the interviews take the slot." or "Meet four local salespeople for this office." end,
+		desc = function() return at_home() and "Meet candidates for a role (twelve engineers across your practices, four for other roles). Hiring them is free; the interviews take the slot." or "Meet four local salespeople for this office." end,
 		run = function(role)
 			sim().stress(4)
 			if not at_home() then role = "sales" end
-			return { hire = B.candidates(role, "office", 4, at_home() and "delhi" or S().city), role = role }
+			return { hire = B.candidates(role, "office", role == "eng" and 12 or 4, at_home() and "delhi" or S().city), role = role }
 		end },
 	{ id = "exec_search", place = "office", label = "Executive search", when = function()
 			if not founder() then return false end
@@ -367,7 +367,7 @@ M.LIST = {
 		end },
 	{ id = "campus_hire", place = "campus", label = "Campus hiring", when = founder, target = "role",
 		desc = function() return "Fresh graduates: cheap, raw, sometimes brilliant." end,
-		run = function(role) sim().stress(3); return { hire = B.candidates(role, "campus", 5), role = role } end },
+		run = function(role) sim().stress(3); return { hire = B.candidates(role, "campus", role == "eng" and 12 or 5), role = role } end },
 	{ id = "lecture", place = "campus", label = "Give a guest lecture", when = function() return p().reputation >= 8 or title() >= 4, "Reputation 8 or Senior Manager" end,
 		desc = function() return "Students remember you; so does the press. A little reputation and brand." end,
 		run = function()

@@ -52,37 +52,93 @@ function M.hired(s)
 end
 
 ------------------------------------------------------------------ the quarter: before the team works
+-- 0.5.5: product teams. What a product needs: one being built gets enough people to launch in about
+-- two quarters; a live one keeps a core, more with customers or when it's behind the market.
+function M.product_core(pr) return pr.live and (B().customers(pr) > 0 and 2 or 1) or 2 end
+function M.product_target(pr)
+	local b = B()
+	if not pr.live then return U.clamp(math.ceil((100 - pr.dev) / 30), 2, 5) end
+	return math.min(8, 2 + math.floor(b.customers(pr) / 3) + (b.edge(pr) < 0 and 2 or 0))
+end
+-- The CTO staffs engineers every quarter: each product's core team first (so nothing stalls), then
+-- client delivery to what's signed (people who know the practice first), then products up to what
+-- they need, and anyone left where they help most. Engineers you placed yourself stay put.
+function M.staff_engineers(rep)
+	local co = S().co
+	local b = B()
+	local prods = {}
+	for _, pr in ipairs(co.products) do if not pr.retired then table.insert(prods, pr) end end
+	local free, team = {}, {}
+	for _, pr in ipairs(prods) do team[pr.id] = 0 end
+	local cap = co.founder_fte or 0
+	local function fte(s) return (0.6 + s.talent / 125) * (s.ramp or 1) end
+	for _, s in ipairs(b.staff_of("eng")) do
+		if s.pin and (s.assign == "delivery" or team[s.assign]) then
+			if s.assign == "delivery" then cap = cap + fte(s) else team[s.assign] = team[s.assign] + 1 end
+		else s.pin = nil; table.insert(free, s) end
+	end
+	table.sort(free, function(x, y) return x.talent > y.talent end)
+	-- what delivery needs, by practice
+	local need = b.delivery_need()
+	local pneed = {}
+	for _, k in ipairs(co.contracts) do
+		if k.kind == "services" and k.left > 0 then local c = D.offering(k.oid).cat; pneed[c] = (pneed[c] or 0) + (k.fte or 0) end
+	end
+	local function take(pred)
+		for i, s in ipairs(free) do if pred(s) then return table.remove(free, i) end end
+	end
+	local function to_product(pr)
+		-- someone from the product's practice, else someone delivery doesn't need, else anyone
+		local s = take(function(x) return x.spec == pr.cat and (pneed[x.spec] or 0) <= 0 end)
+			or take(function(x) return (pneed[x.spec] or 0) <= 0 end) or take(function(x) return x.spec == pr.cat end) or take(function() return true end)
+		if s then s.assign = pr.id; team[pr.id] = team[pr.id] + 1 end
+		return s
+	end
+	-- 1. every product keeps its core
+	for _, pr in ipairs(prods) do
+		while team[pr.id] < M.product_core(pr) and to_product(pr) do end
+	end
+	-- 2. delivery, to what's signed
+	while cap < need and #free > 0 do
+		local s = take(function(x) return (pneed[x.spec] or 0) > 0 end) or take(function() return true end)
+		s.assign = "delivery"; cap = cap + fte(s)
+		if pneed[s.spec] then pneed[s.spec] = pneed[s.spec] - 1 end
+	end
+	-- 3. products up to what they need (ones being built first)
+	table.sort(prods, function(x, y) if (x.live and 1 or 0) ~= (y.live and 1 or 0) then return not x.live end return x.dev > y.dev end)
+	local more = true
+	while more and #free > 0 do
+		more = false
+		for _, pr in ipairs(prods) do
+			if team[pr.id] < M.product_target(pr) and #free > 0 then to_product(pr); more = true end
+		end
+	end
+	-- 4. anyone left: products behind the market or with customers, else a delivery bench
+	for _, s in ipairs(free) do
+		local best, bw = nil, 0
+		for _, pr in ipairs(prods) do
+			local w = (pr.live and (b.customers(pr) * 0.4 + (b.edge(pr) < 0 and 1.5 or 0)) or 2.5) / (1 + team[pr.id])
+			if w > bw then best, bw = pr, w end
+		end
+		if best and bw > 0.15 then s.assign = best.id; team[best.id] = team[best.id] + 1 else s.assign = "delivery"; cap = cap + fte(s) end
+	end
+	-- for the report
+	local line = {}
+	for _, pr in ipairs(prods) do
+		table.insert(line, pr.name .. " " .. team[pr.id] .. (pr.live and "" or (" (building, " .. math.floor(pr.dev) .. "%)")))
+	end
+	local nd = 0
+	for _, s in ipairs(b.staff_of("eng")) do if s.assign == "delivery" then nd = nd + 1 end end
+	rep.cto_did = "Your CTO put " .. nd .. " engineer" .. (nd == 1 and "" or "s") .. " on client work (signed work needs about " .. math.floor(need + 0.5) .. ")" ..
+		(#line > 0 and ("; products: " .. table.concat(line, ", ")) or "") .. "."
+end
+
 -- CTO: engineers go where the work is. CRO: every deal to the right person, and big accounts himself.
 function M.before_work(rep)
 	local co = S().co
 	local b = B()
 	local cto = b.exec_of("cto")
-	if cto then
-		-- delivery first (best practice match), then products in proportion to what they need
-		local engs = b.staff_of("eng")
-		local need = b.delivery_need()
-		local prods = {}
-		for _, pr in ipairs(co.products) do if not pr.retired then table.insert(prods, pr) end end
-		table.sort(engs, function(x, y) return x.talent > y.talent end)
-		local cap = co.founder_fte or 0
-		local left = {}
-		for _, s in ipairs(engs) do
-			if cap < need then s.assign = "delivery"; cap = cap + (0.6 + s.talent / 125) * (s.ramp or 1)
-			else table.insert(left, s) end
-		end
-		if #prods > 0 then
-			-- products still being built, and products with customers, get the most hands
-			local w, tot = {}, 0
-			for i, pr in ipairs(prods) do w[i] = (pr.live and (1 + b.customers(pr) * 0.4) or 2.5) + (pr.live and b.edge(pr) < 0 and 1.5 or 0); tot = tot + w[i] end
-			local i, acc = 1, 0
-			for k, s in ipairs(left) do
-				while i < #prods and (k - 1) / #left >= (acc + w[i]) / tot do acc = acc + w[i]; i = i + 1 end
-				s.assign = prods[i].id
-			end
-		else
-			for _, s in ipairs(left) do s.assign = "delivery" end
-		end
-	end
+	if cto then M.staff_engineers(rep) end
 	local cro = b.exec_of("cro")
 	if cro then
 		local e = b.exec_bonus("cro")
@@ -235,7 +291,7 @@ function M.after(rep)
 		-- engineers he can move: everyone beyond a core team on each product (two on a live one, three building)
 		local movable = 0
 		local core = {}
-		for _, pr in ipairs(co.products) do if not pr.retired then core[pr.id] = pr.live and 2 or 3 end end
+		for _, pr in ipairs(co.products) do if not pr.retired then core[pr.id] = M.product_target(pr) end end
 		for _, st in ipairs(b.staff_of("eng")) do
 			if st.assign ~= "delivery" then
 				if core[st.assign] and core[st.assign] > 0 then core[st.assign] = core[st.assign] - 1
@@ -269,10 +325,32 @@ function M.after(rep)
 			for i = 1, math.min(#engs, math.floor(-short / 1.2)) do table.insert(spare, engs[i].id) end
 			if #spare > 0 then rec("cto", "About " .. U.round(-short, 1) .. " engineers' worth of capacity has no client work and there's no product to put them on. These are the weakest. Or keep them and start building a product.", { kind = "fire", ids = spare, short = "Let " .. #spare .. " idle engineers go" }) end
 		end
+		-- a product being built with too few people: say what it would take to get it out
+		local spare_eng = math.max(0, b.delivery_capacity() - b.delivery_need())
+		for _, pr in ipairs(co.products) do
+			if not pr.live and not pr.retired then
+				local on, pts = 0, b.product_capacity(pr)
+				for _, st in ipairs(b.staff_of("eng")) do if st.assign == pr.id then on = on + 1 end end
+				local per = on > 0 and pts / on or 20
+				local goal = (100 - pr.dev) / 2          -- out within about two quarters
+				if pts < goal and spare_eng < 1 then
+					local n = U.clamp(math.ceil((goal - pts) / per), 1, 6)
+					local q_now = pts > 0 and math.ceil((100 - pr.dev) / pts) or nil
+					local q_new = math.ceil((100 - pr.dev) / math.max(1, pts + per * n))
+					local sl = M.shortlist("eng", n, nil, pr.cat)
+					rec("cto", pr.name .. (pr.dev < 1 and " hasn't started, with " or (" is " .. math.floor(pr.dev) .. "% built with ")) .. on .. " engineer" .. (on == 1 and "" or "s") .. (pr.dev < 1 and "" or " on it") ..
+						(q_now and (", so it launches in about " .. q_now .. " quarter" .. (q_now == 1 and "" or "s")) or ", so it isn't moving") ..
+						". Client work needs everyone else. With " .. n .. " more it launches in about " .. q_new .. " quarter" .. (q_new == 1 and "" or "s") ..
+						"; you can't sell it until then. The shortlist is people from " .. require("game.econ").cat(pr.cat).name .. ".",
+						{ kind = "hire", role = "eng", n = #sl, cands = sl, cost = total(sl), short = n .. " engineers to finish " .. pr.name, product = pr.id })
+					break
+				end
+			end
+		end
 		for _, pr in ipairs(co.products) do
 			if pr.live and not pr.retired and b.edge(pr) < -5 then
 				local sl = M.shortlist("eng", 2)
-				rec("cto", pr.name .. " is " .. math.floor(-b.edge(pr)) .. " points behind the market and losing ground; behind the market, customers churn and new ones are hard to win. Two more engineers on it.", { kind = "hire", role = "eng", n = #sl, cands = sl, cost = total(sl), short = "2 engineers for " .. pr.name })
+				rec("cto", pr.name .. " is " .. math.floor(-b.edge(pr)) .. " points behind the market and losing ground; behind the market, customers churn and new ones are hard to win. Two more engineers on it.", { kind = "hire", role = "eng", n = #sl, cands = sl, cost = total(sl), short = "2 engineers for " .. pr.name, product = pr.id })
 				break
 			end
 		end
@@ -398,7 +476,8 @@ function M.approve(r)
 		local n = 0
 		for _, c in ipairs(cands) do
 			if #co.staff + 1 >= b.seats() then break end
-			b.hire(c); n = n + 1
+			local h = b.hire(c); n = n + 1
+			if r.product and b.product(r.product) then h.assign = r.product end
 		end
 		return n > 0 and ("Hired " .. n .. " " .. (n > 1 and D.ROLES[r.role].plural:lower() or D.ROLES[r.role].name:lower()) .. ".") or "The office is full: move first."
 	elseif r.kind == "fire" then

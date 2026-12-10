@@ -16,29 +16,42 @@ local C, FT = ui.COL, ui.FONT
 local M = {}
 
 ------------------------------------------------------------------ hiring
-local function hire_list(cands, role)
+local function hire_list(cands, role, show)
 	local st = sim.state()
+	local E = require("game.econ")
+	-- engineers: filter the slate by practice (0.5.5)
+	local specs, seen = {}, {}
+	for _, c in ipairs(cands) do if c.spec and not seen[c.spec] then seen[c.spec] = true; table.insert(specs, c.spec) end end
+	if show and not seen[show] then show = nil end
 	local list = {}
-	for i, c in ipairs(cands) do
-		local full = #st.co.staff + 2 > B.seats()
-		local sub = c.exec and (D.trait(c.trait).name .. " · talent " .. c.talent .. " · " .. U.money(c.salary) .. "/yr · " .. D.trait(c.trait).text)
-			or (D.LEVEL_NAME[c.level] .. " " .. D.ROLES[c.role].name .. " · talent " .. c.talent .. " · " .. U.money(c.salary) .. "/yr" ..
-				(c.spec and (" · " .. require("game.econ").cat(c.spec).name) or ""))
-		table.insert(list, { label = c.name, who = c.name, pt = c.pt, sub = sub,
-			enabled = not full,
-			fn = function()
-				B.hire(c)
-				if c.exec then require("game.cxo").hired(c); cands = {} end
-				table.remove(cands, i)
-				app.save()
-				ui.sfx("good")
-				sim.toast(c.name .. " joins as " .. D.ROLES[c.role].name .. ".", "good")
-				if #cands > 0 then hire_list(cands, role) end
-			end })
-	end
 	local full = #st.co.staff + 2 > B.seats()
+	for i, c in ipairs(cands) do
+		if not show or c.spec == show then
+			local sub = c.exec and (D.trait(c.trait).name .. " · talent " .. c.talent .. " · " .. U.money(c.salary) .. "/yr · " .. D.trait(c.trait).text)
+				or ((c.spec and (E.cat(c.spec).name .. " · ") or "") .. D.LEVEL_NAME[c.level] .. " " .. D.ROLES[c.role].name .. " · talent " .. c.talent .. " · " .. U.money(c.salary) .. "/yr")
+			table.insert(list, { label = c.name, who = c.name, pt = c.pt, sub = sub,
+				enabled = not full,
+				fn = function()
+					B.hire(c)
+					if c.exec then require("game.cxo").hired(c); cands = {} end
+					table.remove(cands, i)
+					app.save()
+					ui.sfx("good")
+					sim.toast(c.name .. " joins as " .. D.ROLES[c.role].name .. ".", "good")
+					if #cands > 0 then hire_list(cands, role, show) end
+				end })
+		end
+	end
+	local buttons = {}
+	if #specs > 1 then
+		local idx = 0
+		for k, sp in ipairs(specs) do if sp == show then idx = k end end
+		local nxt = specs[idx + 1]
+		table.insert(buttons, { "Showing: " .. (show and E.cat(show).name or "every practice") .. " · tap to change", function() hire_list(cands, role, nxt) end, style = "secondary" })
+	end
+	table.insert(buttons, { "Done" })
 	app.popup({ title = D.ROLES[role].exec and D.ROLES[role].name or ("Candidates: " .. D.ROLES[role].plural), text = D.ROLES[role].exec and (D.EXEC_JOB[role] .. "\nPick one; the other two go back to the search firm.") or full and "Your office is full. Move to a bigger one from the Company tab first." or
-		("Payroll now " .. U.money(B.payroll_year()) .. " a year. Cash " .. U.money(st.co.cash) .. "."), list = list, buttons = { { "Done" } } })
+		("Payroll now " .. U.money(B.payroll_year()) .. " a year. Cash " .. U.money(st.co.cash) .. "."), list = list, buttons = buttons })
 end
 M.hire_list = hire_list
 
@@ -349,6 +362,7 @@ app.screens.report = function()
 		if rep.cold then table.insert(s, { rep.cold .. " deal" .. (rep.cold > 1 and "s" or "") .. " went cold.", C.warn }) end
 		if rep.quit then table.insert(s, { "Left today: " .. table.concat(rep.quit, ", ") .. ".", C.bad }) end
 		if rep.leaders_did then for _, l in ipairs(rep.leaders_did) do table.insert(s, { l, C.info }) end end
+		if rep.cto_did then table.insert(s, { rep.cto_did, C.info }) end
 		if rep.cro_moved then table.insert(s, { "Your CRO moved " .. rep.cro_moved .. " deal" .. (rep.cro_moved > 1 and "s" or "") .. " off overloaded salespeople.", C.info }) end
 		if rep.chro_saved then table.insert(s, { "Your CHRO talked " .. table.concat(rep.chro_saved, ", ") .. " out of resigning.", C.good }) end
 		if rep.cro_deals then table.insert(s, { "Your CRO opened " .. rep.cro_deals .. " big account" .. (rep.cro_deals > 1 and "s" or "") .. " through his network.", C.good }) end

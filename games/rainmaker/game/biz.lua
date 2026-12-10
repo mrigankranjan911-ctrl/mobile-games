@@ -83,11 +83,45 @@ function M.spec_pick()
 	for _, c in ipairs(E.CATEGORIES) do table.insert(list, { c.id, (w[c.id] or 0) + 1 }) end
 	return U.wpick(list)
 end
+-- 0.5.5: a slate of engineers covers every practice you sell, most where delivery is short, plus a
+-- couple from elsewhere; returns one practice per seat.
+function M.spec_slate(n)
+	local co = S.co
+	local cats, seen = {}, {}
+	for _, oid in ipairs(co and co.offerings or {}) do
+		local c = D.offering(oid).cat
+		if not seen[c] then seen[c] = true; table.insert(cats, c) end
+	end
+	if #cats == 0 then local out = {} for i = 1, n do out[i] = M.spec_pick() end return out end
+	-- shortfall per practice: signed engineers needed against delivery engineers who know it
+	local gap = {}
+	for _, c in ipairs(cats) do gap[c] = 0 end
+	for _, k in ipairs(co.contracts) do
+		if k.kind == "services" and k.left > 0 then local c = D.offering(k.oid).cat; if gap[c] then gap[c] = gap[c] + (k.fte or 0) end end
+	end
+	for _, s in ipairs(co.staff) do if s.role == "eng" and s.assign == "delivery" and s.spec and gap[s.spec] then gap[s.spec] = gap[s.spec] - 1 end end
+	local out = {}
+	local others = math.min(2, math.max(0, n - #cats * 2))
+	local core = n - others
+	-- two seats per practice first (or as many as fit), the rest by shortfall
+	local per = math.max(1, math.min(2, math.floor(core / #cats)))
+	for _, c in ipairs(cats) do for _ = 1, per do if #out < core then table.insert(out, c) end end end
+	while #out < core do
+		local w = {}
+		for _, c in ipairs(cats) do table.insert(w, { c, 1 + math.max(0, gap[c]) }) end
+		table.insert(out, U.wpick(w))
+	end
+	local all = {}
+	for _, c in ipairs(E.CATEGORIES) do if not seen[c.id] then table.insert(all, c.id) end end
+	for _ = 1, others do table.insert(out, #all > 0 and all[math.random(#all)] or cats[math.random(#cats)]) end
+	return out
+end
 function M.candidates(role, source, n, city)
 	local out = {}
 	city = city or "delhi"
+	local slate = (role == "eng" and (n or 4) >= 8) and M.spec_slate(n) or nil
 	local abroad = D.city(city).country ~= "IN"
-	for _ = 1, n or 4 do
+	for seat = 1, n or 4 do
 		local talent
 		if source == "campus" then talent = U.clamp(U.gauss(40, 14), 18, 75)
 		elseif source == "senior" then talent = U.clamp(U.gauss(74, 10), 55, 97)
@@ -99,9 +133,18 @@ function M.candidates(role, source, n, city)
 			or (source == "campus" and { "v4_eng_young", "eng_young", "creative", "firm_junior" } or PTCAT[role])
 		local pt, name, age = W.face(cats, sex, city)
 		local c = { name = name, sex = sex, role = role, talent = talent, salary = U.round(sal, 1),
-			level = band_for(talent), source = source, city = city, pt = pt, spec = role == "eng" and M.spec_pick() or nil }
+			level = band_for(talent), source = source, city = city, pt = pt, spec = role == "eng" and (slate and slate[seat] or M.spec_pick()) or nil }
 		if sex == "f" then c.age = age or U.irnd(24, 36) end
 		table.insert(out, c)
+	end
+	if slate then
+		-- grouped by practice, best first within each
+		local order = {}
+		for i, c in ipairs(E.CATEGORIES) do order[c.id] = i end
+		table.sort(out, function(a, b)
+			if a.spec ~= b.spec then return (order[a.spec] or 99) < (order[b.spec] or 99) end
+			return a.talent > b.talent
+		end)
 	end
 	return out
 end

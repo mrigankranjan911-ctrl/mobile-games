@@ -38,12 +38,39 @@ local function render()
 	repeat
 		pending = false
 		guard = guard + 1
-		ui.clear()
-		M.updater = nil
-		M.screens[M.nav.name](M.nav.args)
-		if current and not pending then M.draw_popup(current) end
+		-- 0.5.5: a bug in one screen used to leave this flag set, and the game never drew again (it
+		-- looked frozen). Now a failing screen shows what broke and a way out; a failing pop-up closes.
+		local ok, err = pcall(function()
+			ui.clear()
+			M.updater = nil
+			M.screens[M.nav.name](M.nav.args)
+		end)
+		if not ok then
+			print("SCREEN ERROR (" .. tostring(M.nav.name) .. "): " .. tostring(err))
+			current, popups = nil, {}
+			pcall(M.draw_error, err)
+		elseif current and not pending then
+			local ok2, err2 = pcall(M.draw_popup, current)
+			if not ok2 then
+				print("POPUP ERROR: " .. tostring(err2))
+				current = table.remove(popups, 1)
+				pending = true
+				M.last_error = tostring(err2)
+				pcall(sim.toast, "Something went wrong in that window, so it closed. (" .. tostring(err2):gsub("^.-:%d+: ", ""):sub(1, 80) .. ")", "bad")
+			end
+		end
 	until not pending or guard > 5
 	rendering = false
+end
+-- what a broken screen shows instead of freezing
+function M.draw_error(err)
+	M.last_error = tostring(err)
+	ui.clear()
+	ui.box(0, 0, 720, 1280, C.bg or vmath.vector4(0.06, 0.07, 0.1, 1))
+	ui.text("Something broke on this screen", 40, 360, 640, { font = F.title, align = "center", fit = true })
+	ui.text("Your game is saved. Please send Claude a screenshot of this, then tap below to carry on.\n\n" ..
+		tostring(M.nav.name) .. ": " .. tostring(err):sub(1, 300), 40, 440, 640, { font = F.small, color = C.dim, shadow = false })
+	ui.button("Back to the city", 160, 860, 400, 90, function() M.go("city") end, { style = "primary" })
 end
 
 function M.go(name, args)
@@ -347,7 +374,7 @@ M.HELP = {
 	{ "Your team", "Engineers deliver services or build products. Product managers each cover about six engineers: on product teams they speed up building (up to about 75% faster with a strong PM on every team) and slow the quality decay that comes with every customer; on delivery they lift quality, which keeps clients happy. Salespeople find and work deals in their own city. Customer Success Managers each look after about ₹10 Cr a year of accounts (biggest first): they keep clients happy, find more work inside them, and win most renewals. People who resign give a quarter's notice: talk to them or counter-offer from the Team tab." },
 	{ "Renewals", "Most contracts run a year; big multi-year RFPs run two to five. At the end a contract renews (with a small uplift if a CSM minds the account) or the client walks away. Without a CSM about half walk; with a good one about four in five stay. Platforms renew more often: a client running three of your offerings that work together rarely rips them all out." },
 	{ "Deals", "A services deal is people x a monthly rate x months; a software deal is licences x a price per licence x years. Big clients often run multi-year RFPs and ask for several things at once. If you sell the linked pieces, bid them all as one platform: it's worth more (up to +36%), wins more often, and sticks. Anything they ask for that you don't sell counts against you. From a deal's card you can also propose a platform yourself: a bigger deal that takes more work to close." },
-	{ "Leadership", "From 15 people you can hire a Chief of Staff, and from 30 a CRO, CTO, Chief Customer Officer and CHRO, through an Executive search at the Office. The CRO routes every deal to the right salesperson and opens big accounts himself; the CTO puts engineers where the work is and keeps products ahead; the CCO runs the CSMs and protects renewals; the CHRO handles morale, pay and resignations. Hiring, cutting and raises always come to you as a yes or no, with the people named, their talent and cost, and the reasoning. With a CHRO, HR negotiates each new hire's pay toward the market (3-10% off the ask) without souring them. A CRO also moves deals off overloaded salespeople every quarter. Your Chief of Staff briefs you every quarter: where the big deals are brewing, who to see, what's at risk. Leaders are people: each has a style, a weaker one gets things wrong now and then, and rivals try to poach them." },
+	{ "Leadership", "From 15 people you can hire a Chief of Staff, and from 30 a CRO, CTO, Chief Customer Officer and CHRO, through an Executive search at the Office. The CRO routes every deal to the right salesperson and opens big accounts himself; the CTO staffs engineers every quarter: every product keeps a core team so nothing stalls, client work gets what's signed (people who know the practice first), then products being built get enough to launch in about two quarters; if there aren't enough engineers he asks you for more, and engineers you place yourself stay where you put them; the CCO runs the CSMs and protects renewals; the CHRO handles morale, pay and resignations. Hiring, cutting and raises always come to you as a yes or no, with the people named, their talent and cost, and the reasoning. With a CHRO, HR negotiates each new hire's pay toward the market (3-10% off the ask) without souring them. A CRO also moves deals off overloaded salespeople every quarter. Your Chief of Staff briefs you every quarter: where the big deals are brewing, who to see, what's at risk. Leaders are people: each has a style, a weaker one gets things wrong now and then, and rivals try to poach them." },
 	{ "Sales capacity", "Each salesperson can work three to six deals properly (more if they're talented); the rest get scraps. Hand a deal to sales and it goes to whoever has the most room. A CSM keeps in touch with the people at the clients they look after, so those relationships stay warm." },
 	{ "Gossip", "Your love life gets talked about: affairs, office romances, married women, children outside marriage. Gossip fades on its own, slowly. A PR firm (Life > Me) kills stories before they run: it cuts gossip every quarter, makes tabloid stories and your partner hearing things much less likely, and builds your reputation. Paid from your savings; the fee grows with your fortune." },
 	{ "Partners", "Systems integrators resell your licences in bulk and pull your engineers into their big programmes. Meet them in the Business district; they sign once your brand is big enough and the relationship is warm. They keep 20-35% of the value and own the client relationship, and they cool off if you neglect them or sell direct to the big accounts where they work." },

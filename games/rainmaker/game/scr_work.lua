@@ -205,8 +205,11 @@ local function deal_popup(d)
 	local shape = {}
 	for _, pt in ipairs(d.parts or {}) do
 		local o = D.offering(pt.oid)
-		if pt.kind == "services" then table.insert(shape, o.name .. ": " .. pt.fte .. " engineers × " .. U.money(pt.rate or (pt.fee / math.max(1, pt.fte))) .. " a month")
-		else table.insert(shape, o.name .. ": " .. pt.lic .. " licences × " .. U.money(pt.lprice) .. " a year") end
+		if pt.kind == "services" then
+			local fte = pt.fte or 1
+			table.insert(shape, o.name .. ": " .. fte .. " engineers × " .. U.money(pt.rate or ((pt.fee or 0) / math.max(1, fte))) .. " a month")
+		elseif pt.lic and pt.lprice then table.insert(shape, o.name .. ": " .. pt.lic .. " licences × " .. U.money(pt.lprice) .. " a year")
+		else table.insert(shape, o.name .. ": " .. U.money(pt.acv or pt.sub or 0) .. " a year") end
 	end
 	local years = d.months >= 24 and (math.floor(d.months / 12 * 10 + 0.5) / 10 .. " years") or (d.months .. " months")
 	local extra = ""
@@ -221,8 +224,8 @@ local function deal_popup(d)
 		local si = require("game.partners").get(d.si)
 		extra = extra .. "\nThrough " .. (si and si.name or "a partner") .. ", who keeps " .. math.floor((d.disc or 0) * 100) .. "%."
 	end
-	local txt = (d.rfp and ("Multi-year RFP · " .. years) or years) .. "\n" .. table.concat(shape, "\n") .. "\nValue " .. U.money(d.tcv) ..
-		(d.months > 12 and (" (" .. U.money(d.tcv * 12 / d.months) .. " a year)") or "") .. extra ..
+	local txt = (d.rfp and ("Multi-year RFP · " .. years) or years) .. "\n" .. table.concat(shape, "\n") .. "\nValue " .. U.money(tonumber(d.tcv) or 0) ..
+		(d.months > 12 and (" (" .. U.money((tonumber(d.tcv) or 0) * 12 / d.months) .. " a year)") or "") .. extra ..
 		"\nStage: " .. (d.ready and "Ready to close" or (D.STAGES[d.stage] .. ", " .. math.floor(d.prog / B.need(d) * 100) .. "% through")) ..
 		"\nHeat " .. math.floor(d.heat) .. " (deals go cold without attention)" ..
 		"\nOrigin: " .. D.city(d.city or cl.city).name .. ", found by " .. finder .. " (" .. d.source .. ")" ..
@@ -281,12 +284,20 @@ local function pipeline()
 		co.founder_floor = nxt; app.save(); app.refresh() end, { style = "card", tint = C.card, font = FT.tiny, enabled = #B.staff_of("sales") > 0 })
 	y = y + 58
 	local list = {}
-	for _, d in ipairs(co.deals) do if d.tcv >= pfilter then table.insert(list, d) end end
+	-- 0.5.5: a deal with a missing or broken value can't break the order (that froze the game)
+	local function v(d) local x = tonumber(d.tcv) or 0; return x == x and x or 0 end
+	for _, d in ipairs(co.deals) do if v(d) >= pfilter then table.insert(list, d) end end
+	local rank = {}
+	for i, d in ipairs(list) do rank[d] = i end
 	table.sort(list, function(a, b)
-		if psort == "size" then return a.tcv > b.tcv end
-		if a.ready ~= b.ready then return a.ready == true end
-		if a.stage ~= b.stage then return a.stage > b.stage end
-		return a.tcv > b.tcv
+		if psort ~= "size" then
+			local ra, rb = a.ready and 1 or 0, b.ready and 1 or 0
+			if ra ~= rb then return ra > rb end
+			local sa, sb = tonumber(a.stage) or 0, tonumber(b.stage) or 0
+			if sa ~= sb then return sa > sb end
+		end
+		if v(a) ~= v(b) then return v(a) > v(b) end
+		return rank[a] < rank[b]
 	end)
 	if #list == 0 then
 		ui.text(#co.deals == 0 and "No deals. Prospect in Cyber City, pitch someone you know, or build the brand for inbound leads." or "No deals that size.", 32, y + 20, 656, { font = FT.body, color = C.dim, shadow = false })
@@ -298,7 +309,7 @@ local function pipeline()
 		local cl = W.client(d.client)
 		ui.button("", 24, yy, 672, 120, function() deal_popup(d) end, { style = "card", tint = d.ready and C.card3 or C.card })
 		ui.text(cl.name, 48, yy + 14, 430, { font = FT.bold, shadow = false, fit = true })
-		ui.text(U.money(d.tcv), 470, yy + 14, 200, { font = FT.num, align = "right", color = C.gold, shadow = false })
+		ui.text(U.money(v(d)), 470, yy + 14, 200, { font = FT.num, align = "right", color = C.gold, shadow = false })
 		local own = d.owner ~= "you" and U.find(co.staff, d.owner)
 		local stage = (own and (own.name:match("^(%S+)") .. " · ") or "") .. (d.ready and "Ready to close" or D.STAGES[d.stage]) .. (d.rfp and (" · " .. math.floor(d.months / 12 + 0.5) .. "-yr RFP") or "") ..
 			((d.parts and #d.parts > 1) and " · platform" or "") .. (d.si and " · partner" or "")
@@ -352,7 +363,11 @@ local function staff_popup(s)
 		local opts = { { "delivery", "Client delivery" } }
 		for _, pr in ipairs(st.co.products) do if not pr.retired then table.insert(opts, { pr.id, "Build " .. pr.name }) end end
 		for _, o in ipairs(opts) do
-			table.insert(buttons, { (s.assign == o[1] and "• " or "") .. o[2], function() s.assign = o[1]; app.save() end, style = s.assign == o[1] and "gold" or "secondary" })
+			table.insert(buttons, { (s.assign == o[1] and "• " or "") .. o[2], function() s.assign = o[1]; s.pin = B.exec_of("cto") and true or nil; app.save() end, style = s.assign == o[1] and "gold" or "secondary" })
+		end
+		if B.exec_of("cto") then
+			extra = extra .. (s.pin and "\nYou placed them yourself; your CTO leaves them there." or "\nYour CTO decides where engineers work each quarter. Placing this one yourself keeps them there.")
+			if s.pin then table.insert(buttons, { "Let the CTO decide", function() s.pin = nil; app.save() end, style = "secondary" }) end
 		end
 	end
 	table.insert(buttons, { "Give a 15% raise", function() s.salary = U.round(s.salary * 1.15, 1); s.morale = math.min(100, s.morale + 15); app.save() end, style = "secondary" })

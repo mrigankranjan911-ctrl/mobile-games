@@ -143,11 +143,14 @@ for _, st in ipairs(B.staff_of("sales")) do table.insert(loads, B.rep_load(st) .
 print("sales loads (deals/capacity): " .. table.concat(loads, " "))
 for _, st in ipairs(B.staff_of("sales")) do check(B.rep_load(st) <= B.rep_slots(st) + 3, "the CRO keeps loads near capacity") end
 local cover = B.csm_books()
+-- clients you've had a year or more (new ones start cold and take a few quarters to warm up)
+local since = {}
+for _, k in ipairs(co.contracts) do since[k.client] = math.min(since[k.client] or 1e9, k.start or 1e9) end
 local covered, warm = 0, 0
 for _, c in ipairs(s.contacts) do
-	if c.kind == "client" and cover[c.company] then covered = covered + 1; if c.rel >= 50 then warm = warm + 1 end end
+	if c.kind == "client" and cover[c.company] and (since[c.company] or 1e9) <= s.month - 12 then covered = covered + 1; if c.rel >= 50 then warm = warm + 1 end end
 end
-print("contacts at CSM-covered clients: " .. covered .. ", warm (50+): " .. warm)
+print("contacts at CSM-covered clients of a year or more: " .. covered .. ", warm (50+): " .. warm)
 check(covered == 0 or quarters < 8 or warm / covered >= 0.7, "CSMs keep client relationships warm")
 local execs = 0
 for _, r in ipairs(D.EXEC_ORDER) do if B.exec_of(r) then execs = execs + 1 end end
