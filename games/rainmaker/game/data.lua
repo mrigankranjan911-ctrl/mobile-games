@@ -161,7 +161,18 @@ M.OFFERINGS = {
 	{ id = "svc_commerce", kind = "services", cat = "digital", name = "Commerce builds" },
 	{ id = "prd_engage", kind = "product", cat = "digital", name = "Customer engagement hub", lic = 0.07 },
 }
-function M.offering(id) for _, o in ipairs(M.OFFERINGS) do if o.id == id then return o end end end
+local SX = require("game.sectors")
+-- 0.7.0: the other sectors' offerings too (game/sectors.lua)
+function M.offering(id)
+	for _, o in ipairs(M.OFFERINGS) do if o.id == id then return o end end
+	return SX.offering(id)
+end
+-- what a company in a sector can sell
+function M.offerings_of(sector)
+	if not sector or sector == "it" then return M.OFFERINGS end
+	local s = SX.get(sector)
+	return s and s.offerings or {}
+end
 -- Offerings that stitch together into a platform (forward and backward integrations). A deal that
 -- bundles linked offerings is worth more and holds on to the client longer.
 M.LINKS = {
@@ -184,7 +195,10 @@ M.LINKS = {
 	{ "prd_agents", "svc_cops" }, { "prd_engage", "prd_ai" }, { "svc_iam", "svc_cloud" },
 }
 local LINKED = {}
-for _, l in ipairs(M.LINKS) do
+local ALL_LINKS = {}
+for _, l in ipairs(M.LINKS) do table.insert(ALL_LINKS, l) end
+for _, l in ipairs(SX.all_links()) do table.insert(ALL_LINKS, l) end
+for _, l in ipairs(ALL_LINKS) do
 	LINKED[l[1]] = LINKED[l[1]] or {}; LINKED[l[2]] = LINKED[l[2]] or {}
 	LINKED[l[1]][l[2]] = true; LINKED[l[2]][l[1]] = true
 end
@@ -373,6 +387,11 @@ M.MILESTONES.exit = { "Sold a company", 500 }
 M.MILESTONES.exit_1000cr = { "Took home ₹1,000 Cr from a sale", 800 }
 M.MILESTONES.ipo = { "Rang the bell: your company is listed", 800 }
 M.MILESTONES.kid_ceo = { "Your child runs your company", 400 }
+-- 0.7.0: the other industries
+M.MILESTONES.new_industry = { "A company outside IT", 200 }
+M.MILESTONES.first_plant = { "Broke ground on a plant", 150 }
+M.MILESTONES.trials_passed = { "Passed field trials", 150 }
+M.MILESTONES.gigawatt = { "A gigawatt of your own power", 400 }
 
 -- children (0.5.0). fee: lakh a year; grow: how much the school adds to a child's merit each year
 M.SCHOOLS = {

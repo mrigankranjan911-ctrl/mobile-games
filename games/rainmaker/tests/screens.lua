@@ -37,8 +37,11 @@ app.go("city"); shot("city_job")
 local function no_overlap(name)
 	local bs = {}
 	for _, b in ipairs(ui._buttons()) do
-		local x, y = G.world(b.node); local w, h = b.node.size.x, b.node.size.y
-		table.insert(bs, { b.label, x - w / 2, y - h / 2, x + w / 2, y + h / 2 })
+		-- (0.7.0: the found screen pages now; the pager's unlabelled backing strip sits under Prev and Next)
+		if b.label ~= "" then
+			local x, y = G.world(b.node); local w, h = b.node.size.x, b.node.size.y
+			table.insert(bs, { b.label, x - w / 2, y - h / 2, x + w / 2, y + h / 2 })
+		end
 	end
 	for i = 1, #bs do
 		local a = bs[i]

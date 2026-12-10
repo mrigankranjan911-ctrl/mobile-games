@@ -30,7 +30,34 @@ M.CATEGORIES = {
 	{ id = "ai", name = "AI & Automation" },
 	{ id = "digital", name = "Digital & Mobile" },
 }
-function M.cat(id) for _, c in ipairs(M.CATEGORIES) do if c.id == id then return c end end end
+-- 0.7.0: the other sectors' practices are categories too (kept apart so IT lists stay IT)
+M.SECTOR_CATS = {}
+do
+	local SX = require("game.sectors")
+	for _, s in ipairs(SX.LIST) do
+		for _, p in ipairs(s.practices) do table.insert(M.SECTOR_CATS, { id = p.cat, name = p.name, sector = s.id, start = SX.START[p.cat] }) end
+	end
+end
+function M.cat(id)
+	for _, c in ipairs(M.CATEGORIES) do if c.id == id then return c end end
+	for _, c in ipairs(M.SECTOR_CATS) do if c.id == id then return c end end
+	return { id = id, name = id }
+end
+function M.cats_for(sector)
+	if not sector or sector == "it" then return M.CATEGORIES end
+	local out = {}
+	for _, c in ipairs(M.SECTOR_CATS) do if c.sector == sector then table.insert(out, c) end end
+	return out
+end
+-- older saves and new games: every sector category has a market
+function M.ensure(e)
+	for _, c in ipairs(M.SECTOR_CATS) do
+		if not e.cats[c.id] then
+			local st = c.start or { 1.1, 0.4 }
+			e.cats[c.id] = { demand = st[1], maturity = st[2], wave = 0 }
+		end
+	end
+end
 
 function M.new()
 	local e = { regime = U.pick({ "recovery", "expansion", "expansion" }), q = 0, left = 6, multiple = 7.5, wage_index = 1,
@@ -39,6 +66,7 @@ function M.new()
 	-- security growing for good
 	local start = { data = { 1.05, 0.5 }, cloud = { 1.05, 0.55 }, security = { 1.15, 0.4 }, erp = { 1.05, 0.7 }, ai = { 1.35, 0.15 }, digital = { 0.95, 0.65 } }
 	for id, v in pairs(start) do e.cats[id] = { demand = v[1], maturity = v[2], wave = 0 } end
+	M.ensure(e)
 	local r = M.REGIMES[e.regime]
 	e.left = U.irnd(r.dur[1], r.dur[2])
 	e.multiple = r.multiple * U.rnd(0.85, 1.1)
@@ -87,9 +115,9 @@ function M.step(e)
 		c.demand = U.clamp(c.demand + (base - c.demand) * 0.25 + U.gauss(0, 0.03), 0.35, 1.8)
 	end
 	if U.chance(0.06) then
+		-- IT waves make the news; the other sectors have their own events (game/industry.lua)
 		local ids = {}
-		for id in pairs(e.cats) do table.insert(ids, id) end
-		table.sort(ids)
+		for _, c in ipairs(M.CATEGORIES) do table.insert(ids, c.id) end
 		local id = U.pick(ids)
 		local c = e.cats[id]
 		c.wave = U.irnd(6, 12)

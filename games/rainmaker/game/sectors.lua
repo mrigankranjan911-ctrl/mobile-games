@@ -270,7 +270,7 @@ M.LIST[#M.LIST + 1] = {
 		svc("dc_managed", "ops", "Managed hosting & remote hands", { 1.2, 2 }, Q({ 1, 3 }, { 3, 10 }, { 10, 30 }, { 25, 80 }), { 12, 36 }),
 		svc("dc_migrate", "ops", "Data centre migration", { 1.8, 3 }, Q({ 2, 5 }, { 5, 15 }, { 15, 40 }, { 30, 100 }), { 6, 18 }),
 		svc("dc_soc", "ops", "Physical & cyber security operations", { 1.5, 2.6 }, Q({ 1, 3 }, { 3, 8 }, { 8, 20 }, { 15, 50 }), { 12, 36 }),
-		rec("dc_green", "ops", "Green power for tenants", "MW", { 45, 60 }, Q(nil, { 1, 3 }, { 3, 15 }, { 10, 80 }), { 10, 15 }),
+		rec("dc_green", "ops", "Green power for tenants", "MW", { 45, 60 }, Q(nil, { 1, 3 }, { 3, 15 }, { 10, 80 }), { 10, 15 }, { cogs = 0.8 }),
 	},
 	links = {
 		{ "dc_retail", "dc_cross" }, { "dc_retail", "dc_fitout" }, { "dc_retail", "dc_managed" }, { "dc_retail", "dc_dr" },
@@ -514,6 +514,39 @@ M.CROSS = {
 	{ "fm_original", "dc_aiplat", "AI dubbing and editing on your own platform" },
 }
 
+-- 0.7.0: what each kind of client buys (by practice). A client kind not listed buys everything in the sector.
+M.BUYS = {
+	defence = { forces = { "uav", "elec", "space", "sim" }, police = { "uav", "elec" }, primes = { "elec", "aero", "uav", "sim" },
+		oems = { "aero", "elec", "mro" }, airlines = { "mro", "sim" }, lessors = { "mro" }, space = { "space" }, export = { "uav", "elec", "sim" } },
+	energy = { central = { "solar", "storage", "grid", "h2" }, discoms = { "solar", "storage", "grid", "ops" }, industry = { "cni", "solar", "storage", "h2", "ops" },
+		sme = { "cni" }, oil = { "h2", "solar", "grid", "cni" }, utilities = { "solar", "storage", "ops", "grid" }, transport = { "grid", "cni" } },
+	dc = { hyperscalers = { "hyper", "colo", "net", "ops" }, banks = { "colo", "ops", "net" }, ailabs = { "gpu", "colo", "net" },
+		telcos = { "edge", "colo", "net", "ops" }, gov = { "colo", "gpu", "ops" }, enterprise = { "colo", "ops", "net", "gpu" } },
+	pharma = { biotech = { "research", "bio", "peptides", "quality" }, generics = { "api", "doses", "quality" },
+		midpharma = { "api", "doses", "quality", "research" } },
+	film = { ott = { "films", "series" }, tv = { "films", "series" }, labels = { "music" }, distrib = { "films" }, brands = { "brands", "films" }, studios = { "vfx" } },
+}
+-- how much of a plant one unit of an order uses (in the plant's own units; 1 if not listed)
+M.USE = { en_rtc = 3, en_h2 = 1 / 150, dc_retail = 0.001, dc_dr = 0.008, dc_aiplat = 8, dc_tower = 0.1 }
+-- the sizes you can build plants that come by the unit
+M.SIZES = { solar_farm = { 50, 100, 250, 500 }, bess = { 50, 100, 250, 500 }, electrolyser = { 10, 50, 100 }, campus = { 2, 5, 10, 25 },
+	gpu_cluster = { 64, 256, 1024, 4096 }, edge_sites = { 5, 20, 50 } }
+-- where each practice's market starts: { demand, maturity } (young markets run hot)
+M.START = {
+	defence_uav = { 1.4, 0.15 }, defence_elec = { 1.15, 0.35 }, defence_aero = { 1.1, 0.45 }, defence_mro = { 1.1, 0.4 }, defence_space = { 1.25, 0.2 }, defence_sim = { 1.0, 0.5 },
+	energy_solar = { 1.15, 0.45 }, energy_storage = { 1.4, 0.15 }, energy_cni = { 1.1, 0.4 }, energy_grid = { 1.15, 0.5 }, energy_h2 = { 1.1, 0.1 }, energy_ops = { 1.05, 0.45 },
+	dc_colo = { 1.2, 0.4 }, dc_hyper = { 1.3, 0.3 }, dc_gpu = { 1.45, 0.1 }, dc_edge = { 1.1, 0.25 }, dc_net = { 1.05, 0.5 }, dc_ops = { 1.0, 0.55 },
+	pharma_research = { 1.1, 0.5 }, pharma_api = { 1.2, 0.55 }, pharma_doses = { 1.05, 0.65 }, pharma_bio = { 1.25, 0.3 }, pharma_peptides = { 1.45, 0.12 }, pharma_quality = { 1.0, 0.55 },
+}
+-- practice ids repeat across sectors ("ops"), so each offering's category is sector_practice;
+-- o.practice keeps the short id
+for _, s in ipairs(M.LIST) do
+	for _, p in ipairs(s.practices) do p.cat = s.id .. "_" .. p.id end
+	for _, o in ipairs(s.offerings) do o.practice = o.cat; o.cat = s.id .. "_" .. o.cat; o.sector = s.id; o.use = M.USE[o.id] end
+	for _, a in ipairs(s.assets) do a.sector = s.id end
+	for _, k in ipairs(s.clients) do k.buys = M.BUYS[s.id] and M.BUYS[s.id][k.id] end
+end
+
 -- lookups
 local BY_ID, SECTOR_OF = {}, {}
 for _, s in ipairs(M.LIST) do
@@ -522,6 +555,19 @@ end
 function M.get(id) for _, s in ipairs(M.LIST) do if s.id == id then return s end end end
 function M.offering(id) return BY_ID[id] end
 function M.sector_of(oid) return SECTOR_OF[oid] end
+function M.asset(aid)
+	for _, s in ipairs(M.LIST) do for _, a in ipairs(s.assets) do if a.id == aid then return a end end end
+end
+function M.client_kind(sector, kid)
+	local s = M.get(sector)
+	for _, k in ipairs(s and s.clients or {}) do if k.id == kid then return k end end
+end
+-- every link inside each sector, and the cross-sector ones
+function M.all_links()
+	local out = {}
+	for _, s in ipairs(M.LIST) do for _, l in ipairs(s.links) do table.insert(out, l) end end
+	return out
+end
 function M.practice(sector, pid)
 	local s = M.get(sector)
 	for _, p in ipairs(s and s.practices or {}) do if p.id == pid then return p end end

@@ -9,6 +9,8 @@ local M = {}
 -- the game state module, required lazily (a plain require would be a cycle to the build tool)
 local SIM_MOD = "game.sim"
 local CXO_MOD, PARTNERS_MOD = "game.cxo", "game.partners"   -- lazy: they require biz too
+local IND_MOD = "game.industry"                                -- 0.7.0: defence, energy, data centres, pharma
+local function IND() return require(IND_MOD) end
 
 local S
 function M.bind(st) S = st end
@@ -28,9 +30,12 @@ function M.found(name, offering_id, invest, founder_salary)
 		cap = { { name = "You", pct = 1 } }, history = {}, counts = { contracts = 0, leads = 0, lost = 0, cold = 0 }, revenue_total = 0,
 		missed_pay = 0, valuation = 0, runrate = 0, fy_profit = 0, morale = 70, unpaid_salary = 0,
 		branches = { delhi = true },
+		sector = D.offering(offering_id).sector or "it", assets = {}, approved = {}, approving = {},
 	}
 	-- 0.6.0: you can own several; the one you had keeps its clients
 	require("game.late").add(co)
+	IND().ensure_clients(co.sector)
+	if co.sector ~= "it" then sim().milestone("new_industry") end
 	if #S.cos >= 2 then sim().milestone("second_co") end
 	M.add_offering(offering_id)
 	if S.corp then S.corp.active = false end
@@ -50,7 +55,10 @@ function M.live_offerings()
 	local out = {}
 	for _, oid in ipairs(S.co.offerings) do
 		local o = D.offering(oid)
-		if o.kind == "services" then table.insert(out, o)
+		if o.sector then
+			-- plants, approvals and trials (game/industry.lua) decide what's sellable
+			if not IND().blocked(o) then table.insert(out, o) end
+		elseif o.kind == "services" then table.insert(out, o)
 		else
 			local pr = M.product_for(oid)
 			if pr and pr.live and not pr.retired then table.insert(out, o) end
@@ -83,7 +91,7 @@ function M.spec_pick()
 		w[c] = (w[c] or 0) + 3
 	end
 	local list = {}
-	for _, c in ipairs(E.CATEGORIES) do table.insert(list, { c.id, (w[c.id] or 0) + 1 }) end
+	for _, c in ipairs(E.cats_for(S.co and S.co.sector)) do table.insert(list, { c.id, (w[c.id] or 0) + 1 }) end
 	return U.wpick(list)
 end
 -- 0.5.5: a slate of engineers covers every practice you sell, most where delivery is short, plus a
@@ -100,7 +108,7 @@ function M.spec_slate(n)
 	local gap = {}
 	for _, c in ipairs(cats) do gap[c] = 0 end
 	for _, k in ipairs(co.contracts) do
-		if k.kind == "services" and k.left > 0 then local c = D.offering(k.oid).cat; if gap[c] then gap[c] = gap[c] + (k.fte or 0) end end
+		if k.kind ~= "product" and k.left > 0 then local c = D.offering(k.oid).cat; if gap[c] then gap[c] = gap[c] + M.crew(k) end end
 	end
 	for _, s in ipairs(co.staff) do if s.role == "eng" and s.assign == "delivery" and s.spec and gap[s.spec] then gap[s.spec] = gap[s.spec] - 1 end end
 	local out = {}
@@ -115,7 +123,7 @@ function M.spec_slate(n)
 		table.insert(out, U.wpick(w))
 	end
 	local all = {}
-	for _, c in ipairs(E.CATEGORIES) do if not seen[c.id] then table.insert(all, c.id) end end
+	for _, c in ipairs(E.cats_for(co.sector)) do if not seen[c.id] then table.insert(all, c.id) end end
 	for _ = 1, others do table.insert(out, #all > 0 and all[math.random(#all)] or cats[math.random(#cats)]) end
 	return out
 end
@@ -143,7 +151,7 @@ function M.candidates(role, source, n, city)
 	if slate then
 		-- grouped by practice, best first within each
 		local order = {}
-		for i, c in ipairs(E.CATEGORIES) do order[c.id] = i end
+		for i, c in ipairs(E.cats_for(S.co and S.co.sector)) do order[c.id] = i end
 		table.sort(out, function(a, b)
 			if a.spec ~= b.spec then return (order[a.spec] or 99) < (order[b.spec] or 99) end
 			return a.talent > b.talent
@@ -161,7 +169,7 @@ function M.hire(c)
 		local pr = nil
 		for _, p in ipairs(co.products) do if not p.retired then pr = p end end
 		local svc = false
-		for _, oid in ipairs(co.offerings) do if D.offering(oid).kind == "services" then svc = true end end
+		for _, oid in ipairs(co.offerings) do if D.offering(oid).kind ~= "product" then svc = true end end
 		s.assign = (svc and M.delivery_need() > M.delivery_capacity()) and "delivery" or (pr and pr.id) or "delivery"
 	end
 	table.insert(co.staff, s)
@@ -186,7 +194,7 @@ function M.staff_of(role)
 	for _, s in ipairs(S.co.staff) do if s.role == role then table.insert(out, s) end end
 	return out
 end
-function M.seats() return D.OFFICES[S.co.office].seats end
+function M.seats() return D.OFFICES[S.co.office].seats + IND().seats() end
 function M.payroll_year()
 	return U.sum(S.co.staff, function(s) return s.salary end) * 1.12 + S.co.founder_salary
 end
@@ -201,8 +209,15 @@ function M.delivery_capacity()
 end
 function M.delivery_need()
 	local n = 0
-	for _, k in ipairs(S.co.contracts) do if k.kind == "services" and k.left > 0 then n = n + k.fte end end
+	for _, k in ipairs(S.co.contracts) do if k.left > 0 then n = n + M.crew(k) end end
 	return n
+end
+-- people a contract needs: services name their engineers; supply and projects need crews (0.7.0)
+function M.crew(k)
+	if k.kind == "services" then return k.fte or 0 end
+	if k.kind == "product" then return 0 end
+	k.crew = k.crew or IND().crew(k)
+	return k.crew
 end
 function M.delivery_quality()
 	local t, n = 0, 0
@@ -224,7 +239,11 @@ function M.pm_cover()
 	return p_cov, d_cov, #pms > 0 and tal / #pms or 0
 end
 -- a contract's yearly value
-function M.acv(k) return k.kind == "services" and k.fee * 12 or k.sub end
+function M.acv(k)
+	if k.kind == "services" then return k.fee * 12 end
+	if k.kind == "project" then return (k.total or 0) * 12 / math.max(1, k.months) end
+	return k.sub or 0
+end
 local function best(role)
 	local b = 0
 	for _, s in ipairs(S.co.staff) do if s.role == role then b = math.max(b, s.talent) end end
@@ -343,7 +362,7 @@ local function pick_client(bigness, city)
 	local w = { sme = 30, mid = 30, large = 10 + bigness * 0.5, ent = 2 + bigness * 0.35 }
 	local pool = {}
 	for _, c in ipairs(S.clients) do
-		if c.status ~= "client" and (not city or c.city == city) then
+		if c.status ~= "client" and (not city or c.city == city) and IND().buyer(c) then
 			local busy = false
 			for _, d in ipairs(S.co and S.co.deals or {}) do if d.client == c.id then busy = true end end
 			if not busy then table.insert(pool, { c, w[c.size] }) end
@@ -357,6 +376,7 @@ end
 -- Big clients start an unknown vendor on a pilot: the size grows with your credibility.
 function M.part_value(client, oid, scale)
 	local o = D.offering(oid)
+	if o.sector then return IND().part_value(client, o, scale, M.credibility()) end
 	local sz = D.size(client.size)
 	local r = E.r(S.econ)
 	local city = D.city(client.city)
@@ -386,11 +406,13 @@ function M.stitch(parts)
 	return math.min(0.36, links * 0.12), links
 end
 function M.price_deal(d)
-	local acv = 0
-	for _, pt in ipairs(d.parts) do acv = acv + pt.acv end
+	local acv, tcv = 0, 0
+	-- each part runs for its own term in the other sectors (a 25-year power contract next to a 3-year O&M one)
+	for _, pt in ipairs(d.parts) do acv = acv + pt.acv; tcv = tcv + pt.acv * (pt.months or d.months) / 12 end
 	d.prem = M.stitch(d.parts)
-	d.acv = acv * (1 + d.prem) * (1 - (d.disc or 0))
-	d.tcv = U.round(d.acv * d.months / 12, 1)
+	local f = (1 + d.prem) * (1 - (d.disc or 0))
+	d.acv = acv * f
+	d.tcv = U.round(tcv * f, 1)
 	-- the lead part's numbers, for older screens
 	local lead = d.parts[1]
 	d.fte, d.fee, d.sub = lead.fte, lead.fee, lead.sub
@@ -398,16 +420,22 @@ end
 -- a new deal. source: outbound | inbound | referral | rolodex | upsell | renewal | si
 function M.new_deal(client, oid, source, contact, stage)
 	local co = S.co
+	-- 0.7.0: a client only buys what its kind buys (a bank doesn't buy drones)
+	oid = IND().fit_offering(client, oid) or oid
 	local o = D.offering(oid)
 	local d = { id = nid("d"), client = client.id, oid = oid, kind = o.kind, source = source, stage = stage or 1, prog = 0,
 		heat = U.irnd(45, 75), owner = "you", age = 0, created = S.q, worked = S.q }
 	d.parts = { M.part_value(client, oid) }
 	-- big clients run multi-year RFPs, often for a joined-up platform rather than one product
-	d.months = 12
+	d.months = d.parts[1].months or 12
+	if o.sector then
+		d.tender = U.chance(IND().tender_chance(client, o)) or nil
+		if o.gate == "trials" then d.gate = "trials" end
+	end
 	local rfp = D.RFP[client.size]
 	if rfp and source ~= "upsell" and source ~= "renewal" and U.chance(rfp[1] * (client.flagship and 1.3 or 1)) then
 		d.rfp = true
-		d.months = U.irnd(rfp[2] / 6, rfp[3] / 6) * 6
+		if not o.sector then d.months = U.irnd(rfp[2] / 6, rfp[3] / 6) * 6 end
 		d.ask = { oid }
 		local links = D.links_of(oid)
 		local extra = client.size == "ent" and U.irnd(1, 2) or U.irnd(0, 1)
@@ -539,6 +567,11 @@ function M.need(d)
 	local n = 50 * sz.diff
 	if d.rfp then n = n * 1.35 end
 	if d.parts and #d.parts > 1 then n = n * (1 + 0.15 * (#d.parts - 1)) end
+	-- tenders take longer, big-ticket orders longer still; emergency buying is fast
+	if d.tender then n = n * 1.15 end
+	local tcv = tonumber(d.tcv) or 0
+	if tcv > 5000 and D.offering(d.oid).sector then n = n * (1 + 0.12 * math.log10(tcv / 5000)) end
+	if d.emergency then n = n * 0.5 end
 	return n
 end
 function M.client_of(d) return W.client(d.client) end
@@ -546,13 +579,20 @@ function M.skips_rfp(d) return M.client_of(d).size == "sme" and not d.rfp end
 
 -- push a deal forward by pts; returns stage-change text or nil
 function M.advance(d, pts, by_you)
-	if d.stage >= 6 or d.ready then return nil end
+	if d.stage >= 6 or d.ready or d.trial or (d.frozen and d.frozen > S.q) then return nil end
 	d.prog = d.prog + pts
 	d.heat = U.clamp(d.heat + (by_you and 12 or 5), 0, 100)
 	d.worked = S.q
 	local msg
 	while d.prog >= M.need(d) and not d.ready do
 		d.prog = d.prog - M.need(d)
+		if d.stage == 5 and d.gate == "trials" and not d.trial_ok then
+			-- the kit goes into field trials this quarter (game/industry.lua decides the result)
+			d.trial = S.q
+			d.prog = 0
+			msg = "into field trials"
+			break
+		end
 		if d.stage == 5 then
 			d.ready = true
 			d.prog = 0
@@ -610,13 +650,23 @@ function M.win_chance(d, price, terms)
 		p = p + (M.deal_capability(d) >= 55 and 0.03 or -0.04) * links
 	end
 	p = p + M.exec_bonus("cro") * 0.04
+	-- 0.7.0: a lowest-price tender cares less who you know and more what you charge
+	if d.tender then
+		p = p - (c and (c.rel - 40) / 500 or 0) - 0.04
+		p = p + ({ [-1] = 0.1, [0] = 0, [1] = -0.17 })[price or 0]
+	end
+	if d.emergency then p = p + 0.08 end
+	if IND().cross_note(d.oid) then p = p + 0.05 end
 	-- big companies are wary of small, unknown vendors
 	local pen = ({ sme = 0, mid = 0.03, large = 0.1, ent = 0.18 })[cl.size]
 	p = p - pen * (1 - math.min(1, (S.co.brand + S.player.reputation) / 80))
 	return U.clamp(p, 0.08, 0.93)
 end
 -- the client's default payment terms (months)
-function M.default_net(cl) return math.min(3, D.size(cl.size).net + (cl.ind == "psu" and 1 or 0)) end
+function M.default_net(cl)
+	if cl.net and S.co and S.co.sector ~= "it" then return math.min(6, cl.net) end
+	return math.min(3, D.size(cl.size).net + (cl.ind == "psu" and 1 or 0))
+end
 
 -- close a ready deal with the chosen price (-1 discount, 0 list, 1 premium) and terms (theirs | net30 | advance)
 function M.close(d, price, terms)
@@ -642,22 +692,32 @@ function M.close(d, price, terms)
 	local share = (1 + (d.prem or 0)) * (1 - (d.disc or 0)) * mult
 	local k, total = nil, 0
 	for i, pt in ipairs(parts) do
+		local km = pt.months or d.months
 		local kk = { id = nid("k"), client = d.client, contact = d.contact, oid = pt.oid, kind = pt.kind, start = S.month,
-			months = d.months, left = d.months, net = net, adv = adv, sat = 65, renewals = 0,
+			months = km, left = km, net = net, adv = adv, sat = 65, renewals = 0,
 			by = d.by or "you", city = d.city or cl.city, source = d.source, closer = d.owner,
 			bundle = #parts > 1 and d.id or nil, si = d.si, rfp = d.rfp }
 		if pt.kind == "services" then
 			kk.fee = U.round(pt.fee * share, 1); kk.fte = pt.fte; kk.rate = pt.rate
+		elseif pt.kind == "recurring" then
+			kk.units = pt.units; kk.uprice = pt.uprice; kk.sub = U.round(pt.sub * share, 1); kk.billing = "monthly"
+		elseif pt.kind == "project" then
+			kk.units = pt.units; kk.uprice = pt.uprice; kk.total = U.round(pt.total * share, 1); kk.done = 0; kk.age = 0
 		else
 			kk.sub = U.round(pt.sub * share, 1); kk.lic = pt.lic
 			kk.billing = (adv > 0 or cl.size == "sme") and "annual" or "quarterly"
 		end
-		kk.tcv = M.acv(kk) * kk.months / 12
+		if pt.kind == "recurring" or pt.kind == "project" then
+			kk.crew = IND().crew(kk)
+			-- a drug's process is transferred and validated before commercial batches pay in full
+			if D.offering(pt.oid).gate == "qualification" then kk.qual = U.irnd(6, 12) end
+		end
+		kk.tcv = kk.kind == "project" and kk.total or M.acv(kk) * kk.months / 12
 		total = total + kk.tcv
 		table.insert(co.contracts, kk)
 		if i == 1 then k = kk end
 		if i > 1 then
-			if adv > 0 and kk.kind == "services" then M.invoice(kk, kk.tcv * adv, S.month, 0, "Advance") end
+			if adv > 0 and (kk.kind == "services" or kk.kind == "project") then M.invoice(kk, kk.tcv * adv, S.month, 0, "Advance") end
 			if kk.kind == "product" and kk.billing == "annual" then M.invoice(kk, kk.sub, S.month, kk.net, "Licences, year 1") end
 		end
 	end
@@ -671,7 +731,7 @@ function M.close(d, price, terms)
 		city = k.city, source = k.source, closer = d.owner, si = d.si })
 	if #co.wins > 300 then table.remove(co.wins, 1) end
 	cl.status = "client"; cl.since = cl.since or S.q
-	if not d.si then
+	if not d.si and IND().is_it() then
 		-- 0.5.6: only a new account matters to an SI, and only the services in it (licences are work for them)
 		local svc, all = 0, 0
 		for _, pt in ipairs(parts) do
@@ -700,7 +760,7 @@ function M.close(d, price, terms)
 	if total >= 1000 then sim().milestone("big_deal") end
 	if total >= 10000 then sim().milestone("mega_deal") end
 	-- an advance is invoiced at signing; annual subscriptions are invoiced up front
-	if adv > 0 and k.kind == "services" then M.invoice(k, k.tcv * adv, S.month, 0, "Advance") end
+	if adv > 0 and (k.kind == "services" or k.kind == "project") then M.invoice(k, k.tcv * adv, S.month, 0, "Advance") end
 	if k.kind == "product" and k.billing == "annual" then M.invoice(k, k.sub, S.month, k.net, "Licences, year 1") end
 	-- sales incentive (4% of the first year) for a salesperson who owned it
 	if d.owner ~= "you" then
@@ -800,7 +860,8 @@ end
 function M.credit_limit()
 	local tot = M.receivables()
 	local rev = S.co.runrate or 0
-	return math.max(0, tot * 0.6 + rev * 0.05)
+	-- 0.7.0: and against the plants you've paid for (project finance)
+	return math.max(0, tot * 0.6 + rev * 0.05 + IND().book() * 0.7)
 end
 function M.borrow(amount)
 	amount = math.min(amount, M.credit_limit() - S.co.loan)
@@ -816,7 +877,7 @@ end
 
 ------------------------------------------------------------------ the quarter
 local function new_mis()
-	return { rev = 0, rev_svc = 0, rev_prd = 0, cogs = 0, staff = 0, rent = 0, tools = 0, mkt = 0, other = 0, fin = 0, tax = 0,
+	return { rev = 0, rev_svc = 0, rev_prd = 0, rev_rec = 0, rev_prj = 0, capex = 0, cogs = 0, staff = 0, rent = 0, tools = 0, mkt = 0, other = 0, fin = 0, tax = 0,
 		collect = 0, paid_out = 0, funding = 0 }
 end
 M.new_mis = new_mis
@@ -847,6 +908,17 @@ local function month(rep)
 	local fill = need > 0 and math.min(1, cap / need) or 1
 	local q = M.delivery_quality()
 	local cover = M.csm_books()
+	-- 0.7.0: what the plants can deliver this month, by kind of plant
+	local ind = IND()
+	local covs = {}
+	local function cov_of(aid)
+		if not aid then return 1 end
+		if covs[aid] == nil then covs[aid] = ind.coverage(aid) end
+		return covs[aid]
+	end
+	local sec = co.sector or "it"
+	local cg = ind.COGS[sec] or ind.COGS.defence
+	local curtail = sec == "energy" and (ind.sxs("energy").curtail_q or -1) == S.q
 	for _, k in ipairs(co.contracts) do
 		local csm = cover[k.client]
 		local care = csm and (6 + csm.talent / 8) * (csm.ramp or 1) * (1 + 0.3 * M.exec_bonus("cco")) or 0
@@ -869,6 +941,46 @@ local function month(rep)
 				-- satisfaction: staffing and quality
 				local target = 35 + fill * 30 + (q - 45) * 0.5 + care
 				k.sat = U.clamp(k.sat + (target - k.sat) * 0.12, 0, 100)
+			elseif k.kind == "recurring" then
+				-- supply by the unit: power, racks, batches, seats. Plants must be up to deliver.
+				local o = D.offering(k.oid)
+				local cv = cov_of(o.asset)
+				if curtail and o.asset == "solar_farm" then cv = cv * 0.8 end
+				local part = (k.qual and k.qual > 0) and 0.25 or 1
+				local rec = k.sub / 12 * cv * part
+				co.mis.rev = co.mis.rev + rec; co.mis.rev_rec = (co.mis.rev_rec or 0) + rec
+				local cost = rec * (o.cogs or (o.asset and cg.recurring or cg.soft))
+				co.mis.cogs = co.mis.cogs + cost
+				co.mis.rec_gm = (co.mis.rec_gm or 0) + rec - cost
+				co.cash = co.cash - cost; co.mis.paid_out = co.mis.paid_out + cost
+				if rec > 0 then M.invoice(k, rec, m, k.net, (k.qual and k.qual > 0) and ("Validation batches, " .. U.mname(m)) or (o.name .. ", " .. U.mname(m))) end
+				if k.qual and k.qual > 0 then k.qual = k.qual - 1 end
+				local target = 40 + cv * 25 + (q - 45) * 0.4 + fill * 12 + care
+				k.sat = U.clamp(k.sat + (target - k.sat) * 0.1, 0, 100)
+			elseif k.kind == "project" then
+				-- a project is billed as it's built; short crews or a missing plant slow it down
+				local o = D.offering(k.oid)
+				local eff = math.min(fill, cov_of(o.asset))
+				local step = math.max(0, math.min(eff, k.months - (k.done or 0)))
+				k.done = (k.done or 0) + step
+				k.age = (k.age or 0) + 1
+				local rec = k.total / k.months * step
+				co.mis.rev = co.mis.rev + rec; co.mis.rev_prj = (co.mis.rev_prj or 0) + rec
+				local cost = rec * (o.cogs or cg.project)
+				co.mis.cogs = co.mis.cogs + cost
+				co.cash = co.cash - cost; co.mis.paid_out = co.mis.paid_out + cost
+				local billed = rec * (1 - k.adv)
+				if billed > 0 then M.invoice(k, billed, m, k.net, o.name .. ", " .. U.mname(m)) end
+				-- very late: liquidated damages
+				if not k.ld and k.age > k.months * 1.3 + 1 then
+					k.ld = true
+					local ld = U.round(k.total * 0.05, 1)
+					pay(ld, "other")
+					rep.alerts = rep.alerts or {}
+					table.insert(rep.alerts, W.client(k.client).name .. " charges " .. U.money(ld) .. " for the late " .. o.name:lower() .. ".")
+				end
+				local target = 35 + eff * 35 + (q - 45) * 0.5 + care - (k.age > k.months and 15 or 0)
+				k.sat = U.clamp(k.sat + (target - k.sat) * 0.12, 0, 100)
 			else
 				local pr = M.product_for(k.oid)
 				local rec = k.sub / 12
@@ -882,9 +994,16 @@ local function month(rep)
 				if pr and pr.retired then target = 25 end
 				k.sat = U.clamp(k.sat + (target - k.sat) * 0.1, 0, 100)
 			end
-			k.left = k.left - 1
+			if k.kind == "project" then
+				k.left = (k.done or 0) >= k.months - 0.01 and 0 or math.max(1, math.ceil(k.months - k.done))
+			else
+				k.left = k.left - 1
+			end
 		end
 	end
+	-- plants cost money to run whether or not they're full
+	local upkeep = ind.upkeep_month(co)
+	if upkeep > 0 then pay(upkeep, "cogs") end
 	-- collections
 	for _, i in ipairs(co.invoices) do
 		if not i.paid and i.pay <= m then
@@ -1002,8 +1121,8 @@ local function staff_work(rep)
 			end
 		end
 	end
-	-- systems integrators bring their deals
-	require(PARTNERS_MOD).quarter(rep)
+	-- systems integrators bring their deals (IT only)
+	if IND().is_it() then require(PARTNERS_MOD).quarter(rep) end
 	-- finance staff chase overdue money
 	local fin = best("fin")
 	if fin > 0 then
@@ -1017,9 +1136,10 @@ local function cool_deals(rep)
 	for i = #co.deals, 1, -1 do
 		local d = co.deals[i]
 		d.age = d.age + 1
-		if d.worked < S.q then d.heat = d.heat - (d.stage <= 1 and 20 or d.stage <= 2 and 13 or 9) end
+		local paused = d.trial or (d.frozen and d.frozen > S.q)
+		if d.worked < S.q and not paused then d.heat = d.heat - (d.stage <= 1 and 20 or d.stage <= 2 and 13 or 9) end
 		-- a keen client runs its own process: evaluations, approvals, procurement
-		if d.heat >= 50 and not d.ready and d.stage >= 2 then M.advance(d, 14, false) end
+		if d.heat >= 50 and not d.ready and d.stage >= 2 and not paused then M.advance(d, 14, false) end
 		if d.heat <= 0 then
 			table.remove(co.deals, i)
 			local cl = W.client(d.client)
@@ -1058,6 +1178,12 @@ function M.renew_chance(k, cover)
 		if pr and pr.retired then return 0 end
 		if pr then p = p + U.clamp(M.edge(pr), -30, 20) / 200 end
 	end
+	if k.kind == "recurring" then
+		local o = D.offering(k.oid)
+		-- a plant on a long contract is hard to replace; GPUs in an AI winter are easy to drop
+		if o.asset then p = p + 0.08 end
+		if o.practice == "gpu" and (IND().sxs("dc").winter_q or -1) > S.q then p = p - 0.25 end
+	end
 	return U.clamp(p * E.r(S.econ).close ^ 0.5, 0.05, 0.95)
 end
 local function contracts_review(rep)
@@ -1068,14 +1194,30 @@ local function contracts_review(rep)
 		local cl = W.client(k.client)
 		local gone = false
 		local csm = cover[k.client]
-		-- a product that keeps failing them: a CSM can usually hold the line
-		if k.kind == "product" and k.left > 0 and k.sat < 30 and U.chance(csm and 0.08 or 0.25) then
+		if k.dead then
+			-- ended by an event (an airline collapse, a failed drug trial)
+			gone = true
+			rep.ended = (rep.ended or 0) + 1
+		elseif k.kind == "project" and k.left <= 0 then
+			-- delivered: no renewal, but a happy client orders again
+			gone = true
+			rep.completed = (rep.completed or 0) + 1
+			W.news(S.co.name .. " delivers " .. cl.name .. "'s " .. D.offering(k.oid).name:lower() .. ".", "good")
+			if k.sat >= 60 and U.chance(0.2 + k.sat / 400) then
+				M.new_deal(cl, k.oid, "upsell", k.contact and W.contact(k.contact), 3)
+				rep.upsell = (rep.upsell or 0) + 1
+			end
+		elseif k.kind == "project" then
+			happy_client(k, cl, rep)
+		-- a product (or a supply contract) that keeps failing them: a CSM can usually hold the line
+		elseif (k.kind == "product" or k.kind == "recurring") and k.left > 0 and k.sat < (k.kind == "recurring" and 25 or 30) and U.chance(csm and 0.08 or 0.25) then
 			gone = true
 			rep.churned = (rep.churned or 0) + 1
-			W.news(cl.name .. " cancels its " .. D.offering(k.oid).name .. " subscription.", "bad")
+			W.news(cl.name .. " cancels its " .. D.offering(k.oid).name .. (k.kind == "recurring" and " contract." or " subscription."), "bad")
 		elseif k.left <= 0 then
 			if U.chance(M.renew_chance(k, cover)) then
-				k.left = 12; k.renewals = k.renewals + 1
+				-- the other sectors renew for another full term
+				k.left = D.offering(k.oid).sector and k.months or 12; k.renewals = k.renewals + 1
 				-- a renewal with someone minding the account usually comes with a small uplift
 				local up = csm and 1.05 or 1
 				if k.kind == "services" then k.fee = U.round(k.fee * up, 1) else k.sub = U.round(k.sub * up, 1) end
@@ -1213,12 +1355,19 @@ function M.valuation()
 	local rr = (co.mis_last and co.mis_last.rev or 0) * 4
 	co.runrate = rr
 	local prd = (co.mis_last and co.mis_last.rev_prd or 0) * 4
-	local svc = rr - prd
+	-- 0.7.0: long supply contracts are valued well, one-off projects poorly
+	local rec = (co.mis_last and co.mis_last.rev_rec or 0) * 4
+	local prj = (co.mis_last and co.mis_last.rev_prj or 0) * 4
+	local svc = math.max(0, rr - prd - rec - prj)
 	local yoy = 0
 	if #h >= 5 and h[#h - 4].rev > 0 then yoy = (h[#h].rev / h[#h - 4].rev) - 1 end
 	local g = 1 + U.clamp(yoy, -0.5, 2) * 0.6
 	local m = S.econ.multiple
-	local v = (prd * m + svc * m * 0.32) * g
+	-- supply is valued on what it keeps after its costs (resold power is worth far less than a power plant's own)
+	local rec_gm = co.mis_last and co.mis_last.rec_gm and co.mis_last.rec_gm * 4 or rec * 0.8
+	local v = (prd * m + rec_gm * m * 0.75 + svc * m * 0.32 + prj * m * 0.18) * g
+	-- plants are worth at least most of what they cost; what's borrowed against them isn't yours
+	v = math.max(v, IND().book() * 0.9) - (co.loan or 0) * (co.sector ~= "it" and 1 or 0)
 	-- before revenue: what the product and team look like
 	local floor = 0
 	for _, pr in ipairs(co.products) do if not pr.retired then floor = floor + 150 + pr.dev * 3 + pr.quality * 6 end end
@@ -1232,6 +1381,8 @@ function M.quarter_end(rep)
 	rep.biz = true
 	staff_work(rep)
 	for _ = 1, 3 do month(rep) end
+	-- plants being built, approvals, field trials, sector events (game/industry.lua)
+	IND().quarter(rep)
 	-- tax on profits, paid quarterly
 	local mis = co.mis
 	local ebitda = mis.rev - mis.cogs - (mis.staff_accrued or 0) - mis.rent - mis.tools - mis.mkt - mis.other

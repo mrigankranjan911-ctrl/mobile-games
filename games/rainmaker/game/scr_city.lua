@@ -9,6 +9,7 @@ local F = require("game.fund")
 local W = require("game.world")
 local D = require("game.data")
 local U = require("game.util")
+local IND = require("game.industry")
 local R = require("game.romance")
 local L = require("game.life")
 local C, FT = ui.COL, ui.FONT
@@ -28,7 +29,7 @@ local function hire_list(cands, role, show)
 	for i, c in ipairs(cands) do
 		if not show or c.spec == show then
 			local sub = c.exec and (D.trait(c.trait).name .. " · talent " .. c.talent .. " · " .. U.money(c.salary) .. "/yr · " .. D.trait(c.trait).text)
-				or ((c.spec and (E.cat(c.spec).name .. " · ") or "") .. D.LEVEL_NAME[c.level] .. " " .. D.ROLES[c.role].name .. " · talent " .. c.talent .. " · " .. U.money(c.salary) .. "/yr")
+				or ((c.spec and (E.cat(c.spec).name .. " · ") or "") .. D.LEVEL_NAME[c.level] .. " " .. IND.role_name(c.role) .. " · talent " .. c.talent .. " · " .. U.money(c.salary) .. "/yr")
 			table.insert(list, { label = c.name, who = c.name, pt = c.pt, sub = sub,
 				enabled = not full,
 				fn = function()
@@ -37,7 +38,7 @@ local function hire_list(cands, role, show)
 					table.remove(cands, i)
 					app.save()
 					ui.sfx("good")
-					sim.toast(c.name .. " joins as " .. D.ROLES[c.role].name .. ".", "good")
+					sim.toast(c.name .. " joins as " .. IND.role_name(c.role) .. ".", "good")
 					if #cands > 0 then hire_list(cands, role, show) end
 				end })
 		end
@@ -50,7 +51,7 @@ local function hire_list(cands, role, show)
 		table.insert(buttons, { "Showing: " .. (show and E.cat(show).name or "every practice") .. " · tap to change", function() hire_list(cands, role, nxt) end, style = "secondary" })
 	end
 	table.insert(buttons, { "Done" })
-	app.popup({ title = D.ROLES[role].exec and D.ROLES[role].name or ("Candidates: " .. D.ROLES[role].plural), text = D.ROLES[role].exec and (D.EXEC_JOB[role] .. "\nPick one; the other two go back to the search firm.") or full and "Your office is full. Move to a bigger one from the Company tab first." or
+	app.popup({ title = D.ROLES[role].exec and D.ROLES[role].name or ("Candidates: " .. IND.role_plural(role)), text = D.ROLES[role].exec and (D.EXEC_JOB[role] .. "\nPick one; the other two go back to the search firm.") or full and "Your office is full. Move to a bigger one from the Company tab first." or
 		("Payroll now " .. U.money(B.payroll_year()) .. " a year. Cash " .. U.money(st.co.cash) .. "."), list = list, buttons = buttons })
 end
 M.hire_list = hire_list
@@ -355,7 +356,7 @@ app.screens.report = function()
 		if rep.referrals then table.insert(s, { rep.referrals .. " referral" .. (rep.referrals > 1 and "s" or "") .. " from happy clients.", C.good }) end
 		if rep.upsell then table.insert(s, { rep.upsell .. " client" .. (rep.upsell > 1 and "s want" or " wants") .. " to buy more.", C.good }) end
 		if rep.renewals then table.insert(s, { rep.renewals .. " contract" .. (rep.renewals > 1 and "s are" or " is") .. " up for renewal.", C.text }) end
-		if rep.renewed then table.insert(s, { rep.renewed .. " contract" .. (rep.renewed > 1 and "s" or "") .. " renewed for another year.", C.good }) end
+		if rep.renewed then table.insert(s, { rep.renewed .. " contract" .. (rep.renewed > 1 and "s" or "") .. " renewed.", C.good }) end
 		if rep.ended then table.insert(s, { rep.ended .. " client" .. (rep.ended > 1 and "s" or "") .. " walked away at renewal." .. (#B.staff_of("csm") == 0 and " A Customer Success Manager would keep most of them." or ""), C.warn }) end
 		if rep.resigned then table.insert(s, { "Resigned, serving a quarter's notice: " .. table.concat(rep.resigned, ", ") .. ". Talk to them on the Team tab.", C.warn }) end
 		if rep.churned then table.insert(s, { rep.churned .. " customer" .. (rep.churned > 1 and "s" or "") .. " cancelled.", C.bad }) end
@@ -375,6 +376,16 @@ app.screens.report = function()
 		if nrec > 0 then table.insert(s, { nrec .. " decision" .. (nrec > 1 and "s" or "") .. " from your leaders wait for you (Team tab).", C.info }) end
 		for _, a in ipairs(rep.alerts or {}) do table.insert(s, { a, C.bad }) end
 		if #s > 0 then card("Sales and people", s) end
+		-- 0.7.0: plants, approvals, trials, finished projects and the sector's news
+		local px = {}
+		for _, n in ipairs(rep.built or {}) do table.insert(px, { "Your " .. n:lower() .. " is up and running.", C.good }) end
+		for _, n in ipairs(rep.approvals or {}) do table.insert(px, { "Approved to sell " .. n .. ".", C.good }) end
+		for _, t in ipairs(rep.trials or {}) do
+			table.insert(px, { (t.ok and "Passed" or "Failed") .. " field trials for " .. t.name .. " (" .. t.what .. ")" .. (t.ok and ": ready to close." or ". A stronger team improves the odds next time."), t.ok and C.good or C.bad })
+		end
+		if rep.completed then table.insert(px, { rep.completed .. " project" .. (rep.completed > 1 and "s" or "") .. " delivered.", C.good }) end
+		for _, e in ipairs(rep.sx_events or {}) do table.insert(px, { e.t, e.k == "bad" and C.bad or e.k == "good" and C.good or C.info }) end
+		if #px > 0 then card("Plants, projects and the market", px, C.info) end
 	end
 	-- 0.6.0: the owner's desk: your CEO, offers, the listing, the board, the handover, your other companies
 	local LT = require("game.late")
@@ -404,6 +415,10 @@ app.screens.report = function()
 		local m = sb.rep.mis or {}
 		table.insert(o, { sb.name .. ": revenue " .. U.money(m.rev or 0) .. ", EBITDA " .. U.money(m.ebitda or 0) .. ", cash " .. U.money(sb.cash or 0) ..
 			(sb.decisions > 0 and (" · " .. sb.decisions .. " decision" .. (sb.decisions > 1 and "s" or "")) or "") .. (sb.offers > 0 and " · offers waiting" or "") .. ".", (m.ebitda or 0) >= 0 and C.text or C.warn })
+		for _, n in ipairs(sb.rep.built or {}) do table.insert(o, { sb.name .. ": the " .. n:lower() .. " is up and running.", C.good }) end
+		for _, t in ipairs(sb.rep.trials or {}) do table.insert(o, { sb.name .. ": " .. (t.ok and "passed" or "failed") .. " field trials for " .. t.name .. ".", t.ok and C.good or C.bad }) end
+		for _, e in ipairs(sb.rep.sx_events or {}) do table.insert(o, { sb.name .. ": " .. e.t, e.k == "bad" and C.bad or e.k == "good" and C.good or C.info }) end
+		for _, a in ipairs(sb.rep.alerts or {}) do table.insert(o, { sb.name .. ": " .. a, C.bad }) end
 	end
 	if #o > 0 then card("Owner's desk", o, C.gold) end
 	if rep.folded then card("The end of " .. rep.folded, { { "You couldn't make payroll. The company has folded. You can go back to a job, or save up and try again.", C.bad } }, C.bad) end

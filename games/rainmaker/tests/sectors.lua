@@ -20,8 +20,8 @@ for _, s in ipairs(X.LIST) do
 	for _, o in ipairs(s.offerings) do
 		check(not seen[o.id], "unique id " .. o.id)
 		seen[o.id] = s.id
-		check(pr[o.cat], o.id .. ": practice " .. tostring(o.cat))
-		pr[o.cat] = (pr[o.cat] or 0) + 1
+		check(pr[o.practice], o.id .. ": practice " .. tostring(o.practice))
+		pr[o.practice] = (pr[o.practice] or 0) + 1
 		check(o.kind == "services" or o.kind == "recurring" or o.kind == "project", o.id .. ": kind")
 		check(o.price[1] > 0 and o.price[1] <= o.price[2], o.id .. ": price range")
 		check(o.kind == "services" or o.unit, o.id .. ": unit")

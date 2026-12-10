@@ -10,6 +10,7 @@ local SIM_MOD = "game.sim"
 local function sim() return require(SIM_MOD) end
 local function S() return sim().state() end
 local BIZ_MOD, FUND_MOD = "game.biz", "game.fund"     -- lazy: biz requires this module
+local IND_MOD = "game.industry"
 local function B() return require(BIZ_MOD) end
 
 ------------------------------------------------------------------ hiring
@@ -96,7 +97,7 @@ function M.staff_engineers(rep)
 	local need = b.delivery_need()
 	local pneed = {}
 	for _, k in ipairs(co.contracts) do
-		if k.kind == "services" and k.left > 0 then local c = D.offering(k.oid).cat; pneed[c] = (pneed[c] or 0) + (k.fte or 0) end
+		if k.kind ~= "product" and k.left > 0 then local c = D.offering(k.oid).cat; pneed[c] = (pneed[c] or 0) + b.crew(k) end
 	end
 	local function take(pred)
 		for i, s in ipairs(free) do if pred(s) then return table.remove(free, i) end end
@@ -204,7 +205,7 @@ function M.before_work(rep)
 			for _ = 1, U.poisson((0.6 + 1.4 * e) * (tr.deals or 1)) do
 				local pool = {}
 				for _, cl in ipairs(S().clients) do
-					if (cl.size == "large" or cl.size == "ent") and cl.status ~= "client" and b.presence(cl.city) then
+					if (cl.size == "large" or cl.size == "ent") and cl.status ~= "client" and b.presence(cl.city) and require(IND_MOD).buyer(cl) then
 						local busy = false
 						for _, d in ipairs(co.deals) do if d.client == cl.id then busy = true end end
 						if not busy then table.insert(pool, cl) end
@@ -321,9 +322,9 @@ function M.after(rep)
 			-- which practice the signed work is in, against the engineers who know it
 			local need, have = {}, {}
 			for _, k in ipairs(co.contracts) do
-				if k.kind == "services" and k.left > 0 then
+				if k.kind ~= "product" and k.left > 0 then
 					local c = D.offering(k.oid).cat
-					need[c] = (need[c] or 0) + (k.fte or 0)
+					need[c] = (need[c] or 0) + b.crew(k)
 				end
 			end
 			for _, st in ipairs(b.staff_of("eng")) do if st.assign == "delivery" and st.spec then have[st.spec] = (have[st.spec] or 0) + 1 end end

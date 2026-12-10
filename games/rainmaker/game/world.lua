@@ -18,6 +18,7 @@ function M.face(cats, sex, city)
 end
 
 local S   -- the game state (set by sim)
+local IND_MOD = "game.industry"   -- lazy: it requires this module
 function M.bind(st) S = st end
 
 local function nid(prefix)
@@ -107,7 +108,10 @@ function M.meet_client_contact(client, rel)
 	local have = {}
 	for _, c in ipairs(S.contacts) do if c.company == client.id then have[c.title] = true end end
 	local free = {}
-	for _, t in ipairs(TITLES[client.size]) do if not have[t] then table.insert(free, t) end end
+	-- 0.7.0: a defence ministry or a power company has its own kinds of people
+	local titles = TITLES[client.size]
+	if client.sx_made then titles = require(IND_MOD).client_title(client) or titles end
+	for _, t in ipairs(titles) do if not have[t] then table.insert(free, t) end end
 	if #free == 0 then return nil end
 	local sex = U.chance(client.flagship and 0.36 or 0.24) and "f" or "m"
 	local gl = M.abroad(client.city)

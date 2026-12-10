@@ -6,6 +6,7 @@ local D = require("game.data")
 local W = require("game.world")
 local M = {}
 local SIM_MOD, BIZ_MOD, CXO_MOD = "game.sim", "game.biz", "game.cxo"
+local IND_MOD = "game.industry"
 local function sim() return require(SIM_MOD) end
 local function S() return sim().state() end
 local function B() return require(BIZ_MOD) end
@@ -156,7 +157,7 @@ function M.ceo_work(rep)
 		for _ = 1, U.poisson((0.8 + ceo.talent / 80) * (tr.deals or 1)) do
 			local pool = {}
 			for _, cl in ipairs(st.clients) do
-				if (cl.size == "large" or cl.size == "ent") and cl.status ~= "client" and b.presence(cl.city) then
+				if (cl.size == "large" or cl.size == "ent") and cl.status ~= "client" and b.presence(cl.city) and require(IND_MOD).buyer(cl) then
 					local busy = false
 					for _, d in ipairs(co.deals) do if d.client == cl.id then busy = true break end end
 					if not busy then table.insert(pool, cl) end

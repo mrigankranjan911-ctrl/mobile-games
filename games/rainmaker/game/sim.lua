@@ -252,6 +252,12 @@ function M.migrate()
 	if not S then return end
 	-- 0.6.0: you can own several companies
 	LT.ensure()
+	-- 0.7.0: the other sectors' markets, plants and clients
+	E.ensure(S.econ)
+	for _, co in ipairs(S.cos) do
+		co.assets = co.assets or {}; co.approved = co.approved or {}; co.approving = co.approving or {}
+		if co.sector ~= "it" then require("game.industry").ensure_clients(co.sector) end
+	end
 	S.toasts = S.toasts or {}
 	S.city = S.city or "delhi"
 	S.women = S.women or {}

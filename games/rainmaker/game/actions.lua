@@ -8,6 +8,7 @@ local B = require("game.biz")
 local F = require("game.fund")
 local R = require("game.romance")
 local L = require("game.life")
+local IND = require("game.industry")
 local M = {}
 
 local function sim() return require("game.sim") end
@@ -568,7 +569,7 @@ function M.targets(a)
 	elseif a.target == "skill" then
 		for _, k in ipairs(D.SKILLS) do table.insert(out, { label = D.SKILL_NAME[k], sub = "Now " .. math.floor(p().skills[k]), value = k }) end
 	elseif a.target == "role" then
-		for _, r in ipairs(D.ROLE_ORDER) do table.insert(out, { label = D.ROLES[r].name, sub = #B.staff_of(r) .. " on the team", value = r }) end
+		for _, r in ipairs(D.ROLE_ORDER) do table.insert(out, { label = IND.role_name(r), sub = #B.staff_of(r) .. " on the team", value = r }) end
 	elseif a.target == "overdue" then
 		for _, o in ipairs(B.overdue_by_client()) do
 			table.insert(out, { label = W.client(o.client).name, sub = U.money(o.amount) .. " overdue, oldest " .. (s.month - o.oldest) .. " months late", value = o })

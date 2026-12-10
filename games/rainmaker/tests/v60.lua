@@ -30,6 +30,7 @@ check(#LT.list() == 1 and s.co == co, "one company")
 print(string.format("after 4 quarters: %d staff, %d deals, %d contracts, valuation %s", #co.staff, #co.deals, #co.contracts, U.money(co.valuation)))
 
 -- a CEO: the seat opens at 40 people; he takes routine papers and asks you into big deals
+while #co.staff < 44 do B.hire(B.candidates("eng", "office", 1)[1]) end
 check(X.seat_open("ceo"), "a CEO seat at 40+ people")
 local ceo = X.candidates("ceo", 3)[1]
 check(ceo.salary > X.market("cro", 75), "a CEO costs more than a CRO")
