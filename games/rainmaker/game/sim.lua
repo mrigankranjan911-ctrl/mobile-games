@@ -273,6 +273,11 @@ function M.migrate()
 		end
 	end
 	require("game.partners").ensure()
+	-- 0.5.6: partners who walked over software sold direct (no longer a sin) are easier to win back
+	if not S.v056 then
+		S.v056 = true
+		for _, si in ipairs(S.sis or {}) do if si.status == "lapsed" then si.rel = math.max(si.rel, 45) end end
+	end
 	-- 0.5.5: repair any deal carried over from older versions with fields missing (one froze the pipeline)
 	if not S.v055 and S.co then
 		S.v055 = true

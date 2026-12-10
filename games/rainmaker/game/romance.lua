@@ -215,6 +215,57 @@ function M.chance_line(w)
 	return gap >= 12 and "She's clearly into you" or gap >= 0 and "You have a real shot" or gap >= -12 and "A stretch, but possible" or "Out of your league, for now"
 end
 
+-- 0.5.6: "what is she looking for": the numbers the game actually uses, in words
+local WANT_READ = {
+	commitment = "Something serious. She'll be your girlfriend once she's close (affection 55+), won't do casual, and cheating or a mistress ends it.",
+	fun = "Fun, nothing serious. Great dates and no pressure; she won't be your girlfriend or marry you while that's what she wants.",
+	status = "Status. Your title, wealth and glamour count double with her if she ever comes back, and she's the likeliest to be a mistress.",
+	security = "Security. A rich, steady man with a good home; money weighs heavily if she ever comes back, and she's open to being a mistress.",
+	intellect = "A meeting of minds. Culture dates land; she's in no hurry.",
+	family = "A family. Marriage and children; she's the likeliest to say yes to a baby, won't do casual, and is the hardest to make a mistress.",
+}
+function M.app_odds(w) return U.clamp(0.3 + (M.appeal() - standard(w)) / 45, 0.04, 0.92) * M.gap_factor(w) end
+function M.read(w)
+	M.persona(w)
+	local p, life = S.player, require("game.life")
+	local g = life.glamour()
+	local bar, mine = standard(w), M.appeal()
+	local out = {}
+	table.insert(out, "Her bar: " .. math.floor(bar) .. ". Your appeal: " .. math.floor(mine) .. " (looks " .. math.floor(p.looks) .. ", charm " .. math.floor(p.charisma) ..
+		", glamour " .. math.floor(g) .. "; glamour counts most, then looks, then charm).")
+	local why = { (D.TIERS[w.tier or 2] or "") .. " sets the bar" }
+	if w.persona == "glam" or w.persona == "ambitious" then table.insert(why, "being " .. M.persona(w).name:lower() .. " raises it 6") end
+	if w.persona == "homebody" or w.persona == "romantic" then table.insert(why, "being " .. M.persona(w).name:lower() .. " lowers it 4") end
+	if (w.tier or 1) >= 4 then table.insert(why, "money and fame lower a star's bar") end
+	table.insert(out, table.concat(why, "; ") .. ".")
+	if w.age then
+		local lo, hi = math.max(18, w.age - 5), w.age + 10
+		local f = M.gap_factor(w)
+		if f < 1 then
+			local out_y = math.max(0, (w.age - 5) - p.age, p.age - (w.age + 10))
+			table.insert(out, "Age: she usually dates men " .. lo .. " to " .. hi .. ". You're " .. p.age .. ", " .. out_y .. " year" .. (out_y == 1 and "" or "s") ..
+				" outside that, which leaves your odds at " .. math.floor(f * 100 + 0.5) .. "% of what they'd be. That part money doesn't change.")
+		else table.insert(out, "Age: you're inside the range she usually dates (" .. lo .. " to " .. hi .. ").") end
+	end
+	table.insert(out, "If you like her on the app, she likes you back about " .. math.floor(M.app_odds(w) * 100 + 0.5) .. "% of the time.")
+	table.insert(out, "Wants: " .. (WANT_READ[w.wants or "fun"] or ""))
+	local likes = {}
+	for _, dt in ipairs(D.DATES) do if (dt.likes[w.persona] or 0) >= 4 then table.insert(likes, dt.name:lower()) end end
+	table.insert(out, M.persona(w).name .. ": " .. M.persona(w).text .. (#likes > 0 and (" Her kind of date: " .. table.concat(likes, " or ") .. ".") or ""))
+	-- what would move it
+	local gap = bar - mine
+	if gap > 0 then
+		table.insert(out, "To clear her bar: about " .. math.ceil(gap / 0.38) .. " more glamour (Luxury Mile, reputation, title), or " .. math.ceil(gap / 0.32) ..
+			" more looks (gym, style), or a mix.")
+	end
+	if w.passed and (w.pass_by or "me") == "her" then
+		table.insert(out, "She didn't match you in " .. U.qname(w.passed) .. "; she'll see your profile again from " .. U.qname(w.passed + 4) .. ".")
+	end
+	return out
+end
+-- women you're keeping an eye on come first on the app, and you hear when they're back (0.5.6)
+function M.watch(w, on) w.fav = on or nil end
+
 -- the app: up to eight profiles a quarter from the city you're in
 function M.app_profiles()
 	local city = W.city()
@@ -223,6 +274,7 @@ function M.app_profiles()
 	if S.swipes.q ~= S.q then S.swipes = { q = S.q, n = 0 } end
 	local list = {}
 	for _, w in ipairs(S.women) do if w.city == city and w.rom.status == "unmet" and not w.passed and in_filter(w) and M.on_app(w) then table.insert(list, w) end end
+	M.fav_first(list)
 	return list
 end
 -- celebrities aren't on the ordinary app; they see you once you're rich or famous (a verified profile)
@@ -262,7 +314,13 @@ function M.second_profiles()
 	for _, w in ipairs(S.women) do
 		if w.city == city and w.rom.status == "unmet" and M.second_look(w) and in_filter(w) and M.on_app(w) then table.insert(list, w) end
 	end
+	M.fav_first(list)
 	return list
+end
+function M.fav_first(list)
+	local idx = {}
+	for i, w in ipairs(list) do idx[w] = i end
+	table.sort(list, function(a, b) if (a.fav and 1 or 0) ~= (b.fav and 1 or 0) then return a.fav ~= nil end return idx[a] < idx[b] end)
 end
 function M.swipes_left() if not S.swipes or S.swipes.q ~= S.q then return 8 end return 8 - S.swipes.n end
 function M.swipe(w, like)
@@ -864,6 +922,12 @@ end
 function M.quarter_end(rep)
 	local ev = {}
 	S.family = S.family or { kids = {} }
+	for _, w in ipairs(S.women) do
+		if w.fav and w.rom.status == "unmet" and w.passed and (w.pass_by or "me") == "her" and S.q + 1 - w.passed == 4 then
+			rep.fav_back = rep.fav_back or {}
+			table.insert(rep.fav_back, w.name .. " (" .. D.city(w.city).name .. ")")
+		end
+	end
 	-- feelings fade without time together
 	for _, w in ipairs(M.known()) do
 		local r = w.rom

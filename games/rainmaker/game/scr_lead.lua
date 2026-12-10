@@ -73,14 +73,24 @@ end
 
 function app.partners_popup()
 	local list = {}
+	local st = sim.state()
+	-- big clients each partner works with
+	local inc = {}
+	for _, cl in ipairs(st.clients) do local si = P.incumbent(cl); if si then inc[si.id] = (inc[si.id] or 0) + 1 end end
 	for _, si in ipairs(P.ensure()) do
 		local t = P.tier(si)
-		local st = si.status == "partner" and ("Partner since " .. U.qname(si.since) .. " · " .. si.deals .. " deals, " .. si.won .. " won")
+		local stx = si.status == "partner" and ((si.warned and "Cooling: meet them now · " or "") .. "Partner since " .. U.qname(si.since) .. " · " .. si.deals .. " deals, " .. si.won .. " won")
 			or si.status == "lapsed" and "Lapsed: rebuild the relationship" or ("Signs at brand " .. t.brand .. "+ and relationship 55+")
 		table.insert(list, { label = si.name .. " (" .. t.name .. ")", portrait = false, info = true,
-			sub = st .. " · relationship " .. math.floor(si.rel) .. " · keeps " .. math.floor(t.disc * 100) .. "%" })
+			sub = stx .. " · relationship " .. math.floor(si.rel) .. " · keeps " .. math.floor(t.disc * 100) .. "% · works with " .. (inc[si.id] or 0) .. " big clients",
+			fn = function()
+				local why = P.why(si)
+				app.msg(si.name .. " (" .. t.name .. ", " .. D.city(si.city).name .. ")\nRelationship " .. math.floor(si.rel) .. (si.status == "partner" and " (they walk below 25, after a warning)" or "") ..
+					"\nIncumbent at " .. (inc[si.id] or 0) .. " big clients in their markets." ..
+					"\n\nWhat moved it" .. (si.log and si.log.q == st.q and " this quarter" or " most recently") .. ": " .. (why or "nothing yet") .. ".", "info", "Partner")
+			end })
 	end
-	app.popup({ title = "Systems integrators", text = "Partners resell your licences in bulk and pull your engineers into big programmes, for a cut. They own the client, and they sulk when you sell direct to big accounts where they work. Meet them in the Business district.",
+	app.popup({ title = "Systems integrators", text = "Partners resell your licences in bulk and pull your engineers into big programmes, for a cut. They like it when you sell software into their clients (it's implementation work for them) and mind when you sell services direct to a big client they already work with. Unseen for two quarters, they cool. Tap one to see why. Meet them in the Business district.",
 		list = list, buttons = { { "Close" } } })
 end
 

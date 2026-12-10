@@ -288,8 +288,19 @@ function app.woman_popup(w)
 			app.popup({ title = "Are you sure?", text = "This can't be undone.", buttons = { { "End it", function() local m = R.break_up(w); app.save(); app.msg(m, "bad") end, style = "danger" }, { "No" } } })
 		end, style = "danger" })
 	end
+	table.insert(buttons, 1, { "What she's looking for", function() app.read_popup(w, function() app.woman_popup(w) end) end, style = "secondary" })
 	table.insert(buttons, { "Close" })
 	app.popup({ title = w.name, portrait = w.pt, name = w.name, text = table.concat(lines, "\n"), buttons = buttons })
+end
+-- 0.5.6: the read on her, in the game's own numbers
+function app.read_popup(w, back)
+	local buttons = {}
+	if w.rom.status == "unmet" then
+		table.insert(buttons, { w.fav and "Stop watching her" or "Keep an eye on her", function() R.watch(w, not w.fav); app.save(); app.read_popup(w, back) end, style = w.fav and "secondary" or "gold" })
+	end
+	table.insert(buttons, { "Back", back })
+	app.popup({ title = "What " .. w.name:match("^(%S+)") .. " is looking for", portrait = w.pt, name = w.name, text = table.concat(R.read(w), "\n\n") ..
+		(w.fav and "\n\nYou're watching her: she comes first on the app whenever she's on it, and your quarterly report tells you when she's back." or ""), buttons = buttons })
 end
 local woman_popup = app.woman_popup
 
@@ -530,14 +541,16 @@ app.screens.swipe = function()
 	local ms = R.marital_label(w)
 	ui.text(p.name .. " · " .. D.TIERS[w.tier] .. (ms and (" · " .. ms) or ""), 70, 828, 580, { font = FT.body, color = C.love, shadow = false, fit = true })
 	ui.text("\"" .. w.bio .. "\"", 70, 868, 580, { font = FT.small, color = C.text, shadow = false })
-	ui.text("Wants: " .. D.WANTS[w.wants] .. " · " .. R.chance_line(w), 70, 992, 580, { font = FT.tiny, color = C.dim, shadow = false, fit = true })
+	ui.button(R.chance_line(w) .. " · why?", 60, 980, 400, 56, function() app.read_popup(w, nil) end, { style = "card", tint = C.card, font = FT.tiny })
+	ui.button(w.fav and "Watching" or "Watch her", 476, 980, 184, 56, function() R.watch(w, not w.fav); app.save(); app.refresh() end,
+		{ style = w.fav and "gold" or "card", tint = (not w.fav) and C.card or nil, font = FT.tiny })
 	ui.button("Pass", 60, 1060, 280, 100, function() R.swipe(w, false); app.save(); app.refresh() end, { style = "secondary", font = FT.head })
 	ui.button("Like", 380, 1060, 280, 100, function()
 		local ok = R.swipe(w, true)
 		app.save()
 		app.refresh()
 		if ok then app.popup({ title = "It's a match!", mood = "love", portrait = w.pt, name = w.name, text = w.name .. " liked you back. Ask her out from the Restaurant, the bar or wherever suits her.", buttons = { { "Nice" } } })
-		else sim.toast("No match this time.", "info") end
+		else sim.toast("No match this time." .. (w.fav and (" She'll see your profile again from " .. U.qname(w.passed + 4) .. ".") or ""), "info") end
 	end, { style = "gold", font = FT.head, icon = "heart", icon_color = C.bg })
 	app.show_toasts()
 end

@@ -618,6 +618,7 @@ function M.close(d, price, terms)
 	local co = S.co
 	local p = M.win_chance(d, price, terms)
 	local cl = M.client_of(d)
+	local new_logo = cl.status ~= "client"
 	U.remove_id(co.deals, d.id)
 	local c = d.contact and W.contact(d.contact)
 	if not U.chance(p) then
@@ -666,8 +667,17 @@ function M.close(d, price, terms)
 	if #co.wins > 300 then table.remove(co.wins, 1) end
 	cl.status = "client"; cl.since = cl.since or S.q
 	if not d.si then
-		local note = require(PARTNERS_MOD).direct_win(cl)
-		if note then sim().toast(note, "bad") end
+		-- 0.5.6: only a new account matters to an SI, and only the services in it (licences are work for them)
+		local svc, all = 0, 0
+		for _, pt in ipairs(parts) do
+			local v = tonumber(pt.acv) or (pt.kind == "services" and (pt.fee or 0) * 12 or (pt.sub or 0))
+			all = all + v
+			if pt.kind == "services" then svc = svc + v end
+		end
+		if new_logo then
+			local note, mood = require(PARTNERS_MOD).direct_win(cl, all > 0 and svc / all or 0)
+			if note then sim().toast(note, mood or "bad") end
+		end
 	end
 	if D.city(cl.city).country ~= "IN" then sim().milestone("client_abroad") end
 	local cities = {}

@@ -368,6 +368,8 @@ app.screens.report = function()
 		if rep.cro_deals then table.insert(s, { "Your CRO opened " .. rep.cro_deals .. " big account" .. (rep.cro_deals > 1 and "s" or "") .. " through his network.", C.good }) end
 		if rep.si_deals then table.insert(s, { "Partners brought " .. rep.si_deals .. " deal" .. (rep.si_deals > 1 and "s" or "") .. ".", C.good }) end
 		if rep.si_lapsed then table.insert(s, { rep.si_lapsed .. " let the partnership lapse. Meet them more often.", C.bad }) end
+		if rep.fav_back then table.insert(s, { "Back on the app: " .. table.concat(rep.fav_back, ", ") .. ".", C.love or C.good }) end
+		if rep.si_warn then table.insert(s, { rep.si_warn .. " is cooling on you. Meet them this quarter (Business district) or they walk.", C.bad }) end
 		local nrec = #require("game.cxo").recs()
 		if nrec > 0 then table.insert(s, { nrec .. " decision" .. (nrec > 1 and "s" or "") .. " from your leaders wait for you (Team tab).", C.info }) end
 		for _, a in ipairs(rep.alerts or {}) do table.insert(s, { a, C.bad }) end
