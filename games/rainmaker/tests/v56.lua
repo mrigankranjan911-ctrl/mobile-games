@@ -101,6 +101,14 @@ print("--- read on " .. w.name .. ", " .. w.age)
 for _, l in ipairs(read) do print("  " .. l) end
 local txt = table.concat(read, " ")
 check(txt:find("usually dates men") and txt:find("likes you back about"), "the read explains age and odds")
+-- pull closes the age gap, and past 75 it's gone (0.5.7)
+local low = R.gap_factor(w)
+s.player.looks, s.player.fitness, s.player.reputation = 95, 95, 100
+s.player.charisma = 90
+local hi_pull = R.pull()
+print(string.format("gap factor: %.2f at low pull, %.2f at pull %d", low, R.gap_factor(w), hi_pull))
+check(low < 0.5 and (hi_pull < 75 or R.gap_factor(w) == 1), "enough pull removes the age gap")
+check(R.gap_factor(w) > low, "pull softens the gap")
 R.watch(w, true)
 local list = R.app_profiles()
 check(list[1] == w, "a watched woman comes first on the app")

@@ -149,15 +149,28 @@ function M.age_ok(w)
 	if not wa then return true end
 	return pa >= wa - 5 and pa <= wa + 10
 end
-function M.gap_factor(w)
+-- 0.5.7 (owner's call): the age gap still counts, but a man with real pull (glamour, looks, fitness,
+-- reputation) closes it, and past a point it stops mattering at all. Pull 35 or less: the full gap
+-- (each year outside her range x0.85); pull 75+: no gap at all; in between, part of it.
+function M.pull()
+	local p = S.player
+	return require("game.life").glamour() * 0.3 + p.looks * 0.25 + (p.fitness or 45) * 0.2 + math.min(100, p.reputation or 0) * 0.25
+end
+function M.gap_soften() return U.clamp((M.pull() - 35) / 40, 0, 1) end
+function M.gap_years(w)
 	local pa, wa = S.player.age, w.age
-	if not wa then return 1 end
-	local out = math.max(0, (wa - 5) - pa, pa - (wa + 10))
+	if not wa then return 0 end
+	return math.max(0, (wa - 5) - pa, pa - (wa + 10))
+end
+function M.gap_factor(w)
+	local out = M.gap_years(w) * (1 - M.gap_soften())
 	return math.max(0.1, 0.85 ^ out)
 end
 function M.gap_note(w)
 	if M.age_ok(w) then return nil end
-	return "She's " .. w.age .. " and you're " .. S.player.age .. ": the age gap makes her less likely to say yes."
+	if M.gap_factor(w) >= 0.999 then return "She's " .. w.age .. " and you're " .. S.player.age .. ", but with the life you lead, she doesn't mind." end
+	return "She's " .. w.age .. " and you're " .. S.player.age .. ": the age gap makes her less likely to say yes" ..
+		(M.gap_soften() > 0 and " (your glamour, looks, fitness and name make up part of it)." or ".")
 end
 -- the dating app's age filter (your choice)
 M.APP_MIN, M.APP_MAX = 18, 45
@@ -242,9 +255,14 @@ function M.read(w)
 		local lo, hi = math.max(18, w.age - 5), w.age + 10
 		local f = M.gap_factor(w)
 		if f < 1 then
-			local out_y = math.max(0, (w.age - 5) - p.age, p.age - (w.age + 10))
+			local out_y = M.gap_years(w)
 			table.insert(out, "Age: she usually dates men " .. lo .. " to " .. hi .. ". You're " .. p.age .. ", " .. out_y .. " year" .. (out_y == 1 and "" or "s") ..
-				" outside that, which leaves your odds at " .. math.floor(f * 100 + 0.5) .. "% of what they'd be. That part money doesn't change.")
+				" outside that, which leaves your odds at " .. math.floor(f * 100 + 0.5) .. "% of what they'd be.")
+			table.insert(out, "Your pull " .. math.floor(M.pull()) .. " (glamour, looks, fitness, reputation) " ..
+				(M.gap_soften() > 0 and ("already makes up " .. math.floor(M.gap_soften() * 100) .. "% of the gap") or "doesn't offset it yet") ..
+				"; at 75 she stops minding your age altogether.")
+		elseif M.gap_years(w) > 0 then
+			table.insert(out, "Age: she usually dates men " .. lo .. " to " .. hi .. ". You're " .. p.age .. ", but your pull (" .. math.floor(M.pull()) .. ") means she doesn't mind.")
 		else table.insert(out, "Age: you're inside the range she usually dates (" .. lo .. " to " .. hi .. ").") end
 	end
 	table.insert(out, "If you like her on the app, she likes you back about " .. math.floor(M.app_odds(w) * 100 + 0.5) .. "% of the time.")
