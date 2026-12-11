@@ -50,14 +50,14 @@ for _, w in ipairs(s.women) do
 		check(not R.on_app(w), "superstars aren't on the app")
 	end
 end
-check(stars == 48, "48 actresses in the pool (" .. stars .. ")")
+check(stars == 80, "80 actresses in the pool (" .. stars .. ")")
 check(#s.actors == 22, "22 actors")
 for _, a in ipairs(s.actors) do check(file_exists(dir .. "/assets/portraits/" .. a.pt .. ".jpg"), "his portrait exists: " .. a.pt) end
-check(cities.mumbai == 8 and cities.bengaluru == 8 and cities.london >= 10, "homes: Mumbai, Bengaluru, London and the rest")
+check(cities.mumbai >= 8 and cities.bengaluru >= 8 and cities.london >= 10, "homes: Mumbai, Bengaluru, London and the rest")
 R.ensure_city("delhi")
 local again = 0
 for _, w in ipairs(s.women) do if w.star then again = again + 1 end end
-check(again == 48, "stars are made once")
+check(again == 80, "stars are made once")
 -- older saves pick them up
 s.stars_made = nil
 for i = #s.women, 1, -1 do if s.women[i].star then table.remove(s.women, i) end end
@@ -65,7 +65,7 @@ s.actors = nil
 sim.migrate()
 local m48 = 0
 for _, w in ipairs(s.women) do if w.star then m48 = m48 + 1 end end
-check(m48 == 48 and #s.actors == 22, "old saves get the stars")
+check(m48 == 80 and #s.actors == 22, "old saves get the stars")
 
 ------------------------------------------------------------------ greenlight
 hire("eng", 12); hire("sales", 2)

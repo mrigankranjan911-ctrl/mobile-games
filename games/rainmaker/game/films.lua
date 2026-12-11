@@ -92,21 +92,34 @@ local TITLE = {
 
 ------------------------------------------------------------------ the stars
 -- actresses are pool women (they can be dated); actors live in S.actors
+local BIO = {
+	"A household name. Twenty films, a shelf of awards and a waiting list.",
+	"Two hits in, and every director in town is calling.",
+	"One small film behind her and a screen test everyone's talking about. One hit would change everything.",
+}
+local YOUNG_STAR = "A star at nineteen after one enormous hit; every film since has opened big."
 function M.ensure_stars()
 	local st = S()
-	if not st or st.stars_made then return end
-	st.stars_made = true
+	if not st then return end
 	st.women = st.women or {}
+	-- 0.9.1: stars added in later art packs join older games too
+	local have = 0
+	if st.stars_made then for _, w in ipairs(st.women) do if w.star and w.star > have then have = w.star end end end
+	if st.stars_made and have >= #SD.actresses then return end
 	for i, a in ipairs(SD.actresses) do
+		if i > have then
 		local row = a[4]
-		local per = row == 1 and U.pick({ "glam", "ambitious", "free" }) or U.pick({ "glam", "romantic", "free", "party" })
+		local per = row == 1 and U.pick({ "glam", "ambitious", "free" }) or row == 3 and U.pick({ "romantic", "free", "homebody", "ambitious", "intellectual" }) or U.pick({ "glam", "romantic", "free", "party" })
 		table.insert(st.women, { id = W.nid("w"), name = a[1], eth = a[2], age = a[3], city = a[5], persona = per,
 			wants = U.pick({ "status", "commitment", "fun", "security" }), tier = 5, pt = string.format("star_f_%02d", i), kind = "pool",
 			star = i, pull = a[6], fee = a[7], row = row,
 			marital = (a[3] >= 38 and U.chance(0.3)) and "married" or (a[3] >= 34 and U.chance(0.12)) and "divorced" or "single",
-			bio = row == 1 and "A household name. Twenty films, a shelf of awards and a waiting list." or "Two hits in, and every director in town is calling.",
+			bio = (row == 1 and a[3] < 26) and YOUNG_STAR or BIO[row],
 			rom = { aff = 0, status = "unmet" } })
+		end
 	end
+	if st.stars_made then return end
+	st.stars_made = true
 	st.actors = {}
 	for i, a in ipairs(SD.actors) do
 		table.insert(st.actors, { id = "actor" .. i, name = a[1], eth = a[2], age = a[3], row = a[4], city = a[5], pull = a[6], fee = a[7],
@@ -161,6 +174,40 @@ function M.title(genre)
 	end
 	return U.pick(t[1]) .. " " .. U.pick(t[2]) .. " 2"
 end
+------------------------------------------------------------------ careers (0.9.1)
+-- Owner's call (11 Dec): newcomers, rising stars and stars, and a system for their power to rise
+-- and fall with each film. A hit means most to a newcomer and least to a star; a flop costs a star
+-- most. Pull: drawing power; fees follow it (x e^(change/11): +7 nearly doubles a fee). Newcomers
+-- become rising stars at 70, rising stars become stars at 84; a star below 78 slips back.
+M.CAREER = { "Star", "Rising star", "Newcomer" }
+local MOVE = {
+	{ Blockbuster = 3, Hit = 1, Average = 0, Flop = -3, Disaster = -6 },
+	{ Blockbuster = 7, Hit = 4, Average = 1, Flop = -3, Disaster = -5 },
+	{ Blockbuster = 12, Hit = 7, Average = 2, Flop = -2, Disaster = -4 },
+}
+function M.career(x) return M.CAREER[x.row or 2] end
+function M.career_move(x, verdict)
+	local row = x.row or 2
+	local d = MOVE[row][verdict] or 0
+	local old = x.pull
+	x.pull = U.clamp(x.pull + d, 30, 98)
+	x.fee = math.max(30, U.round(x.fee * math.exp((x.pull - old) / 11), 0))
+	x.films = (x.films or 0) + 1
+	x.last = verdict
+	if verdict == "Hit" or verdict == "Blockbuster" then x.hits = (x.hits or 0) + 1 end
+	if verdict == "Flop" or verdict == "Disaster" then x.flops = (x.flops or 0) + 1 end
+	local was = row
+	if row == 3 and x.pull >= 70 then row = 2 end
+	if row == 2 and x.pull >= 84 then row = 1 end
+	if row == 1 and x.pull < 78 then row = 2 end
+	x.row = row
+	if row ~= was then
+		x.moved = row < was and "up" or "down"
+		W.news(x.name .. (row < was and (" is now a " .. M.CAREER[row]:lower() .. ".") or " has slipped from the A-list."), row < was and "good" or "bad")
+	end
+	return d
+end
+
 -- the ones that exist, of a few that might not
 function M.present(...)
 	local out = {}
@@ -611,15 +658,10 @@ local function box_office(f, rep)
 	local w = M.actress(f.lead_f)
 	if w and w.rom and w.rom.status ~= "unmet" and fame >= 3 then w.rom.aff = math.min(100, w.rom.aff + 6) end
 	if name == "Blockbuster" then sim().milestone("blockbuster") end
-	-- 0.9.0: careers move with the box office: pull and fees for the stars, ratings for the director and writer
+	-- careers move with the box office: pull and fees for the stars, ratings for the director and writer
 	local dp = ({ Blockbuster = 4, Hit = 2, Average = 0, Flop = -2, Disaster = -3 })[name] or 0
 	for _, x in ipairs(M.present(M.actress(f.lead_f), M.actor(f.lead_m))) do
-		if x.pull then
-			local old = x.pull
-			x.pull = U.clamp(x.pull + dp + ((x.row == 3 and dp > 0) and 4 or 0), 30, 98)
-			x.fee = U.round(x.fee * (x.pull / old) ^ 2.5, 0)
-			if x.row == 3 and x.pull >= 82 then x.row = 2 end
-		end
+		if x.pull then M.career_move(x, name) end
 	end
 	for _, c in ipairs(M.present(M.creative(f.director), M.creative(f.writer))) do
 		c.films = (c.films or 0) + 1

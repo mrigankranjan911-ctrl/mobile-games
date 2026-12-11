@@ -60,22 +60,39 @@ local function pick_actor(bid, genre, w, mid)
 	table.sort(actors, function(x, y) return F.draw(x, mid) > F.draw(y, mid) end)
 	for _, a in ipairs(actors) do
 		table.insert(list, { label = a.name .. " · " .. a.age, who = a.name, pt = a.pt,
-			sub = (a.row == 1 and "Superstar" or "Rising star") .. " · draw here " .. F.draw(a, mid) .. " · fee " .. U.money(F.actor_fee(a, mid)),
+			sub = F.career(a) .. " · draw here " .. F.draw(a, mid) .. " · fee " .. U.money(F.actor_fee(a, mid)),
 			fn = function() app.pick_creative("director", { bid, genre, w, a, mid }) end })
 	end
 	app.popup({ title = "Her co-star", list = list, buttons = { { "Cancel" } } })
 end
-local function pick_actress(bid, genre, mid)
+-- what her last film did to her (0.9.1)
+local function form(x)
+	if not x.last then return "" end
+	local arrow = (x.last == "Hit" or x.last == "Blockbuster") and "up" or (x.last == "Flop" or x.last == "Disaster") and "down" or "steady"
+	return " · last film a " .. x.last:lower() .. " (" .. arrow .. ")"
+end
+app.star_form = form
+local function pick_actress(bid, genre, mid, row)
 	mid = mid or "hindi"
 	local list = {}
 	local stars = F.actresses()
 	table.sort(stars, function(x, y) return F.draw(x, mid) > F.draw(y, mid) end)
 	for _, w in ipairs(stars) do
-		table.insert(list, { label = w.name .. " · " .. w.age, who = w.name, pt = w.pt,
-			sub = (w.row == 1 and "Superstar" or "Rising star") .. " · draw here " .. F.draw(w, mid) .. " · fee " .. U.money(F.fee(w, mid)) .. " · " .. rel(w),
-			fn = function() pick_actor(bid, genre, w, mid) end })
+		if not row or w.row == row then
+			table.insert(list, { label = w.name .. " · " .. w.age, who = w.name, pt = w.pt,
+				sub = F.career(w) .. " · draw here " .. F.draw(w, mid) .. " · fee " .. U.money(F.fee(w, mid)) .. form(w) .. " · " .. rel(w),
+				fn = function() pick_actor(bid, genre, w, mid) end })
+		end
 	end
-	app.popup({ title = "Your leading lady", text = "Stars draw best in their own market. She asks less if she likes you, and much less if she's yours.", list = list, buttons = { { "Cancel" } } })
+	local function only(r) return function() pick_actress(bid, genre, mid, r) end end
+	app.popup({ title = row and (F.CAREER[row] .. "s") or "Your leading lady",
+		text = "Stars draw best in their own market and cost the most. A newcomer is cheap and draws little, but a hit makes her (and she won't forget who launched her). She asks less if she likes you, and much less if she's yours.",
+		list = list, buttons = { { row and "Show everyone" or "Show stars, rising or newcomers", row and only(nil) or function()
+			app.popup({ title = "Show me", list = {
+				{ label = "Stars", portrait = false, sub = "Big draw, big fees", fn = only(1) },
+				{ label = "Rising stars", portrait = false, sub = "A hit or two from the top", fn = only(2) },
+				{ label = "Newcomers", portrait = false, sub = "Cheap; a hit makes them", fn = only(3) } }, buttons = { { "Cancel" } } })
+		end }, { "Cancel" } } })
 end
 local function pick_genre(bid, mid)
 	local list = {}

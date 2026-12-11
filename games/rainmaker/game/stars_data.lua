@@ -62,6 +62,45 @@ return {
 		{ "Luana Prado", "latina", 32, 2, "newyork", 75, 550 },
 		{ "Ifeoma Adebayo", "black_uk", 26, 2, "london", 74, 450 },
 		{ "Mahnoor Siddiqui", "british_pakistani", 27, 2, "london", 79, 500 },
+		-- art pack v6 (owner, 11 Dec): 32 young actresses, 19-24 by their faces (star_f_49..80). A mix of
+		-- careers (owner's call): 8 young stars (row 1), 12 rising (row 2) and 12 newcomers (row 3). Three
+		-- Hindi faces (Noor, Zoya, Rutvi) look alike, so they're given different careers.
+		-- Hindi film
+		{ "Noor Grewal", "punjabi", 22, 1, "mumbai", 87, 1400 },
+		{ "Kavya Thakkar", "gujarati", 21, 3, "mumbai", 60, 90 },
+		{ "Rimjhim Sen", "bengali", 20, 2, "mumbai", 74, 450 },
+		{ "Zoya Razdan", "kashmiri", 23, 2, "mumbai", 76, 500 },
+		{ "Saee Kulkarni", "marathi", 21, 3, "mumbai", 58, 70 },
+		{ "Anvi Jha", "bihari", 21, 3, "mumbai", 56, 60 },
+		{ "Dilnaz Batliwala", "parsi", 23, 1, "mumbai", 85, 1200 },
+		{ "Rutvi Rathore", "marwari", 22, 2, "mumbai", 72, 400 },
+		-- South Indian and other Indian film
+		{ "Yazhini Murugan", "tamil", 22, 1, "bengaluru", 86, 1100 },
+		{ "Vennela Gaddam", "telugu", 22, 2, "bengaluru", 75, 450 },
+		{ "Nila Kurian", "malayali", 20, 3, "bengaluru", 57, 60 },
+		{ "Bhoomika Hegde", "kannada", 23, 2, "bengaluru", 73, 400 },
+		{ "Ritushree Bora", "northeast", 22, 3, "mumbai", 55, 50 },
+		{ "Thoibi Ningthoujam", "northeast", 21, 3, "mumbai", 54, 50 },
+		{ "Liane Dsouza", "goan", 23, 2, "mumbai", 72, 380 },
+		{ "Aafreen Quadri", "indian", 22, 1, "bengaluru", 84, 1000 },
+		-- America and Britain
+		{ "Hadley Brooks", "white", 21, 2, "losangeles", 76, 600 },
+		{ "Imani Clarke", "black", 21, 1, "newyork", 87, 1500 },
+		{ "Paloma Reyes", "latina", 20, 3, "losangeles", 60, 120 },
+		{ "Vivian Lau", "chinese", 23, 2, "sanfrancisco", 74, 500 },
+		{ "Poppy Hartwell", "english", 21, 1, "london", 86, 1300 },
+		{ "Temi Okafor", "black_uk", 20, 3, "london", 57, 90 },
+		{ "Aoife Brennan", "irish", 21, 3, "london", 59, 100 },
+		{ "Hira Malik", "british_pakistani", 23, 2, "london", 73, 400 },
+		-- the rest of the world
+		{ "Capucine Laurent", "french", 22, 3, "london", 61, 130 },
+		{ "Bianca Ferraro", "italian", 24, 1, "london", 85, 1200 },
+		{ "Han Yu-jin", "korean", 20, 2, "losangeles", 77, 600 },
+		{ "Mio Takeda", "japanese", 22, 3, "losangeles", 58, 100 },
+		{ "Bruna Teixeira", "latina", 23, 2, "newyork", 75, 500 },
+		{ "Ela Yildiz", "expat", 24, 3, "london", 56, 80 },
+		{ "Andrea Villanueva", "filipina", 21, 1, "losangeles", 84, 1000 },
+		{ "Lucia Navarro", "expat", 23, 2, "london", 72, 380 },
 	},
 	actors = {
 		-- Indian film
