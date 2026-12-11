@@ -254,6 +254,8 @@ function M.migrate()
 	LT.ensure()
 	-- 0.7.0: the other sectors' markets, plants and clients
 	E.ensure(S.econ)
+	-- 0.8.0: the film stars (actresses join the dating pool as superstars)
+	require("game.films").ensure_stars()
 	for _, co in ipairs(S.cos) do
 		co.assets = co.assets or {}; co.approved = co.approved or {}; co.approving = co.approving or {}
 		if co.sector ~= "it" then require("game.industry").ensure_clients(co.sector) end

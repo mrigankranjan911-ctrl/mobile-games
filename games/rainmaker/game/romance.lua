@@ -13,11 +13,12 @@ local SIM_MOD = "game.sim"
 local S
 function M.bind(st) S = st end
 local function sim() return require(SIM_MOD) end
+local FILMS_MOD = "game.films"
 
 M.PER_CITY = 54
 -- the owner's version, or the public (janta) cut: see data.lua
 function M.mature() return not D.JANTA end
-local TIER_STD = { 28, 42, 56, 70 }
+local TIER_STD = { 28, 42, 56, 70, 82 }
 local BIOS = {
 	romantic = { "Looking for someone who still writes letters.", "Sunsets, old songs, long drives." },
 	ambitious = { "Building something big. Keep up.", "Weekdays are for work; weekends too, mostly." },
@@ -66,6 +67,7 @@ function M.marital_label(w) return MARITAL_LABEL[M.marital(w)] end
 -- the dating pool for a city (made the first time you need it). Portraits w_<city>_<n> come from art pack v1, thread 3.
 function M.ensure_city(city)
 	S.women = S.women or {}
+	require(FILMS_MOD).ensure_stars()
 	S.pool_made = S.pool_made or {}
 	-- how many of this city's portraits are already women in the game (older saves stored true = the first 54)
 	local made = S.pool_made[city] == true and M.PER_CITY or (S.pool_made[city] or 0)
@@ -298,9 +300,16 @@ end
 -- celebrities aren't on the ordinary app; they see you once you're rich or famous (a verified profile)
 function M.on_app(w)
 	if (w.tier or 1) < 4 then return true end
+	-- 0.8.0: film superstars aren't on any app. You meet them on your sets, at premieres, or when they come to you
+	if (w.tier or 1) >= 5 then return false end
 	return M.wealth_tier() >= 1 or S.player.reputation >= 60
 end
 function M.fame() return math.min(100, S.player.reputation) end
+function M.star_reach()
+	if M.wealth_tier() >= 2 or S.player.reputation >= 70 then return true end
+	for _, co in ipairs(S.cos or {}) do if co.sector == "film" and not co.folded then return true end end
+	return false
+end
 -- celebrities approach you: after a panel, a press interview, a roundtable, at the club and the Luxury Mile
 local APPROACH = { panel = 1.2, press = 1.0, roundtable = 1.0, event = 0.6, golf = 0.7, golf_meet = 0.7, groom = 0.6, shop = 0.8, date_gala = 0.5, date_luxury = 0.4 }
 function M.celeb_approach(action_id)
@@ -313,6 +322,10 @@ function M.celeb_approach(action_id)
 	local list = {}
 	for _, w in ipairs(S.women) do
 		if w.city == city and w.rom.status == "unmet" and (w.tier or 1) == 4 and (M.mature() or M.marital(w) ~= "married") and U.chance(M.gap_factor(w)) then table.insert(list, w) end
+		-- superstars, rarer, once you're very rich, very famous or own a studio (0.8.0)
+		-- (Indian stars travel to events anywhere in India; global ones you meet in their cities)
+		local here = w.city == city or (INDIA[city] and INDIA[w.city])
+		if here and w.rom.status == "unmet" and (w.tier or 1) == 5 and M.star_reach() and (M.mature() or M.marital(w) ~= "married") and U.chance(M.gap_factor(w) * 0.4) then table.insert(list, w) end
 	end
 	if #list == 0 then return nil end
 	local w = U.pick(list)
@@ -655,8 +668,8 @@ function M.keep_casual(w)
 	r.status = "fwb"
 	return true, "Friends with benefits. No strings."
 end
-function M.ring_cost(w) return ({ 3, 12, 40, 150 })[w.tier or 2] end
-function M.wedding_cost(w) return ({ 15, 60, 250, 1000 })[w.tier or 2] + require("game.life").glamour() * 2 end
+function M.ring_cost(w) return ({ 3, 12, 40, 150, 400 })[w.tier or 2] end
+function M.wedding_cost(w) return ({ 15, 60, 250, 1000, 2500 })[w.tier or 2] + require("game.life").glamour() * 2 end
 function M.propose(w)
 	local r = w.rom
 	if M.wife() then return false, "You're already married." end
@@ -804,7 +817,7 @@ function M.mistress_odds(w)
 	return U.clamp(p, 0.03, 0.9)
 end
 -- her allowance a quarter (lakh): by how glamorous she is, and how rich you are
-function M.upkeep(w) return ({ 3, 6, 12, 25 })[w.tier or 2] * (1 + 0.6 * M.wealth_tier()) end
+function M.upkeep(w) return ({ 3, 6, 12, 25, 50 })[w.tier or 2] * (1 + 0.6 * M.wealth_tier()) end
 function M.make_mistress(w)
 	local first = w.name:match("^(%S+)") or w.name
 	w.mistress_asked = S.q
@@ -940,6 +953,11 @@ end
 function M.quarter_end(rep)
 	local ev = {}
 	S.family = S.family or { kids = {} }
+	-- 0.8.0: dating a film superstar
+	for _, w in ipairs(S.women or {}) do
+		local st = w.tier == 5 and w.rom.status
+		if st == "dating" or st == "partner" or st == "engaged" or st == "wife" or st == "fwb" or st == "mistress" then sim().milestone("superstar") end
+	end
 	for _, w in ipairs(S.women) do
 		if w.fav and w.rom.status == "unmet" and w.passed and (w.pass_by or "me") == "her" and S.q + 1 - w.passed == 4 then
 			rep.fav_back = rep.fav_back or {}

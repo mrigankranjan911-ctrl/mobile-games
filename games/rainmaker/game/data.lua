@@ -308,7 +308,7 @@ M.PERSONAS = {
 	{ id = "glam", name = "Glamorous", likes = "luxury", text = "Lives for style, status and the spotlight." },
 }
 M.WANTS = { commitment = "Commitment", fun = "Fun, nothing serious", status = "Status", security = "Security", intellect = "A meeting of minds", family = "A family" }
-M.TIERS = { "Girl next door", "Stylish professional", "Glamorous", "Celebrity" }
+M.TIERS = { "Girl next door", "Stylish professional", "Glamorous", "Celebrity", "Superstar" }
 M.DATES = {
 	{ id = "coffee", name = "Coffee", place = "restaurant", cost = 0.02, base = 4, likes = {} },
 	{ id = "dinner", name = "Candlelit dinner", place = "restaurant", cost = 0.15, base = 7, likes = { romantic = 4, traditional = 2, intellectual = 1 } },
@@ -392,6 +392,10 @@ M.MILESTONES.new_industry = { "A company outside IT", 200 }
 M.MILESTONES.first_plant = { "Broke ground on a plant", 150 }
 M.MILESTONES.trials_passed = { "Passed field trials", 150 }
 M.MILESTONES.gigawatt = { "A gigawatt of your own power", 400 }
+-- 0.8.0: films and stars
+M.MILESTONES.first_film = { "Greenlit your first film", 200 }
+M.MILESTONES.blockbuster = { "A blockbuster", 500 }
+M.MILESTONES.superstar = { "Dating a superstar", 400 }
 
 -- children (0.5.0). fee: lakh a year; grow: how much the school adds to a child's merit each year
 M.SCHOOLS = {

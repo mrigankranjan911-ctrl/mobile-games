@@ -707,6 +707,8 @@ function M.close(d, price, terms)
 			kk.sub = U.round(pt.sub * share, 1); kk.lic = pt.lic
 			kk.billing = (adv > 0 or cl.size == "sme") and "annual" or "quarterly"
 		end
+		-- a film's right is sold (game/films.lua)
+		if pt.film then require("game.films").signed(pt) end
 		if pt.kind == "recurring" or pt.kind == "project" then
 			kk.crew = IND().crew(kk)
 			-- a drug's process is transferred and validated before commercial batches pay in full

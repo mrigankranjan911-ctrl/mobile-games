@@ -386,6 +386,14 @@ app.screens.report = function()
 		if rep.completed then table.insert(px, { rep.completed .. " project" .. (rep.completed > 1 and "s" or "") .. " delivered.", C.good }) end
 		for _, e in ipairs(rep.sx_events or {}) do table.insert(px, { e.t, e.k == "bad" and C.bad or e.k == "good" and C.good or C.info }) end
 		if #px > 0 then card("Plants, projects and the market", px, C.info) end
+		-- 0.8.0: films
+		local fx = {}
+		for _, t in ipairs(rep.wrapped or {}) do table.insert(fx, { t .. " has finished shooting. Release it from Company, then Offer.", C.info }) end
+		for _, r in ipairs(rep.releases or {}) do
+			table.insert(fx, { r.title .. ": " .. r.verdict .. (r.sleeper and " (a sleeper hit)" or "") .. ". Box office " .. U.money(r.gross) .. ", your share " .. U.money(r.share) ..
+				(r.festival and "; the festival weekend helped" or "") .. (r.leaked and "; the leak hurt" or "") .. ".", r.mood == "bad" and C.bad or C.good })
+		end
+		if #fx > 0 then card("Box office", fx, C.gold) end
 	end
 	-- 0.6.0: the owner's desk: your CEO, offers, the listing, the board, the handover, your other companies
 	local LT = require("game.late")

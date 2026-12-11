@@ -278,7 +278,7 @@ for _, b in ipairs(ui._buttons()) do labels[b.label] = b.enabled end
 local solar = false
 for l in pairs(labels) do if l:find("^Utility solar") then solar = true end end
 check(solar, "energy practices on the found screen")
-check(labels["Films (next update)"] == false, "films wait for the next update")
+check(labels["Films & streaming"] ~= false, "films are open (0.8.0)")
 
 ------------------------------------------------------------------ a crude bot per industry
 local function bot(seed, sector, first, plant, units)

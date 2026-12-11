@@ -15,6 +15,8 @@ local SIM_MOD, BIZ_MOD = "game.sim", "game.biz"
 local function sim() return require(SIM_MOD) end
 local function S() return sim().state() end
 local function B() return require(BIZ_MOD) end
+local FILMS_MOD = "game.films"
+local function FILMS() return require(FILMS_MOD) end
 
 ------------------------------------------------------------------ numbers
 -- cost of goods as a share of revenue: materials for projects; power, upkeep and consumables for
@@ -197,6 +199,8 @@ end
 
 ------------------------------------------------------------------ deal parts
 function M.part_value(cl, o, scale, cred)
+	-- a film's rights are priced off the film (game/films.lua)
+	if o.gate == "film" then return FILMS().part_value(cl, o) end
 	local st = S()
 	local r = E.r(st.econ)
 	local city = D.city(cl.city)
@@ -246,6 +250,7 @@ function M.crew(k)
 	if k.kind == "services" then return k.fte or 0 end
 	if k.kind == "product" then return 0 end
 	local o = D.offering(k.oid)
+	if o.gate == "film" then return 1 end
 	local sec = o.sector or "defence"
 	local lab = (M.LAB[sec] or M.LAB.defence)[k.kind] or 50
 	if o.asset then lab = lab * (M.ASSET_LAB[sec] or 1) end
@@ -341,7 +346,8 @@ end
 function M.book(co)
 	local n = 0
 	for _, x in ipairs(M.assets(co)) do n = n + x.paid end
-	return n
+	-- and against films being made
+	return n + FILMS().book(co or S().co)
 end
 -- seats for the people who run your plants
 function M.seats(co)
@@ -396,7 +402,9 @@ end
 -- why an offering isn't sellable yet (nil when it is)
 function M.blocked(o, co)
 	co = co or S().co
-	if o.gate == "film" then return "needs a film in your slate (coming with films)" end
+	if o.gate == "film" then
+		if not FILMS().open_right(o.id, co) then return "needs a film in your slate with these rights unsold" end
+	end
 	if not M.approved(o, co) then
 		if co.approving and co.approving[o.id] then return "waiting for the regulator's approval" end
 		return "needs the aviation regulator's approval"
@@ -692,13 +700,14 @@ function M.quarter(rep)
 	local co = st.co
 	if M.is_it(co) then return end
 	asset_quarter(rep)
+	FILMS().quarter(rep)
 	approvals_quarter(rep)
 	trials_quarter(rep)
 	-- one sector event now and then (once a quarter per sector, however many companies you have in it)
 	st.sx_event_q = st.sx_event_q or {}
 	if st.sx_event_q[co.sector] ~= st.q and U.chance(0.3) then
 		st.sx_event_q[co.sector] = st.q
-		local list = M.EVENTS[co.sector] or {}
+		local list = co.sector == "film" and FILMS().EVENTS or M.EVENTS[co.sector] or {}
 		for _ = 1, 3 do
 			local fn = U.pick(list)
 			local txt, mood = fn and fn()

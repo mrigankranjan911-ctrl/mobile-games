@@ -470,8 +470,8 @@ M.LIST[#M.LIST + 1] = {
 	assets = {
 		{ id = "studio_floors", name = "Studio floors", capex = { 5000, 15000 }, build_q = { 3, 5 } },
 		{ id = "vfx_studio", name = "VFX studio", capex = { 1500, 5000 }, build_q = { 1, 3 }, makes = "seats for artists" },
-		{ id = "library", name = "Film library", capex = { 0, 0 }, build_q = { 0, 0 }, makes = "every film you make joins it; its value grows" },
-		{ id = "catalogue", name = "Music catalogue", capex = { 0, 0 }, build_q = { 0, 0 }, makes = "every soundtrack joins it" },
+		{ id = "library", name = "Film library", per = "titles", capex = { 0, 0 }, build_q = { 0, 0 }, makes = "every film you make joins it; its value grows" },
+		{ id = "catalogue", name = "Music catalogue", per = "albums", capex = { 0, 0 }, build_q = { 0, 0 }, makes = "every soundtrack joins it" },
 	},
 	mechanics = {
 		"Your slate: greenlight a film (budget from Rs 2 Cr to Rs 400 Cr, genre, director, cast), shoot it over 2-4 quarters, then release it.",
@@ -527,7 +527,7 @@ M.BUYS = {
 	film = { ott = { "films", "series" }, tv = { "films", "series" }, labels = { "music" }, distrib = { "films" }, brands = { "brands", "films" }, studios = { "vfx" } },
 }
 -- how much of a plant one unit of an order uses (in the plant's own units; 1 if not listed)
-M.USE = { en_rtc = 3, en_h2 = 1 / 150, dc_retail = 0.001, dc_dr = 0.008, dc_aiplat = 8, dc_tower = 0.1 }
+M.USE = { en_rtc = 3, en_h2 = 1 / 150, dc_retail = 0.001, dc_dr = 0.008, dc_aiplat = 8, dc_tower = 0.1, fm_ip = 0.5 }
 -- the sizes you can build plants that come by the unit
 M.SIZES = { solar_farm = { 50, 100, 250, 500 }, bess = { 50, 100, 250, 500 }, electrolyser = { 10, 50, 100 }, campus = { 2, 5, 10, 25 },
 	gpu_cluster = { 64, 256, 1024, 4096 }, edge_sites = { 5, 20, 50 } }

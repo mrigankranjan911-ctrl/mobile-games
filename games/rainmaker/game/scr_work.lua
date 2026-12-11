@@ -15,10 +15,11 @@ require("game.scr_late")
 local LT = require("game.late")
 local SX = require("game.sectors")
 local IND = require("game.industry")
+require("game.scr_films")
 local C, FT = ui.COL, ui.FONT
 -- 0.7.0: the industries you can start a company in
 local SECTORS = { { "it", "IT services" }, { "defence", "Defence & aerospace" }, { "energy", "Clean energy" },
-	{ "dc", "Data centres & AI" }, { "pharma", "Pharma manufacturing" }, { "film", "Films" } }
+	{ "dc", "Data centres & AI" }, { "pharma", "Pharma manufacturing" }, { "film", "Films & streaming" } }
 -- what selling an offering is like, in a sentence or three
 function app.offering_blurb(o)
 	local t
@@ -31,6 +32,7 @@ function app.offering_blurb(o)
 	if o.gate == "approval" then t = t .. " Needs the aviation regulator's approval (a quarter)." end
 	if o.gate == "qualification" then t = t .. " New contracts start with validation batches at a quarter of the price (two to four quarters)." end
 	if o.tender then t = t .. " Usually sold by lowest-price tender." end
+	if o.gate == "film" then t = t .. " Sold per film: greenlight a film (Company, then Offer) and buyers pay for its rights before or after release." end
 	return t
 end
 
@@ -99,15 +101,15 @@ app.screens.found = function()
 	fd.sector = fd.sector or (D.offering(fd.oid).sector or "it")
 	for i, e in ipairs(SECTORS) do
 		local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
-		local soon = e[1] == "film"
-		ui.button(soon and (e[2] .. " (next update)") or e[2], 24 + col * 228, y + row * 66, 216, 56, function()
+		local soon = false
+		ui.button(e[2], 24 + col * 228, y + row * 66, 216, 56, function()
 			if fd.sector == e[1] then return end
 			fd.sector = e[1]
-			local cats = E.cats_for(e[1])
-			fd.cat = cats[1].id
+			-- start on something you can sell on day one (no plant, no film needed)
 			fd.oid = nil
-			for _, o in ipairs(D.offerings_of(e[1])) do if o.cat == fd.cat and not o.asset and not fd.oid then fd.oid = o.id end end
-			for _, o in ipairs(D.offerings_of(e[1])) do if o.cat == fd.cat and not fd.oid then fd.oid = o.id end end
+			for _, o in ipairs(D.offerings_of(e[1])) do if not o.asset and not o.gate and not fd.oid then fd.oid = o.id end end
+			fd.oid = fd.oid or D.offerings_of(e[1])[1].id
+			fd.cat = D.offering(fd.oid).cat
 			app.refresh()
 		end, { style = fd.sector == e[1] and "gold" or "card", font = FT.tiny, enabled = not soon })
 	end
@@ -129,7 +131,7 @@ app.screens.found = function()
 			fd.cat = c.id
 			if D.offering(fd.oid).cat ~= c.id then
 				local pick
-				for _, o in ipairs(D.offerings_of(fd.sector)) do if o.cat == c.id and not o.asset and not pick then pick = o.id end end
+				for _, o in ipairs(D.offerings_of(fd.sector)) do if o.cat == c.id and not o.asset and not o.gate and not pick then pick = o.id end end
 				for _, o in ipairs(D.offerings_of(fd.sector)) do if o.cat == c.id and not pick then pick = o.id end end
 				fd.oid = pick or fd.oid
 			end
@@ -143,7 +145,7 @@ app.screens.found = function()
 		for _, o in ipairs(D.offerings_of(fd.sector)) do
 			if o.cat == fd.cat and o.kind == kind then
 				local col, row = n % 2, math.floor(n / 2)
-				local tag = o.kind == "product" and " (product)" or o.asset and " (needs a plant)" or o.gate == "approval" and " (needs approval)" or ""
+				local tag = o.kind == "product" and " (product)" or o.gate == "film" and " (needs a film)" or o.asset and " (needs a plant)" or o.gate == "approval" and " (needs approval)" or ""
 				ui.button(o.name .. tag, 24 + col * 342, y + row * 66, 330, 56, function() fd.oid = o.id; app.refresh() end, { style = fd.oid == o.id and "gold" or "card", font = FT.tiny })
 				n = n + 1
 			end
@@ -187,6 +189,7 @@ app.screens.found = function()
 				tab = "overview"
 				app.go("work")
 				local first = o2.kind == "product" and "First, build the product (Office) and hire an engineer or two."
+					or o2.sector == "film" and "Greenlight your first film from Company, then Offer: pick its size, genre and two stars, and sell its rights while you shoot. Ad films and post-production pay the bills meanwhile."
 					or o2.asset and ("First, build your " .. SX.asset(o2.asset).name:lower() .. ": Company, then Offerings, then Build a plant. A fifth is paid now; the rest each quarter, from cash and the bank's credit line.")
 					or o2.gate == "approval" and "First, apply for the regulator's approval (Company, then Offerings). It takes a quarter."
 					or "Find your first client: prospect in Cyber City and pitch the people you know. Hire people when you win work."
@@ -580,6 +583,8 @@ local function products()
 	local it = IND.is_it(co)
 	local y0 = ui.scroll_begin("offer", 0, 250, 720, 910)
 	local y = y0
+	-- 0.8.0: a film company's slate comes first
+	if co.sector == "film" then y = app.slate_panel(y) end
 	for _, oid in ipairs(co.offerings) do
 		local o = D.offering(oid)
 		local pr = B.product_for(oid)
@@ -600,6 +605,12 @@ local function products()
 				ui.bar(110, y + 90, 380, 32, pr.dev, 100, C.info, math.floor(pr.dev) .. "% built")
 				ui.text(U.round(B.product_capacity(pr), 0) .. " pts/qtr from team", 500, y + 94, 170, { font = FT.tiny, align = "right", color = C.dim, shadow = false })
 			end
+		elseif o.gate == "film" then
+			-- 0.8.0: rights are sold film by film
+			local left = 0
+			for _, f in ipairs(co.films or {}) do if not f.rights[o.id] then left = left + 1 end end
+			ui.text(left > 0 and ("Unsold on " .. left .. " of your films") or "Every film's rights sold; greenlight another", 110, y + 92, 560,
+				{ font = FT.tiny, color = left > 0 and C.dim or C.warn, shadow = false, fit = true })
 		elseif o.sector and not IND.approved(o) then
 			local waiting = co.approving and co.approving[o.id]
 			ui.text(waiting and "Waiting for the regulator (decides at quarter end)." or "Needs the aviation regulator's approval.", 110, y + 92, 390, { font = FT.tiny, color = C.warn, shadow = false })
