@@ -223,7 +223,7 @@ local function overview()
 	y = y + 190
 	-- needs attention
 	local todo = {}
-	for _, d in ipairs(co.deals) do if d.ready then table.insert(todo, { W.client(d.client).name .. " is ready to close.", function() app.go("negotiate", { deal = d.id, back = "work" }) end }) end end
+	for _, d in ipairs(co.deals) do if d.ready and (d.owner == "you" or not d.offer) then table.insert(todo, { W.client(d.client).name .. (d.offer and " made an offer for your film's rights." or " is ready to close."), function() app.go("negotiate", { deal = d.id, back = "work" }) end }) end end
 	for _, f in ipairs(co.raises or {}) do if f.stage == 4 and not f.signed then table.insert(todo, { st.investors[f.inv].name .. " sent a term sheet.", function() tab = "funding"; app.refresh() end }) end end
 	if B.delivery_need() > B.delivery_capacity() + 0.3 then table.insert(todo, { "Delivery is short: " .. U.round(B.delivery_capacity(), 1) .. " of " .. B.delivery_need() .. " engineers.", function() tab = "team"; app.refresh() end }) end
 	local _, od = B.receivables()
@@ -235,6 +235,7 @@ local function overview()
 	local nrec = #require("game.cxo").recs()
 	if nrec > 0 then table.insert(todo, 1, { nrec .. " decision" .. (nrec > 1 and "s" or "") .. " from your leaders.", function() app.recs_popup() end }) end
 	if co.brief then table.insert(todo, 1, { "Read your Chief of Staff's brief.", function() app.brief_popup() end }) end
+	app.film_todo(todo)
 	if #todo > 0 then
 		y = app.section("Needs you", y)
 		for _, t in ipairs(todo) do
@@ -298,6 +299,13 @@ local function deal_popup(d)
 	if d.si then
 		local si = require("game.partners").get(d.si)
 		extra = extra .. "\nThrough " .. (si and si.name or "a partner") .. ", who keeps " .. math.floor((d.disc or 0) * 100) .. "%."
+	end
+	if d.offer then
+		local pt = d.parts[1]
+		local f = require("game.films").film(pt.film)
+		shape = { D.offering(pt.oid).name .. " to " .. (f and f.title or "your film") .. ": they offer " .. U.money(pt.total * (1 + (d.prem or 0))) .. ", paid over " .. pt.months .. " month" .. (pt.months == 1 and "" or "s") .. "." }
+		extra = "\nNo pitching needed: sign it, or push for about 10% more (they may walk away). A rights seller signs offers for you at quarter end."
+		years = "A buyer's offer"
 	end
 	local txt = (d.rfp and ("Multi-year RFP · " .. years) or years) .. "\n" .. table.concat(shape, "\n") .. "\nValue " .. U.money(tonumber(d.tcv) or 0) ..
 		(d.months > 12 and (" (" .. U.money((tonumber(d.tcv) or 0) * 12 / d.months) .. " a year)") or "") .. extra ..
@@ -386,7 +394,7 @@ local function pipeline()
 		ui.text(cl.name, 48, yy + 14, 430, { font = FT.bold, shadow = false, fit = true })
 		ui.text(U.money(v(d)), 470, yy + 14, 200, { font = FT.num, align = "right", color = C.gold, shadow = false })
 		local own = d.owner ~= "you" and U.find(co.staff, d.owner)
-		local stage = (own and (own.name:match("^(%S+)") .. " · ") or "") .. (d.ready and "Ready to close" or d.trial and "In field trials" or D.STAGES[d.stage]) .. (d.tender and " · tender" or "") .. (d.rfp and (" · " .. math.floor(d.months / 12 + 0.5) .. "-yr RFP") or "") ..
+		local stage = (own and (own.name:match("^(%S+)") .. " · ") or "") .. (d.offer and (own and "signs it at quarter end" or "Rights offer: tap to sign") or d.ready and "Ready to close" or d.trial and "In field trials" or D.STAGES[d.stage]) .. (d.tender and " · tender" or "") .. (d.rfp and (d.months >= 12 and (" · " .. math.floor(d.months / 12 + 0.5) .. "-yr RFP") or " · RFP") or "") ..
 			((d.parts and #d.parts > 1) and " · platform" or "") .. (d.si and " · partner" or "")
 		local who = d.owner == "you" and "you" or ((U.find(co.staff, d.owner) or {}).name or "sales"):match("^(%S+)")
 		ui.text(stage .. " · " .. D.city(d.city or cl.city).name .. " · " .. who, 48, yy + 52, 430, { font = FT.tiny, color = d.ready and C.good or C.dim, shadow = false, fit = true })
@@ -459,9 +467,17 @@ local function staff_popup(s)
 	table.insert(buttons, { "Close" })
 	local market = B.salary_for(s.role, s.talent)
 	app.popup({ title = s.name, portrait = s.pt, name = s.name, text = IND.role_name(s.role) .. " · talent " .. s.talent .. " · " .. D.city(s.city or "delhi").name .. "\nSalary " .. U.money(s.salary) .. " (market " .. U.money(market) .. ")\nMorale " .. math.floor(s.morale) ..
-		(s.role == "sales" and ("\nDeals closed " .. s.deals) or "") .. ((s.ramp or 1) < 1 and "\nStill ramping up" or "") .. extra .. gap_note, buttons = buttons })
+		(s.role == "sales" and ("\nDeals closed " .. s.deals) or "") .. ((s.ramp or 1) < 1 and "\nStill ramping up" or "") .. (IND.role_job(s.role) and ("\n\n" .. IND.role_job(s.role)) or "") .. extra .. gap_note, buttons = buttons })
 end
 app.staff_popup = staff_popup
+function app.roles_popup()
+	local out = {}
+	for _, r in ipairs(D.ROLE_ORDER) do
+		local j = IND.role_job(r)
+		if j then table.insert(out, IND.role_plural(r) .. " (" .. #B.staff_of(r) .. "): " .. j) end
+	end
+	app.popup({ title = "Who does what", text = table.concat(out, "\n\n"), buttons = { { "Close" } } })
+end
 function app.origin_popup()
 	local by, cities = B.origin_report()
 	local list = {}
@@ -506,6 +522,10 @@ local function team()
 	y = y + 66
 	ui.text("Hire at the Office (interviews) or the Campus (graduates).", 32, y, 656, { font = FT.tiny, color = C.dim, shadow = false })
 	y = y + 36
+	if IND.role_job("eng") then
+		ui.button("Who does what in your studio", 24, y, 672, 52, function() app.roles_popup() end, { style = "card", font = FT.small, icon = "help" })
+		y = y + 62
+	end
 	local y0 = ui.scroll_begin("team", 0, y, 720, 1160 - y)
 	local yy2 = y0
 	local list = {}

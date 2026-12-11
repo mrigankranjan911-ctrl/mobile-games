@@ -11,6 +11,8 @@ local SIM_MOD = "game.sim"
 local CXO_MOD, PARTNERS_MOD = "game.cxo", "game.partners"   -- lazy: they require biz too
 local IND_MOD = "game.industry"                                -- 0.7.0: defence, energy, data centres, pharma
 local function IND() return require(IND_MOD) end
+local FILMS_MOD = "game.films"                                -- 0.8.0: films (lazy: it requires biz)
+local function FILMS() return require(FILMS_MOD) end
 
 local S
 function M.bind(st) S = st end
@@ -210,12 +212,16 @@ end
 function M.delivery_need()
 	local n = 0
 	for _, k in ipairs(S.co.contracts) do if k.left > 0 then n = n + M.crew(k) end end
+	-- 0.8.2: a film being shot needs its crew
+	if S.co.sector == "film" then n = n + FILMS().crew_need(S.co) end
 	return n
 end
 -- people a contract needs: services name their engineers; supply and projects need crews (0.7.0)
 function M.crew(k)
 	if k.kind == "services" then return k.fte or 0 end
 	if k.kind == "product" then return 0 end
+	-- selling a film's rights takes no crew (0.8.2; older saves cached 1)
+	if D.offering(k.oid).gate == "film" then return 0 end
 	k.crew = k.crew or IND().crew(k)
 	return k.crew
 end
@@ -432,7 +438,7 @@ function M.new_deal(client, oid, source, contact, stage)
 		d.tender = U.chance(IND().tender_chance(client, o)) or nil
 		if o.gate == "trials" then d.gate = "trials" end
 	end
-	local rfp = D.RFP[client.size]
+	local rfp = not (o.gate == "film") and D.RFP[client.size]
 	if rfp and source ~= "upsell" and source ~= "renewal" and U.chance(rfp[1] * (client.flagship and 1.3 or 1)) then
 		d.rfp = true
 		if not o.sector then d.months = U.irnd(rfp[2] / 6, rfp[3] / 6) * 6 end
@@ -450,6 +456,13 @@ function M.new_deal(client, oid, source, contact, stage)
 	M.price_deal(d)
 	if not contact then
 		local cs = W.contacts_at(client.id)
+		-- 0.8.2: in another industry, the person who buys it (a streaming platform's head of content, not its CIO)
+		local titles = o.sector and IND().client_title(client)
+		if titles then
+			local ok = {}
+			for _, c in ipairs(cs) do for _, t in ipairs(titles) do if c.title == t then table.insert(ok, c) end end end
+			cs = ok
+		end
 		contact = #cs > 0 and U.pick(cs) or W.meet_client_contact(client)
 	end
 	d.contact = contact and contact.id
@@ -457,6 +470,8 @@ function M.new_deal(client, oid, source, contact, stage)
 	if source == "rolodex" and contact then d.heat = U.clamp(30 + contact.rel * 0.6, 30, 95); d.stage = math.max(d.stage, 2) end
 	if source == "upsell" or source == "renewal" then d.stage = 3; d.heat = 80 end
 	if source == "si" then d.stage = math.max(d.stage, 3); d.heat = math.max(d.heat, 70) end
+	-- 0.8.2: a film's rights aren't sold through discovery and RFPs: the buyer names a price
+	if o.gate == "film" then d.stage = 5; d.ready = true; d.prog = 0; d.heat = math.max(d.heat, 85); d.offer = true end
 	-- where it came from: the city, and who found it
 	d.city = client.city
 	d.by = (source == "inbound" or source == "referral" or source == "si") and source or "you"
@@ -632,6 +647,12 @@ end
 function M.win_chance(d, price, terms)
 	local cl = M.client_of(d)
 	local o = D.offering(d.oid)
+	-- 0.8.2: a buyer's offer for a film's rights: take it and it's signed; push for more and they may walk
+	if o.gate == "film" then
+		local p = 0.9 + FILMS().sellers() * 0.02 + ({ [-1] = 0.08, [0] = 0, [1] = -0.25 })[price or 0]
+		if terms == "net30" then p = p - 0.05 end
+		return U.clamp(p, 0.3, 0.98)
+	end
 	local c = d.contact and W.contact(d.contact)
 	local p = 0.5 + (c and (c.rel - 40) / 250 or -0.05) + (M.deal_capability(d) - 55) / 220 + (E.demand(S.econ, o.cat) - 1) * 0.15
 	p = p + S.co.brand / 600 + S.player.skills.sales / 500
@@ -680,6 +701,7 @@ function M.close(d, price, terms)
 		co.counts.lost = co.counts.lost + 1
 		if c then W.touch(c, -4) end
 		if cl.status == "prospect" then cl.status = "none" end
+		if D.offering(d.oid).gate == "film" then return false, cl.name .. " walked away. The rights are yours to sell again." end
 		local rival = U.pick(S.rivals)
 		return false, "Lost to " .. (rival and rival.name or "a bigger firm") .. "."
 	end
@@ -708,7 +730,7 @@ function M.close(d, price, terms)
 			kk.billing = (adv > 0 or cl.size == "sme") and "annual" or "quarterly"
 		end
 		-- a film's right is sold (game/films.lua)
-		if pt.film then require("game.films").signed(pt) end
+		if pt.film then FILMS().signed(pt) end
 		if pt.kind == "recurring" or pt.kind == "project" then
 			kk.crew = IND().crew(kk)
 			-- a drug's process is transferred and validated before commercial batches pay in full
@@ -962,7 +984,7 @@ local function month(rep)
 			elseif k.kind == "project" then
 				-- a project is billed as it's built; short crews or a missing plant slow it down
 				local o = D.offering(k.oid)
-				local eff = math.min(fill, cov_of(o.asset))
+				local eff = o.gate == "film" and 1 or math.min(fill, cov_of(o.asset))
 				local step = math.max(0, math.min(eff, k.months - (k.done or 0)))
 				k.done = (k.done or 0) + step
 				k.age = (k.age or 0) + 1

@@ -43,7 +43,8 @@ local function confirm(bid, genre, w, a, mid)
 			"Marketing and release cost about " .. U.money(make * m.pa) .. " more when it comes out." ..
 			(credit and (" The UK tax credit pays back about " .. U.money(credit) .. " once it's made.") or "") .. "\n\n" ..
 			"In this market you keep about " .. pct(m.share) .. " of the box office, and its rights usually fetch around " .. pct(rights_mid(m)) .. " of the cost (more with big stars, more after a hit). " ..
-			"Star power here " .. power .. ". Your crew's craft decides how good it is; the stars, the genre's mood and luck decide the box office." ..
+			"Star power here " .. power .. ". It needs " .. (F.CREW[bid] or 3) .. " crew on set while it shoots; their craft and your best writer-director decide how good it is, and the stars, the genre's mood and luck decide the box office." ..
+			((ok and F.means() < cost * 0.7) and ("\n\nCareful: you have " .. U.money(F.means()) .. " in cash and bank room, and the shoot will need about " .. U.money(cost * 0.7) .. " more after today. Sell its rights as it shoots, or it stops.") or "") ..
 			(ok and "" or "\n\nYou can't raise the first third right now."),
 		buttons = { { "Greenlight", function()
 			local f = F.greenlight(bid, genre, w, a, mid)
@@ -105,6 +106,31 @@ function app.greenlight_popup()
 	app.popup({ title = "Greenlight a film", text = "Each film industry makes its money differently: tap one to see how.", list = list, buttons = { { "Cancel" } } })
 end
 app.cast_actress, app.cast_actor, app.film_size = pick_actress, pick_actor, pick_size
+-- 0.8.2: a stopped shoot; a co-producer pays the rest for a share of the box office
+function app.copro_popup(f)
+	local left, cut = F.copro_terms(f)
+	app.popup({ title = f.title, mood = "coin",
+		text = "The shoot has stopped: you were " .. U.money(f.stalled or 0) .. " short last quarter, and " .. U.money(left) .. " of its cost is still to pay.\n\n" ..
+			"A co-producer will pay all of that for " .. pct(cut) .. " of your box office share. You keep the rights. Or find the money (sell rights, raise funds) and it restarts at quarter end.",
+		buttons = { { "Bring them in", function()
+			F.coproduce(f); app.save()
+			app.msg(f.title .. " is back on the floor. The co-producer takes " .. pct(cut) .. " of the box office.", "good", "Saved")
+		end, style = "gold" }, { "Not now" } } })
+end
+-- what a film company needs from you this quarter (shown under Needs you)
+function app.film_todo(todo)
+	local co = sim.state().co
+	if co.sector ~= "film" then return end
+	for _, f in ipairs(F.slate(co)) do
+		if f.status == "ready" then
+			table.insert(todo, 1, { f.title .. " is in the can. Release it this quarter?", function()
+				F.release(f); app.save(); sim.toast(f.title .. " releases at the end of the quarter.", "good"); app.refresh()
+			end })
+		elseif f.status == "shooting" and f.stalled then
+			table.insert(todo, 1, { f.title .. ": the shoot has stopped for money.", function() app.copro_popup(f) end })
+		end
+	end
+end
 
 -- the slate, at the top of a film company's Offer tab
 function app.slate_panel(y)
@@ -115,6 +141,20 @@ function app.slate_panel(y)
 	if #films == 0 then
 		ui.text("No films yet. Greenlight one: you pick the size, the genre and the two leads, and sell its rights while you shoot.", 32, y, 656, { font = FT.tiny, color = C.dim, shadow = false })
 		y = y + 66
+	end
+	-- 0.8.2: who's making them
+	if #films > 0 then
+		local need = F.crew_need(co)
+		local have = 0
+		for _, s in ipairs(co.staff) do if s.role == "eng" and s.assign == "delivery" then have = have + 1 end end
+		local wd = F.role_of(co, "pm")[1]
+		local cover, prod = F.producer_cover(co)
+		local line = "Crew on set " .. have .. (need > 0 and (" (shoots need " .. need .. ", plus your service work)") or "") ..
+			" · writer-director: " .. (wd and (wd.name .. ", talent " .. wd.talent) or "none") ..
+			" · producers " .. #prod .. (cover < 1 and " (too few: shoots may run over)" or "") ..
+			" · rights sellers " .. #F.role_of(co, "sales")
+		local _, h = ui.text(line, 32, y, 656, { font = FT.tiny, color = (need > have or not wd or cover < 1) and C.warn or C.dim, shadow = false })
+		y = y + (h or 60) + 14
 	end
 	for i = #films, math.max(1, #films - 5), -1 do
 		local f = films[i]
@@ -128,11 +168,17 @@ function app.slate_panel(y)
 		local sold = 0
 		for _ in pairs(f.rights) do sold = sold + 1 end
 		local line, col
-		if f.status == "shooting" then line = "Shooting: " .. f.q_left .. " quarter" .. (f.q_left == 1 and "" or "s") .. " left · " .. sold .. " of 5 rights sold"; col = C.info
-		elseif f.status == "ready" then line = "In the can · quality " .. (f.quality or 0) .. " · " .. sold .. " of 5 rights sold"; col = C.good
+		if f.status == "shooting" and f.stalled then line = "Shoot stopped: " .. U.money(f.stalled) .. " short last quarter"; col = C.bad
+		elseif f.status == "shooting" then line = "Shooting: " .. f.q_left .. " quarter" .. (f.q_left == 1 and "" or "s") .. " left · " .. sold .. " of 5 rights sold" .. ((f.over or 0) > 0 and (" · " .. U.money(f.over) .. " over") or ""); col = C.info
+		elseif f.status == "ready" then
+			local ends = math.max(1, 3 - (st.q - (f.ready_q or st.q)))
+			line = "In the can · quality " .. (f.quality or 0) .. " · " .. sold .. "/5 rights · " .. (ends == 1 and "out this quarter anyway" or "out in 2 quarters anyway"); col = C.good
 		elseif f.status == "releasing" then line = "Releasing this quarter"; col = C.gold
 		else line = (f.verdict or "") .. " · gross " .. U.money(f.gross or 0) .. " · your share " .. U.money(f.share or 0); col = (f.verdict == "Flop" or f.verdict == "Disaster") and C.bad or C.good end
-		ui.text(line, 178, y + 92, f.status == "ready" and 330 or 500, { font = FT.tiny, color = col, shadow = false, fit = true })
+		ui.text(line, 178, y + 92, (f.status == "ready" or f.stalled) and 330 or 500, { font = FT.tiny, color = col, shadow = false, fit = true })
+		if f.status == "shooting" and f.stalled then
+			ui.button("Co-producer", 520, y + 80, 160, 50, function() app.copro_popup(f) end, { style = "gold", font = FT.tiny })
+		end
 		if f.status == "ready" then
 			ui.button("Release", 520, y + 80, 160, 50, function()
 				F.release(f); app.save()

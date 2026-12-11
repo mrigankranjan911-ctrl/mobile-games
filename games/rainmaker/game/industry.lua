@@ -64,6 +64,13 @@ M.TITLES = {
 	biotech = { "Founder & CEO", "Head of CMC", "Chief Scientific Officer" },
 	generics = { "Head of Supply Chain", "Chief Operating Officer", "Head of Portfolio" },
 	midpharma = { "Head of Manufacturing", "VP Operations" },
+	-- 0.8.2: film buyers
+	ott = { "Head of Content Acquisition", "Director, Original Films", "Chief Content Officer" },
+	tv = { "Head of Film Acquisitions", "Head of Programming", "Business Head, Movies" },
+	labels = { "Head of Film Music", "Head of A&R", "Chief Executive" },
+	distrib = { "Head of Acquisitions", "Managing Director", "Head of Distribution" },
+	brands = { "Chief Marketing Officer", "Head of Brand Partnerships", "Marketing Director" },
+	studios = { "VFX Producer", "Head of Post-Production", "Head of Vendor Partnerships" },
 }
 
 ------------------------------------------------------------------ the company's sector
@@ -78,8 +85,23 @@ local ROLE1 = {
 	energy = { eng = "Engineer", sales = "Business developer", csm = "Asset manager", pm = "Project manager" },
 	dc = { eng = "Facility engineer", sales = "Business developer", csm = "Client success manager", pm = "Build manager" },
 	pharma = { eng = "Scientist", sales = "Business developer", csm = "Project manager", pm = "Technical lead" },
-	film = { eng = "Crew member", sales = "Rights seller", csm = "Producer", pm = "Creative head" },
+	film = { eng = "Crew member", sales = "Rights seller", csm = "Producer", pm = "Writer-director" },
 }
+-- 0.8.2: what each of them does, in a sector where the IT words don't fit
+local ROLE_JOB = {
+	film = {
+		eng = "Shoots your films (each needs 2 to 8 crew while it's being made) and does the ad films, post and dubbing you sell. Their talent is the film's craft; short of crew, films come out worse.",
+		pm = "Writes and directs. Your best writer-director lifts the quality of every film you shoot, which drives the box office.",
+		csm = "Runs the set. One producer keeps about two shoots on budget; without one, shoots often run 5-10% over. Also looks after your service clients.",
+		sales = "Sells rights. Takes buyers' offers for your films' streaming, TV, music, overseas and brand rights and signs them for you; each seller (up to three) brings more buyers and about 5% better prices. Also sells your services.",
+		mkt = "Builds your studio's name, which brings in service work.",
+		fin = "Chases what buyers owe you.",
+	},
+}
+function M.role_job(role, co)
+	local r = ROLE_JOB[M.sector_of(co)]
+	return r and r[role]
+end
 function M.role_name(role, co)
 	local r = ROLE1[M.sector_of(co)]
 	return r and r[role] or D.ROLES[role].name
@@ -180,9 +202,12 @@ function M.fit_offering(cl, oid)
 	return #ok > 0 and U.pick(ok) or nil
 end
 function M.client_title(cl)
-	local kid
-	for _, v in pairs(cl.buys or {}) do kid = v end
-	return cl.sx_made and kid and M.TITLES[kid]
+	-- 0.8.2: what they buy from the company on screen decides who you meet (a bank's CIO buys IT,
+	-- its marketing chief buys brand films)
+	local sec = M.sector_of()
+	local kid = sec ~= "it" and cl.buys and cl.buys[sec]
+	if not kid and cl.sx_made then for _, v in pairs(cl.buys or {}) do kid = v end end
+	return kid and M.TITLES[kid]
 end
 -- the client's payment terms in months (state power companies pay in four to six)
 function M.net(cl)
@@ -250,7 +275,7 @@ function M.crew(k)
 	if k.kind == "services" then return k.fte or 0 end
 	if k.kind == "product" then return 0 end
 	local o = D.offering(k.oid)
-	if o.gate == "film" then return 1 end
+	if o.gate == "film" then return 0 end
 	local sec = o.sector or "defence"
 	local lab = (M.LAB[sec] or M.LAB.defence)[k.kind] or 50
 	if o.asset then lab = lab * (M.ASSET_LAB[sec] or 1) end

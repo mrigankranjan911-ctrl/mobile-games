@@ -110,7 +110,7 @@ function M.meet_client_contact(client, rel)
 	local free = {}
 	-- 0.7.0: a defence ministry or a power company has its own kinds of people
 	local titles = TITLES[client.size]
-	if client.sx_made then titles = require(IND_MOD).client_title(client) or titles end
+	titles = require(IND_MOD).client_title(client) or titles
 	for _, t in ipairs(titles) do if not have[t] then table.insert(free, t) end end
 	if #free == 0 then return nil end
 	local sex = U.chance(client.flagship and 0.36 or 0.24) and "f" or "m"

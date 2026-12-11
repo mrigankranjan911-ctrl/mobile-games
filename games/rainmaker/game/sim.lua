@@ -256,6 +256,40 @@ function M.migrate()
 	E.ensure(S.econ)
 	-- 0.8.0: the film stars (actresses join the dating pool as superstars)
 	require("game.films").ensure_stars()
+	-- 0.8.2: film buyers' people had IT titles (a music label's "VP Engineering"); rights offers
+	-- went through discovery and RFPs
+	local IN = require("game.industry")
+	for _, c in ipairs(S.contacts or {}) do
+		local cl = c.kind == "client" and W.client(c.company)
+		local kid = cl and cl.sx_made and cl.buys and cl.buys.film
+		local t = kid and IN.TITLES[kid]
+		if t then
+			local ok = false
+			for _, x in ipairs(t) do if x == c.title then ok = true end end
+			if not ok then c.title = U.pick(t) end
+		end
+	end
+	for _, co in ipairs(S.cos) do
+		for _, d in ipairs(co.deals or {}) do
+			if d.parts and d.parts[1] and d.parts[1].film then
+				d.stage = 5; d.ready = true; d.prog = 0; d.rfp = nil; d.ask = nil; d.offer = true
+				-- the person on the other side is a film buyer
+				local cl = W.client(d.client)
+				local t = cl and cl.buys and cl.buys.film and IN.TITLES[cl.buys.film]
+				local c = d.contact and W.contact(d.contact)
+				if t and c then
+					local ok = false
+					for _, x in ipairs(t) do if x == c.title then ok = true end end
+					if not ok then
+						local nc
+						for _, o in ipairs(W.contacts_at(cl.id)) do for _, x in ipairs(t) do if o.title == x then nc = o end end end
+						if not nc then nc = U.copy(c); nc.id = nil; nc.title = U.pick(t); nc = W.add_contact(nc) end
+						d.contact = nc.id
+					end
+				end
+			end
+		end
+	end
 	for _, co in ipairs(S.cos) do
 		co.assets = co.assets or {}; co.approved = co.approved or {}; co.approving = co.approving or {}
 		if co.sector ~= "it" then require("game.industry").ensure_clients(co.sector) end

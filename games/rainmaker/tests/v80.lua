@@ -113,7 +113,7 @@ for _ = 1, 40 do
 	if won then break end
 end
 check(won and f.rights.fm_digital, "streaming rights sold")
-check(k.crew == 1, "selling rights needs no crew")
+check(B.crew(k) == 0, "selling rights needs no crew")
 for i = #co.deals, 1, -1 do if co.deals[i].parts[1].film then table.remove(co.deals, i) end end
 -- shoot it
 app.go("work")
@@ -270,6 +270,7 @@ local function bot(seed)
 	local made = 0
 	for q = 1, 16 do
 		if #c2.staff < 30 then hire("eng", 3); if q % 2 == 0 then hire("sales", 1) end end
+		if q == 1 then hire("pm", 1); hire("csm", 1) end
 		local shooting = 0
 		for _, ff in ipairs(c2.films or {}) do
 			if ff.status ~= "released" then shooting = shooting + 1 end

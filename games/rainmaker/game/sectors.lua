@@ -417,15 +417,15 @@ M.LIST[#M.LIST + 1] = {
 	},
 	offerings = {
 		-- rights to your own films (each needs a film in your slate)
-		prj("fm_digital", "films", "Streaming rights (per film)", "films", { 500, 15000 }, Q({ 1, 1 }, { 1, 2 }, { 1, 3 }, { 1, 4 }), { 1, 3 }, { gate = "film" }),
-		prj("fm_satellite", "films", "Satellite TV rights", "films", { 300, 5000 }, Q({ 1, 1 }, { 1, 2 }, { 1, 3 }, { 1, 4 }), { 1, 3 }, { gate = "film" }),
-		prj("fm_overseas", "films", "Overseas distribution (minimum guarantee)", "films", { 300, 8000 }, Q({ 1, 1 }, { 1, 2 }, { 1, 2 }, { 1, 3 }), { 1, 3 }, { gate = "film" }),
-		prj("fm_brand", "films", "Brand integrations", "placements", { 50, 1000 }, Q({ 1, 2 }, { 1, 3 }, { 2, 5 }, { 3, 8 }), { 1, 3 }, { gate = "film" }),
+		prj("fm_digital", "films", "Streaming rights (per film)", "films", { 500, 15000 }, Q({ 1, 1 }, { 1, 2 }, { 1, 3 }, { 1, 4 }), { 1, 3 }, { gate = "film", cogs = 0.03 }),
+		prj("fm_satellite", "films", "Satellite TV rights", "films", { 300, 5000 }, Q({ 1, 1 }, { 1, 2 }, { 1, 3 }, { 1, 4 }), { 1, 3 }, { gate = "film", cogs = 0.03 }),
+		prj("fm_overseas", "films", "Overseas distribution (minimum guarantee)", "films", { 300, 8000 }, Q({ 1, 1 }, { 1, 2 }, { 1, 2 }, { 1, 3 }), { 1, 3 }, { gate = "film", cogs = 0.03 }),
+		prj("fm_brand", "films", "Brand integrations", "placements", { 50, 1000 }, Q({ 1, 2 }, { 1, 3 }, { 2, 5 }, { 3, 8 }), { 1, 3 }, { gate = "film", cogs = 0.03 }),
 		-- series
 		prj("fm_original", "series", "Streaming series (commissioned)", "episodes", { 150, 1000 }, Q(nil, { 6, 8 }, { 8, 10 }, { 8, 24 }), { 9, 18 }),
 		prj("fm_unscripted", "series", "Reality & unscripted shows", "episodes", { 40, 200 }, Q(nil, { 8, 12 }, { 12, 24 }, { 20, 52 }), { 6, 12 }),
 		-- music
-		prj("fm_music", "music", "Film music rights", "films", { 200, 6500 }, Q({ 1, 1 }, { 1, 2 }, { 1, 3 }, { 1, 4 }), { 1, 3 }, { gate = "film" }),
+		prj("fm_music", "music", "Film music rights", "films", { 200, 6500 }, Q({ 1, 1 }, { 1, 2 }, { 1, 3 }, { 1, 4 }), { 1, 3 }, { gate = "film", cogs = 0.03 }),
 		rec("fm_catalogue", "music", "Music catalogue licensing", "albums", { 5, 40 }, Q({ 2, 10 }, { 10, 40 }, { 40, 150 }, { 100, 500 }), { 2, 5 }, { asset = "catalogue" }),
 		rec("fm_library", "music", "Film library licensing", "titles", { 20, 300 }, Q({ 1, 3 }, { 3, 10 }, { 10, 30 }, { 25, 100 }), { 3, 7 }, { asset = "library" }),
 		-- VFX & post
@@ -466,7 +466,7 @@ M.LIST[#M.LIST + 1] = {
 		{ name = "Single Screen Alliance", kind = "Cinema distributor", brings = "wider releases in smaller towns" },
 		{ name = "Silver Reel Finance", kind = "Film financier", brings = "money for bigger films, for a share of the profits" },
 	},
-	roles = { eng = "Crew, artists & editors", sales = "Rights & sales", csm = "Producers", pm = "Creative heads" },
+	roles = { eng = "Crew, artists & editors", sales = "Rights sellers", csm = "Producers", pm = "Writers & directors" },
 	assets = {
 		{ id = "studio_floors", name = "Studio floors", capex = { 5000, 15000 }, build_q = { 3, 5 } },
 		{ id = "vfx_studio", name = "VFX studio", capex = { 1500, 5000 }, build_q = { 1, 3 }, makes = "seats for artists" },

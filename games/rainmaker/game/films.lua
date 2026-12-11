@@ -162,6 +162,55 @@ function M.title(genre)
 	return U.pick(t[1]) .. " " .. U.pick(t[2]) .. " 2"
 end
 function M.budget(id) for _, b in ipairs(M.BUDGETS) do if b.id == id then return b end end end
+-- 0.8.2: who makes a film. Crew members shoot it (their talent is the craft; short of crew, it
+-- suffers), a writer-director shapes it, a producer keeps the shoot on budget, and rights sellers
+-- bring buyers and better prices.
+M.CREW = { small = 2, mid = 3, big = 5, tentpole = 8 }
+function M.crew_need(co)
+	local n = 0
+	for _, f in ipairs(M.slate(co)) do if f.status == "shooting" then n = n + (M.CREW[f.budget] or 3) end end
+	return n
+end
+local function role_of(co, role)
+	local out = {}
+	for _, s in ipairs(co.staff or {}) do if s.role == role and not s.exec then table.insert(out, s) end end
+	table.sort(out, function(a, b) return a.talent > b.talent end)
+	return out
+end
+M.role_of = role_of
+-- the crew's average talent (film people count in full, others less), how fully staffed, and the
+-- best writer-director: what a quarter of shooting adds to the film
+function M.craft_parts(co)
+	co = co or S().co
+	local t, n = 0, 0
+	for _, s in ipairs(co.staff or {}) do
+		if s.role == "eng" and s.assign == "delivery" then
+			n = n + 1
+			t = t + s.talent - ((s.spec == "films" or s.spec == "series" or s.spec == "vfx") and 0 or 10)
+		end
+	end
+	local crew = n > 0 and t / n or 30
+	local need = B().delivery_need()
+	local staffed = need > 0 and math.min(1, B().delivery_capacity() / need) or 1
+	local wd = role_of(co, "pm")[1]
+	return crew, staffed, wd
+end
+function M.craft(co)
+	local crew, staffed, wd = M.craft_parts(co)
+	local c = crew * 0.55 * (0.4 + 0.6 * staffed) + (wd and (18 + wd.talent * 0.25) or 0) + S().player.skills.product * 0.1
+	return U.clamp(c, 0, 100)
+end
+-- producers: one keeps about two shoots on budget
+function M.producer_cover(co)
+	co = co or S().co
+	local p = role_of(co, "csm")
+	local shoots = 0
+	for _, f in ipairs(M.slate(co)) do if f.status == "shooting" then shoots = shoots + 1 end end
+	if shoots == 0 then return 1, p end
+	return math.min(1, #p * 2 / shoots), p
+end
+-- rights sellers: more buyers call, and they pay a little more (up to three sellers count)
+function M.sellers(co) return math.min(3, #role_of(co or S().co, "sales")) end
 -- the cost to make a film of this size in this market
 function M.make_cost(bid, mid)
 	for i, b in ipairs(M.BUDGETS) do if b.id == bid then return M.market(mid).budgets[i] end end
@@ -175,6 +224,8 @@ function M.can_greenlight(cost)
 	local need = cost * 0.3
 	return co.cash + math.max(0, B().credit_limit() - co.loan) >= need, need
 end
+-- what you have to pay a shoot with: cash and the bank's room
+function M.means() local co = S().co; return co.cash + math.max(0, B().credit_limit() - co.loan) end
 local RIGHT_IDS = { "fm_digital", "fm_satellite", "fm_music", "fm_overseas", "fm_brand" }
 function M.greenlight(bid, genre, w, a, mid)
 	local co = S().co
@@ -203,6 +254,19 @@ function M.greenlight(bid, genre, w, a, mid)
 	return f
 end
 function M.release(f) f.status = "releasing" end
+-- 0.8.2: a co-producer pays what's left of the shoot for a share of the box office
+function M.copro_terms(f)
+	local left = math.max(0, f.cost - f.paid)
+	return left, U.clamp(left / f.cost * 1.5, 0.1, 0.8)
+end
+function M.coproduce(f)
+	local left, cut = M.copro_terms(f)
+	f.paid = f.cost
+	f.copro = cut
+	f.copro_paid = left
+	f.stalled = nil
+	return left, cut
+end
 
 ------------------------------------------------------------------ rights
 -- a film of yours whose right hasn't been sold, and isn't being sold in an open deal
@@ -236,7 +300,7 @@ function M.part_value(cl, o)
 		return pt
 	end
 	local sh = M.market(f.market).rights[o.id] or { 0.05, 0.1 }
-	local v = f.cost * U.rnd(sh[1], sh[2]) * (M.star_power(f) / 80) ^ 1.5
+	local v = f.cost * U.rnd(sh[1], sh[2]) * (M.star_power(f) / 80) ^ 1.5 * (1 + 0.05 * M.sellers())
 	if f.status == "released" then v = v * U.clamp(((f.gross or f.cost) / f.cost) ^ 0.5, 0.5, 2.5) end
 	local x = IND().sxs("film")
 	if o.id == "fm_digital" and (x.stream_q or -1) > S().q then v = v * 0.65 end
@@ -256,14 +320,16 @@ function M.buyers_call(f, boost)
 	for _, oid in ipairs(co.offerings) do have[oid] = true end
 	local n = 0
 	for _, oid in ipairs(RIGHT_IDS) do
-		if have[oid] and not f.rights[oid] and M.open_right(oid) == f and U.chance(U.clamp(0.45 + (M.star_power(f) - 70) / 50 + (boost or 0), 0.25, 0.95)) then
+		if have[oid] and not f.rights[oid] and M.open_right(oid) == f and U.chance(U.clamp(0.45 + (M.star_power(f) - 70) / 50 + (boost or 0) + 0.08 * M.sellers(), 0.25, 0.95)) then
 			local pool = {}
 			for _, cl in ipairs(S().clients) do
 				if cl.buys and cl.buys.film == BUYER[oid] and cl.status ~= "client" then table.insert(pool, cl) end
 			end
 			if #pool > 0 then
-				local d = B().new_deal(U.pick(pool), oid, "inbound", nil, 3)
-				d.heat = math.max(d.heat, 75)
+				local d = B().new_deal(U.pick(pool), oid, "inbound", nil, 5)
+				-- a rights seller takes the call and signs it at quarter end
+				local s = role_of(co, "sales")[1]
+				if s then d.owner = s.id end
 				n = n + 1
 			end
 		end
@@ -304,7 +370,7 @@ local function box_office(f, rep)
 	if x.piracy then mult = mult * 0.65; x.piracy = nil; f.leaked = true end
 	if x.festival then mult = mult * 1.3; x.festival = nil; f.festival = true end
 	f.gross = U.round(f.cost * mk.k * mult, 0)
-	f.share = U.round(f.gross * mk.share, 0)
+	f.share = U.round(f.gross * mk.share * (1 - (f.copro or 0)), 0)
 	f.status = "released"
 	f.released = S().q
 	-- marketing and release: paid now, from cash and then the bank
@@ -317,7 +383,7 @@ local function box_office(f, rep)
 	co.mis.rev = co.mis.rev + f.share
 	co.mis.rev_prj = (co.mis.rev_prj or 0) + f.share
 	co.mis.collect = co.mis.collect + f.share
-	co.mis.cogs = co.mis.cogs + f.cost + f.pa
+	co.mis.cogs = co.mis.cogs + f.cost - (f.copro_paid or 0) + f.pa
 	grow("library", 1)
 	grow("catalogue", 1)
 	local name, mood = M.verdict(f)
@@ -347,20 +413,33 @@ function M.quarter(rep)
 	end
 	for _, f in ipairs(M.slate(co)) do
 		if f.status == "shooting" then
+			-- without a producer on set, shoots run over budget
+			local cover = M.producer_cover(co)
+			if not f.stalled and U.chance(0.22 - 0.16 * cover) then
+				local extra = U.round(f.cost * U.rnd(0.05, 0.1), 0)
+				f.cost = f.cost + extra
+				f.over = (f.over or 0) + extra
+				rep.alerts = rep.alerts or {}
+				table.insert(rep.alerts, f.title .. " ran " .. U.money(extra) .. " over budget" .. (cover < 1 and " (hire a producer to keep shoots on budget)." or "."))
+			end
 			local due = (f.cost - f.paid) / math.max(1, f.q_left)
 			local got = IND().pay_capex(f, due)
 			if got < due * 0.95 then
+				f.stalled = U.round(due - got, 0)
 				rep.alerts = rep.alerts or {}
-				table.insert(rep.alerts, f.title .. ": the shoot stopped. You couldn't pay this quarter's " .. U.money(due) .. ".")
+				table.insert(rep.alerts, f.title .. ": the shoot stopped. You were " .. U.money(f.stalled) .. " short this quarter. Find the money, sell its rights or bring in a co-producer (Company, then Offer).")
 			elseif f.delay_q and f.delay_q > S().q then
 				-- held up by a controversy
+				f.stalled = nil
 			else
+				f.stalled = nil
 				f.q_left = f.q_left - 1
-				f.craft = (f.craft or 0) + B().capability(D.offering("fm_original"))
+				f.craft = (f.craft or 0) + M.craft(co)
 				local w = M.actress(f.lead_f)
 				if w and w.rom and w.rom.status ~= "unmet" then w.rom.aff = math.min(100, w.rom.aff + 3); w.rom.last = S().q end
 				if f.q_left <= 0 then
 					f.status = "ready"
+					f.ready_q = S().q
 					-- a British film claims the UK's tax credit once it's made
 					local cr = M.market(f.market).credit
 					if cr then
@@ -378,6 +457,14 @@ function M.quarter(rep)
 					table.insert(rep.wrapped, f.title)
 				end
 			end
+		elseif f.status == "ready" then
+			-- the distributor won't wait for ever: two quarters in the can and it goes out
+			f.ready_q = f.ready_q or S().q
+			if S().q - f.ready_q >= 2 then
+				rep.alerts = rep.alerts or {}
+				table.insert(rep.alerts, "Your distributor released " .. f.title .. ": it had sat in the can for two quarters.")
+				box_office(f, rep)
+			end
 		elseif f.status == "releasing" then
 			box_office(f, rep)
 		end
@@ -386,7 +473,7 @@ end
 -- the bank lends against films being made (completion finance)
 function M.book(co)
 	local n = 0
-	for _, f in ipairs(M.slate(co)) do if f.status ~= "released" then n = n + f.paid * 0.5 end end
+	for _, f in ipairs(M.slate(co)) do if f.status ~= "released" then n = n + (f.paid - (f.copro_paid or 0)) * 0.5 end end
 	return n
 end
 
