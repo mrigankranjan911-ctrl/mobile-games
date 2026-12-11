@@ -403,7 +403,7 @@ end
 function M.blocked(o, co)
 	co = co or S().co
 	if o.gate == "film" then
-		if not FILMS().open_right(o.id, co) then return "needs a film in your slate with these rights unsold" end
+		if not FILMS().has_unsold(o.id, co) then return "needs a film in your slate with these rights unsold" end
 	end
 	if not M.approved(o, co) then
 		if co.approving and co.approving[o.id] then return "waiting for the regulator's approval" end

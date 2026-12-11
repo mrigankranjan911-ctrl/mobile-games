@@ -21,60 +21,90 @@ local function rel(w)
 	return "you've met (affection " .. math.floor(w.rom.aff or 0) .. ")"
 end
 
-local function confirm(bid, genre, w, a)
+local function pct(x) return math.floor(x * 100 + 0.5) .. "%" end
+-- what a market's films usually earn back from their rights, before star power
+local function rights_mid(m)
+	local t = 0
+	for _, r in pairs(m.rights) do t = t + (r[1] + r[2]) / 2 end
+	return t
+end
+local function confirm(bid, genre, w, a, mid)
 	local b = F.budget(bid)
-	local cost = F.quote(bid, w, a)
+	local m = F.market(mid)
+	local make = F.make_cost(bid, mid)
+	local cost = F.quote(bid, w, a, mid)
 	local ok, need = F.can_greenlight(cost)
-	local power = math.floor(w.pull * 0.5 + a.pull * 0.5)
+	local power = math.floor(F.draw(w, mid) * 0.5 + F.draw(a, mid) * 0.5)
+	local credit = m.credit and U.round(make * (make <= m.credit.small and m.credit.low or m.credit.high), 0)
 	app.popup({ title = "Greenlight it?", mood = "coin",
-		text = b.name .. ", " .. genre_name(genre):lower() .. " (" .. mood_word(F.trend(genre)) .. "), starring " .. w.name .. " and " .. a.name .. ".\n\n" ..
-			"Cost " .. U.money(cost) .. ": " .. U.money(b.cost) .. " to make, " .. U.money(F.fee(w)) .. " for her and " .. U.money(a.fee) .. " for him. " ..
-			"A third (" .. U.money(need) .. ") now, the rest over " .. b.q .. " quarters of shooting, from cash and then the bank.\n\n" ..
-			"Star power " .. power .. ". Your crew's craft decides how good it is; the stars, the genre's mood and luck decide the box office. " ..
-			"Its streaming, TV, music, overseas and brand rights go on sale now." ..
+		text = m.name .. ", " .. b.name:lower() .. ", " .. genre_name(genre):lower() .. " (" .. mood_word(F.trend(genre)) .. "), starring " .. w.name .. " and " .. a.name .. ".\n\n" ..
+			"Cost " .. U.money(cost) .. ": " .. U.money(make) .. " to make, " .. U.money(F.fee(w, mid)) .. " for her and " .. U.money(F.actor_fee(a, mid)) .. " for him. " ..
+			"A third (" .. U.money(need) .. ") now, the rest over " .. b.q .. " quarters of shooting, from cash and then the bank. " ..
+			"Marketing and release cost about " .. U.money(make * m.pa) .. " more when it comes out." ..
+			(credit and (" The UK tax credit pays back about " .. U.money(credit) .. " once it's made.") or "") .. "\n\n" ..
+			"In this market you keep about " .. pct(m.share) .. " of the box office, and its rights usually fetch around " .. pct(rights_mid(m)) .. " of the cost (more with big stars, more after a hit). " ..
+			"Star power here " .. power .. ". Your crew's craft decides how good it is; the stars, the genre's mood and luck decide the box office." ..
 			(ok and "" or "\n\nYou can't raise the first third right now."),
 		buttons = { { "Greenlight", function()
-			local f = F.greenlight(bid, genre, w, a)
+			local f = F.greenlight(bid, genre, w, a, mid)
 			app.save()
 			app.msg(f.title .. " goes on the floor. Buyers for its rights will call; you can also find them yourself.", "good", "Lights, camera")
 		end, enabled = ok, style = "gold" }, { "Not now" } } })
 end
-local function pick_actor(bid, genre, w)
+local function pick_actor(bid, genre, w, mid)
 	local list = {}
-	for _, a in ipairs(F.actors()) do
+	local actors = F.actors()
+	table.sort(actors, function(x, y) return F.draw(x, mid) > F.draw(y, mid) end)
+	for _, a in ipairs(actors) do
 		table.insert(list, { label = a.name .. " · " .. a.age, who = a.name, pt = a.pt,
-			sub = (a.row == 1 and "Superstar" or "Rising star") .. " · pull " .. a.pull .. " · fee " .. U.money(a.fee),
-			fn = function() confirm(bid, genre, w, a) end })
+			sub = (a.row == 1 and "Superstar" or "Rising star") .. " · draw here " .. F.draw(a, mid) .. " · fee " .. U.money(F.actor_fee(a, mid)),
+			fn = function() confirm(bid, genre, w, a, mid) end })
 	end
 	app.popup({ title = "Her co-star", list = list, buttons = { { "Cancel" } } })
 end
-local function pick_actress(bid, genre)
+local function pick_actress(bid, genre, mid)
+	mid = mid or "hindi"
 	local list = {}
-	for _, w in ipairs(F.actresses()) do
+	local stars = F.actresses()
+	table.sort(stars, function(x, y) return F.draw(x, mid) > F.draw(y, mid) end)
+	for _, w in ipairs(stars) do
 		table.insert(list, { label = w.name .. " · " .. w.age, who = w.name, pt = w.pt,
-			sub = (w.row == 1 and "Superstar" or "Rising star") .. " · pull " .. w.pull .. " · fee " .. U.money(F.fee(w)) .. " · " .. rel(w),
-			fn = function() pick_actor(bid, genre, w) end })
+			sub = (w.row == 1 and "Superstar" or "Rising star") .. " · draw here " .. F.draw(w, mid) .. " · fee " .. U.money(F.fee(w, mid)) .. " · " .. rel(w),
+			fn = function() pick_actor(bid, genre, w, mid) end })
 	end
-	app.popup({ title = "Your leading lady", text = "She asks less if she likes you, and much less if she's yours. You'll spend time with her on set.", list = list, buttons = { { "Cancel" } } })
+	app.popup({ title = "Your leading lady", text = "Stars draw best in their own market. She asks less if she likes you, and much less if she's yours.", list = list, buttons = { { "Cancel" } } })
 end
-local function pick_genre(bid)
+local function pick_genre(bid, mid)
 	local list = {}
 	for _, g in ipairs(F.GENRES) do
 		local t = F.trend(g.id)
-		table.insert(list, { label = g.name, portrait = false, sub = "Audiences: " .. mood_word(t), fn = function() pick_actress(bid, g.id) end })
+		table.insert(list, { label = g.name, portrait = false, sub = "Audiences: " .. mood_word(t), fn = function() pick_actress(bid, g.id, mid) end })
 	end
 	app.popup({ title = "What kind of film?", list = list, buttons = { { "Cancel" } } })
 end
-app.cast_actress, app.cast_actor = pick_actress, pick_actor
+local function pick_size(mid)
+	local m = F.market(mid)
+	local list = {}
+	for i, b in ipairs(F.BUDGETS) do
+		local cost = m.budgets[i]
+		local ok = F.can_greenlight(cost + 400)
+		table.insert(list, { label = b.name .. " · " .. U.money(cost), portrait = false, enabled = ok,
+			sub = b.q .. " quarters to shoot · " .. b.note, fn = function() pick_genre(b.id, mid) end })
+	end
+	app.popup({ title = m.name, text = m.blurb, list = list, buttons = { { "Cancel" } } })
+end
 function app.greenlight_popup()
 	local list = {}
-	for _, b in ipairs(F.BUDGETS) do
-		local ok = F.can_greenlight(b.cost + 400)
-		table.insert(list, { label = b.name .. " · " .. U.money(b.cost), portrait = false, enabled = ok,
-			sub = b.q .. " quarters to shoot · " .. b.note, fn = function() pick_genre(b.id) end })
+	for _, m in ipairs(F.MARKETS) do
+		local ok = F.can_make(m.id)
+		table.insert(list, { label = m.name .. " (" .. m.where .. ")", portrait = false, enabled = ok,
+			sub = ok and (U.money(m.budgets[1]) .. " to " .. U.money(m.budgets[4]) .. " · marketing " .. pct(m.pa) .. " · you keep " .. pct(m.share) .. " of the box office")
+				or ("Open an office in " .. m.where .. " first (Business district)"),
+			fn = function() pick_size(m.id) end })
 	end
-	app.popup({ title = "Greenlight a film", text = "Pick the size, the genre and your two leads. Stars' fees come on top.", list = list, buttons = { { "Cancel" } } })
+	app.popup({ title = "Greenlight a film", text = "Each film industry makes its money differently: tap one to see how.", list = list, buttons = { { "Cancel" } } })
 end
+app.cast_actress, app.cast_actor, app.film_size = pick_actress, pick_actor, pick_size
 
 -- the slate, at the top of a film company's Offer tab
 function app.slate_panel(y)
@@ -93,7 +123,7 @@ function app.slate_panel(y)
 		if w then ui.portrait(w.pt, 34, y + 30, 70, { name = w.name, circle = true }) end
 		if a then ui.portrait(a.pt, 92, y + 30, 70, { name = a.name, circle = true }) end
 		ui.text(f.title, 178, y + 16, 500, { font = FT.bold, shadow = false, fit = true })
-		ui.text(genre_name(f.genre) .. " · " .. (w and w.name or "?") .. " and " .. (a and a.name or "?") .. " · cost " .. U.money(f.cost), 178, y + 54, 500,
+		ui.text(F.market(f.market).name .. ", " .. genre_name(f.genre):lower() .. " · " .. (w and w.name or "?") .. " and " .. (a and a.name or "?") .. " · cost " .. U.money(f.cost), 178, y + 54, 500,
 			{ font = FT.tiny, color = C.dim, shadow = false, fit = true })
 		local sold = 0
 		for _ in pairs(f.rights) do sold = sold + 1 end

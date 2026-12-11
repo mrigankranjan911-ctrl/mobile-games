@@ -28,12 +28,58 @@ M.GENRES = {
 	{ id = "action", name = "Action" }, { id = "romance", name = "Romance" }, { id = "comedy", name = "Comedy" },
 	{ id = "thriller", name = "Thriller" }, { id = "drama", name = "Drama" }, { id = "family", name = "Family & mythology" },
 }
--- share of a film's cost each right fetches (before star power and how it did)
-M.RIGHTS = {
-	fm_digital = { 0.25, 0.45 }, fm_satellite = { 0.08, 0.15 }, fm_music = { 0.05, 0.12 },
-	fm_overseas = { 0.05, 0.18 }, fm_brand = { 0.02, 0.05 },
+-- 0.8.1 (owner's point, 11 Dec): Bollywood, the South, Hollywood and London make their money
+-- differently. Per market: what a film of each size costs to make (lakh; Rs 84 = $1, Rs 106 = GBP 1),
+-- marketing and release (P&A) as a share of the making, the producer's cut of the box office,
+-- what each right fetches as a share of the film's cost, how big the box office runs against
+-- cost (k: a typical film's gross is about k x its cost) and how wild it is, the stars' fees,
+-- and tax credits. Desk research, Dec 2026:
+--   Hindi: producers keep about 40-50% of the nett; digital, satellite and music rights often
+--     recover 60-90% of the cost before release; P&A about a tenth.
+--   South: the same shape, with TV and Hindi dubs stronger and budgets a little lower.
+--   Hollywood: P&A about half the production budget or more; studios keep about 45% of the
+--     global box office; a film needs about 2.5x its budget to break even; streaming pays less of
+--     the cost; A-list fees are three times Indian rates.
+--   British: independent films (up to GBP 15m) get the 53% expenditure credit, about 32% of the
+--     budget after tax and the 80% cap; bigger ones 34%, about 20%. They are financed by selling
+--     territories before they're made; distributors keep more.
+M.MARKETS = {
+	{ id = "hindi", name = "Hindi film", city = "mumbai", where = "Mumbai",
+		budgets = { 1000, 4000, 12000, 35000 }, pa = 0.12, share = 0.40, k = 1.1, sigma = 0.7,
+		rights = { fm_digital = { 0.30, 0.50 }, fm_satellite = { 0.08, 0.20 }, fm_music = { 0.06, 0.18 }, fm_overseas = { 0.05, 0.20 }, fm_brand = { 0.02, 0.05 } },
+		fee = { india = 1, global = 1.2 }, fit = { india = 1, global = 0.65 },
+		blurb = "Big stars, songs, and rights pre-sold to streaming, TV and music labels that often cover most of the cost before release. Producers keep about 40% of the box office; marketing is about a tenth." },
+	{ id = "south", name = "South Indian film", city = "bengaluru", where = "Bengaluru",
+		budgets = { 800, 3000, 10000, 30000 }, pa = 0.10, share = 0.45, k = 1.1, sigma = 0.75,
+		rights = { fm_digital = { 0.25, 0.45 }, fm_satellite = { 0.10, 0.22 }, fm_music = { 0.04, 0.12 }, fm_overseas = { 0.05, 0.15 }, fm_brand = { 0.01, 0.04 } },
+		fee = { india = 0.9, global = 1.2 }, fit = { india = 1, global = 0.6 },
+		blurb = "Fierce fan bases and a strong theatrical market; TV and Hindi-dubbed rights pay well. A bit cheaper than Hindi film, and a pan-India hit can be enormous." },
+	{ id = "hollywood", name = "Hollywood", city = "losangeles", where = "Los Angeles",
+		budgets = { 12600, 42000, 100000, 210000 }, pa = 0.6, share = 0.45, k = 2.3, sigma = 0.8,
+		rights = { fm_digital = { 0.12, 0.25 }, fm_satellite = { 0.03, 0.08 }, fm_music = { 0.005, 0.02 }, fm_overseas = { 0.02, 0.06 }, fm_brand = { 0.03, 0.08 } },
+		fee = { india = 1.5, global = 3 }, fit = { india = 0.65, global = 1 },
+		blurb = "Global box office on a huge scale, but marketing costs half the budget or more and rights cover far less: a film needs about two and a half times its budget to break even. Big hits are very big." },
+	{ id = "british", name = "British film", city = "london", where = "London",
+		budgets = { 3200, 12700, 31800, 84800 }, pa = 0.3, share = 0.35, k = 1.25, sigma = 0.75,
+		rights = { fm_digital = { 0.10, 0.25 }, fm_satellite = { 0.05, 0.12 }, fm_music = { 0.005, 0.02 }, fm_overseas = { 0.20, 0.40 }, fm_brand = { 0.01, 0.03 } },
+		fee = { india = 1, global = 1 }, fit = { india = 0.75, global = 1 },
+		credit = { small = 15900, low = 0.318, high = 0.204 },
+		blurb = "Financed by selling territories abroad before shooting, plus the UK's tax credit (about a third of the budget for films under GBP 15m, a fifth above). Distributors keep more of a modest box office." },
 }
-M.SHARE = 0.45   -- the producer's share of the box office after cinemas and distributors
+function M.market(id)
+	for _, m in ipairs(M.MARKETS) do if m.id == id then return m end end
+	return M.MARKETS[1]
+end
+-- Hollywood and British films need an office there
+function M.can_make(mid)
+	local m = M.market(mid)
+	if m.id == "hindi" or m.id == "south" then return true end
+	return S().co.branches[m.city] == true
+end
+local function region(x) return (x.city == "mumbai" or x.city == "bengaluru" or x.city == "delhi") and "india" or "global" end
+M.region = region
+-- the producer's cut and the rights table (older films, before markets, were all Hindi)
+function M.SHARE_OF(f) return M.market(f.market).share end
 
 local TITLE = {
 	action = { { "Operation", "Code", "Iron", "Last", "Red", "Midnight", "Thunder", "Silent" }, { "Garuda", "Storm", "Border", "Agni", "Hunt", "Siege", "Vendetta", "Frontier" } },
@@ -83,14 +129,17 @@ function M.actors()
 	return out
 end
 function M.actress(id) return R().find(id) end
--- what she asks of you: less if she likes you, much less if she's yours
-function M.fee(w)
-	local f = w.fee
+-- what she asks of you: less if she likes you, much less if she's yours; Hollywood pays more
+function M.fee(w, mid)
+	local f = w.fee * M.market(mid).fee[region(w)]
 	local st = w.rom and w.rom.status
 	if st == "partner" or st == "engaged" or st == "wife" then f = f * 0.6
 	elseif (w.rom and w.rom.aff or 0) >= 50 then f = f * 0.8 end
 	return U.round(f, 0)
 end
+function M.actor_fee(a, mid) return U.round(a.fee * M.market(mid).fee[region(a)], 0) end
+-- how much a star draws in this market (an Indian star means less in Hollywood, and the other way round)
+function M.draw(x, mid) return math.floor(x.pull * M.market(mid).fit[region(x)] + 0.5) end
 -- her drawing power, his, and together
 function M.star_power(f) return (f.pull_f or 75) * 0.5 + (f.pull_m or 75) * 0.5 end
 
@@ -113,9 +162,12 @@ function M.title(genre)
 	return U.pick(t[1]) .. " " .. U.pick(t[2]) .. " 2"
 end
 function M.budget(id) for _, b in ipairs(M.BUDGETS) do if b.id == id then return b end end end
-function M.quote(bid, w, a)
-	local b = M.budget(bid)
-	return b.cost + (w and M.fee(w) or 0) + (a and a.fee or 0)
+-- the cost to make a film of this size in this market
+function M.make_cost(bid, mid)
+	for i, b in ipairs(M.BUDGETS) do if b.id == bid then return M.market(mid).budgets[i] end end
+end
+function M.quote(bid, w, a, mid)
+	return M.make_cost(bid, mid) + (w and M.fee(w, mid) or 0) + (a and M.actor_fee(a, mid) or 0)
 end
 -- a third up front (the stars sign), the rest as it's shot
 function M.can_greenlight(cost)
@@ -124,11 +176,13 @@ function M.can_greenlight(cost)
 	return co.cash + math.max(0, B().credit_limit() - co.loan) >= need, need
 end
 local RIGHT_IDS = { "fm_digital", "fm_satellite", "fm_music", "fm_overseas", "fm_brand" }
-function M.greenlight(bid, genre, w, a)
+function M.greenlight(bid, genre, w, a, mid)
 	local co = S().co
+	mid = mid or "hindi"
 	local b = M.budget(bid)
-	local f = { id = W.nid("film"), title = M.title(genre), genre = genre, budget = bid, cost = M.quote(bid, w, a), paid = 0,
-		q_left = b.q, q_total = b.q, lead_f = w.id, lead_m = a.id, pull_f = w.pull, pull_m = a.pull, status = "shooting",
+	local f = { id = W.nid("film"), title = M.title(genre), genre = genre, budget = bid, market = mid, make = M.make_cost(bid, mid),
+		cost = M.quote(bid, w, a, mid), paid = 0,
+		q_left = b.q, q_total = b.q, lead_f = w.id, lead_m = a.id, pull_f = M.draw(w, mid), pull_m = M.draw(a, mid), status = "shooting",
 		rights = {}, started = S().q }
 	table.insert(M.slate(co), f)
 	IND().pay_capex(f, f.cost * 0.3)
@@ -144,6 +198,7 @@ function M.greenlight(bid, genre, w, a)
 		r.aff = math.min(100, r.aff + 6); r.last = S().q
 	end
 	W.news(co.name .. " greenlights " .. f.title .. ", starring " .. w.name .. " and " .. a.name .. ".", "good")
+	f.calls = M.buyers_call(f)
 	sim().milestone("first_film")
 	return f
 end
@@ -163,6 +218,11 @@ function M.open_right(oid, co)
 	end
 	return best
 end
+-- does any film still have this right unsold (deals in progress count as unsold)
+function M.has_unsold(oid, co)
+	for _, f in ipairs(M.slate(co)) do if not f.rights[oid] then return true end end
+	return false
+end
 function M.film(id, co)
 	for _, f in ipairs(M.slate(co)) do if f.id == id then return f end end
 end
@@ -175,7 +235,7 @@ function M.part_value(cl, o)
 		pt.acv = 120
 		return pt
 	end
-	local sh = M.RIGHTS[o.id] or { 0.05, 0.1 }
+	local sh = M.market(f.market).rights[o.id] or { 0.05, 0.1 }
 	local v = f.cost * U.rnd(sh[1], sh[2]) * (M.star_power(f) / 80) ^ 1.5
 	if f.status == "released" then v = v * U.clamp(((f.gross or f.cost) / f.cost) ^ 0.5, 0.5, 2.5) end
 	local x = IND().sxs("film")
@@ -186,6 +246,29 @@ function M.part_value(cl, o)
 	pt.months = U.irnd(1, 3)
 	pt.acv = pt.total * 12 / pt.months
 	return pt
+end
+-- buyers call: a platform, a TV network, a music label, an overseas distributor and brands, each
+-- likelier the bigger the stars (on greenlight, and again after a hit for what's still unsold)
+local BUYER = { fm_digital = "ott", fm_satellite = "tv", fm_music = "labels", fm_overseas = "distrib", fm_brand = "brands" }
+function M.buyers_call(f, boost)
+	local co = S().co
+	local have = {}
+	for _, oid in ipairs(co.offerings) do have[oid] = true end
+	local n = 0
+	for _, oid in ipairs(RIGHT_IDS) do
+		if have[oid] and not f.rights[oid] and M.open_right(oid) == f and U.chance(U.clamp(0.45 + (M.star_power(f) - 70) / 50 + (boost or 0), 0.25, 0.95)) then
+			local pool = {}
+			for _, cl in ipairs(S().clients) do
+				if cl.buys and cl.buys.film == BUYER[oid] and cl.status ~= "client" then table.insert(pool, cl) end
+			end
+			if #pool > 0 then
+				local d = B().new_deal(U.pick(pool), oid, "inbound", nil, 3)
+				d.heat = math.max(d.heat, 75)
+				n = n + 1
+			end
+		end
+	end
+	return n
 end
 -- a rights deal signed: the right is gone
 function M.signed(pt)
@@ -205,29 +288,36 @@ end
 
 ------------------------------------------------------------------ the quarter
 -- judged as the trade does: box office against what the film cost
-local VERDICT = { { 3, "Blockbuster", "good" }, { 1.8, "Hit", "good" }, { 1.1, "Average", "info" }, { 0.6, "Flop", "bad" }, { 0, "Disaster", "bad" } }
+-- (against what a film of that cost usually grosses in its market: Hollywood needs far more)
+local VERDICT = { { 2.7, "Blockbuster", "good" }, { 1.6, "Hit", "good" }, { 1.0, "Average", "info" }, { 0.55, "Flop", "bad" }, { 0, "Disaster", "bad" } }
 function M.verdict(f)
-	local r = (f.gross or 0) / math.max(1, f.cost)
+	local r = (f.gross or 0) / math.max(1, f.cost * M.market(f.market).k)
 	for _, v in ipairs(VERDICT) do if r >= v[1] then return v[2], v[3], r end end
 end
 local function box_office(f, rep)
 	local co = S().co
 	local x = IND().sxs("film")
 	local mu = ((f.quality or 55) - 55) / 30 + (M.star_power(f) - 80) / 25 + math.log(M.trend(f.genre)) + (f.buzz or 0)
-	local mult = math.exp(mu + U.gauss(0, 0.7))
+	local mk = M.market(f.market)
+	local mult = math.exp(mu + U.gauss(0, mk.sigma))
 	if f.budget == "small" and U.chance(0.05) then mult = mult * U.rnd(8, 40); f.sleeper = true end
 	if x.piracy then mult = mult * 0.65; x.piracy = nil; f.leaked = true end
 	if x.festival then mult = mult * 1.3; x.festival = nil; f.festival = true end
-	f.gross = U.round(f.cost * 1.1 * mult, 0)
-	f.share = U.round(f.gross * M.SHARE, 0)
+	f.gross = U.round(f.cost * mk.k * mult, 0)
+	f.share = U.round(f.gross * mk.share, 0)
 	f.status = "released"
 	f.released = S().q
-	-- the producer's share comes in; the film's cost is written off now
+	-- marketing and release: paid now, from cash and then the bank
+	f.pa = U.round(f.cost * mk.pa, 0)
+	if co.cash < f.pa then B().borrow(f.pa - math.max(0, co.cash)) end
+	co.cash = co.cash - f.pa
+	co.mis.paid_out = co.mis.paid_out + f.pa
+	-- the producer's share comes in; the film's cost and its marketing are written off now
 	co.cash = co.cash + f.share
 	co.mis.rev = co.mis.rev + f.share
 	co.mis.rev_prj = (co.mis.rev_prj or 0) + f.share
 	co.mis.collect = co.mis.collect + f.share
-	co.mis.cogs = co.mis.cogs + f.cost
+	co.mis.cogs = co.mis.cogs + f.cost + f.pa
 	grow("library", 1)
 	grow("catalogue", 1)
 	local name, mood = M.verdict(f)
@@ -241,9 +331,10 @@ local function box_office(f, rep)
 	local w = M.actress(f.lead_f)
 	if w and w.rom and w.rom.status ~= "unmet" and fame >= 3 then w.rom.aff = math.min(100, w.rom.aff + 6) end
 	if name == "Blockbuster" then sim().milestone("blockbuster") end
+	if fame >= 3 then M.buyers_call(f, 0.3) end
 	W.news(f.title .. " opens: " .. U.money(f.gross) .. " at the box office. " .. name .. (f.sleeper and " (a sleeper hit)" or "") .. ".", mood)
 	rep.releases = rep.releases or {}
-	table.insert(rep.releases, { title = f.title, gross = f.gross, share = f.share, verdict = name, mood = mood, sleeper = f.sleeper, leaked = f.leaked, festival = f.festival })
+	table.insert(rep.releases, { title = f.title, gross = f.gross, share = f.share, pa = f.pa, verdict = name, mood = mood, sleeper = f.sleeper, leaked = f.leaked, festival = f.festival, market = mk.name })
 end
 function M.quarter(rep)
 	local co = S().co
@@ -270,6 +361,17 @@ function M.quarter(rep)
 				if w and w.rom and w.rom.status ~= "unmet" then w.rom.aff = math.min(100, w.rom.aff + 3); w.rom.last = S().q end
 				if f.q_left <= 0 then
 					f.status = "ready"
+					-- a British film claims the UK's tax credit once it's made
+					local cr = M.market(f.market).credit
+					if cr then
+						f.credit = U.round(f.cost * (f.cost <= cr.small and cr.low or cr.high), 0)
+						co.cash = co.cash + f.credit
+						co.mis.rev = co.mis.rev + f.credit
+						co.mis.rev_prj = (co.mis.rev_prj or 0) + f.credit
+						co.mis.collect = co.mis.collect + f.credit
+						rep.credits = rep.credits or {}
+						table.insert(rep.credits, { title = f.title, amount = f.credit })
+					end
 					local craft = f.craft / math.max(1, f.q_total)
 					f.quality = U.clamp(math.floor(30 + craft * 0.5 + B().exec_bonus("cto") * 4 + U.rnd(-14, 14)), 10, 98)
 					rep.wrapped = rep.wrapped or {}

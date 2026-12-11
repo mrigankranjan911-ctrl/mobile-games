@@ -389,8 +389,10 @@ app.screens.report = function()
 		-- 0.8.0: films
 		local fx = {}
 		for _, t in ipairs(rep.wrapped or {}) do table.insert(fx, { t .. " has finished shooting. Release it from Company, then Offer.", C.info }) end
+		for _, c in ipairs(rep.credits or {}) do table.insert(fx, { "UK tax credit for " .. c.title .. ": " .. U.money(c.amount) .. ".", C.good }) end
 		for _, r in ipairs(rep.releases or {}) do
 			table.insert(fx, { r.title .. ": " .. r.verdict .. (r.sleeper and " (a sleeper hit)" or "") .. ". Box office " .. U.money(r.gross) .. ", your share " .. U.money(r.share) ..
+				(r.pa and r.pa > 0 and (", marketing " .. U.money(r.pa)) or "") ..
 				(r.festival and "; the festival weekend helped" or "") .. (r.leaked and "; the leak hurt" or "") .. ".", r.mood == "bad" and C.bad or C.good })
 		end
 		if #fx > 0 then card("Box office", fx, C.gold) end

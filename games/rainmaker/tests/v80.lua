@@ -78,7 +78,7 @@ local w = list[1]
 local a = s.actors[1]
 check(w.rom.status == "unmet", "she's a stranger")
 local cost = F.quote("big", w, a)
-check(cost == 12000 + w.fee + a.fee, "cost = budget + fees")
+check(cost == 12000 + F.fee(w) + F.actor_fee(a), "cost = budget + fees")
 co.cash = 20000
 local ok = F.can_greenlight(cost)
 check(ok, "can afford a third")
@@ -93,11 +93,17 @@ check(live.fm_digital and live.fm_music and live.fm_satellite, "rights for sale 
 -- a rights deal is priced off the film
 local ott
 for _, cl in ipairs(s.clients) do if cl.buys and cl.buys.film == "ott" then ott = cl end end
-local d = B.new_deal(ott, "fm_digital", "rolodex", nil, 3)
+-- the platforms may already have called; otherwise go to one
+local d
+for _, dd in ipairs(co.deals) do if dd.oid == "fm_digital" and dd.parts[1].film == f.id then d = dd end end
+d = d or B.new_deal(ott, "fm_digital", "rolodex", nil, 3)
 check(d.oid == "fm_digital" and d.parts[1].film == f.id, "streaming rights deal for the film")
 local v = d.parts[1].total
 check(v >= cost * 0.2 and v <= cost * 0.8, "streaming rights fetch 25-45% of cost, by star power: " .. U.money(v) .. " of " .. U.money(cost))
 check(F.open_right("fm_digital") == nil, "no second deal for the same right while one is open")
+local calls = 0
+for _, dd in ipairs(co.deals) do if dd.parts[1].film then calls = calls + 1 end end
+check(calls >= 2, "buyers call when a film is greenlit (" .. calls .. " rights deals)")
 print(string.format("film: %s, cost %s; streaming rights offer %s", f.title, U.money(cost), U.money(v)))
 d.stage = 5; d.ready = true
 local won, k
@@ -158,6 +164,56 @@ print("300 mid-size films: " .. string.format("blockbuster %d, hit %d, average %
 	tally.Blockbuster or 0, tally.Hit or 0, tally.Average or 0, tally.Flop or 0, tally.Disaster or 0))
 check((tally.Blockbuster or 0) >= 5 and (tally.Hit or 0) >= 30 and (tally.Flop or 0) + (tally.Disaster or 0) > 50, "both hits and flops happen")
 
+------------------------------------------------------------------ markets (0.8.1)
+check(not F.can_make("hollywood") and not F.can_make("british") and F.can_make("hindi") and F.can_make("south"), "Hollywood and British films need offices there")
+co.branches.losangeles = true; co.branches.london = true
+check(F.can_make("hollywood") and F.can_make("british"), "with offices, all four")
+local hindi_star = F.actresses()[1]
+for _, x in ipairs(F.actresses()) do if F.region(x) == "india" and x.row == 1 then hindi_star = x end end
+check(F.draw(hindi_star, "hindi") > F.draw(hindi_star, "hollywood"), "an Indian star draws less in Hollywood")
+local glob
+for _, x in ipairs(F.actresses()) do if F.region(x) == "global" and x.row == 1 and x.rom.status == "unmet" then glob = x end end
+check(F.fee(glob, "hollywood") >= F.fee(glob, "hindi") * 2.4, "Hollywood pays global stars far more")
+-- a Hollywood film pays for its marketing on release
+co.cash = 3000000
+local hf = F.greenlight("mid", "action", glob, F.actors()[8], "hollywood")
+check(hf.make == 42000, "a mid-size Hollywood film costs Rs 420 Cr ($50m) to make")
+for _ = 1, 3 do if hf.status ~= "ready" then co.cash = math.max(co.cash, 3000000); quarter() end end
+check(hf.status == "ready", "Hollywood film wrapped")
+F.release(hf)
+local before_cash = co.cash
+quarter()
+check(hf.pa == U.round(hf.cost * 0.6, 0), "Hollywood marketing is 60% of the budget: " .. U.money(hf.pa))
+print(string.format("hollywood: make %s, cost %s, marketing %s, gross %s (%.1fx), share %s, %s", U.money(hf.make), U.money(hf.cost), U.money(hf.pa), U.money(hf.gross), hf.gross / hf.cost, U.money(hf.share), hf.verdict))
+-- a British film gets the tax credit when it's made
+local bf = F.greenlight("small", "drama", F.actresses()[20], F.actors()[16], "british")
+for _ = 1, 3 do if bf.status ~= "ready" then co.cash = math.max(co.cash, 300000); quarter() end end
+check(bf.credit and bf.credit == U.round(bf.cost * (bf.cost <= 15900 and 0.318 or 0.204), 0), "British films get the tax credit back: " .. U.money(bf.credit or 0) .. " on " .. U.money(bf.cost))
+-- what each market returns on average (box office share + rights at their middle + credit - cost - marketing)
+for _, m in ipairs(F.MARKETS) do
+	local sum, hits, flops, N = 0, 0, 0, 400
+	for i = 1, N do
+		s.film_trend = { drama = 1 }
+		local make = m.budgets[2]
+		local ff = { id = "m" .. i, title = "M", genre = "drama", budget = "mid", market = m.id, make = make, cost = make * 1.25, paid = make * 1.25,
+			quality = U.irnd(40, 70), pull_f = U.irnd(72, 92), pull_m = U.irnd(76, 94), rights = {}, status = "releasing" }
+		local rmid = 0
+		for _, r in pairs(m.rights) do rmid = rmid + (r[1] + r[2]) / 2 end
+		ff.rights_value = ff.cost * rmid * (F.star_power(ff) / 80) ^ 1.5
+		table.insert(co.films, ff)
+		co.cash = 1e7
+		F.quarter({})
+		table.remove(co.films)
+		local credit = m.credit and ff.cost * (ff.cost <= m.credit.small and m.credit.low or m.credit.high) or 0
+		local back = ff.share + ff.rights_value + credit
+		sum = sum + (back - ff.cost - ff.pa) / (ff.cost + ff.pa)
+		if ff.verdict == "Hit" or ff.verdict == "Blockbuster" then hits = hits + 1 end
+		if ff.verdict == "Flop" or ff.verdict == "Disaster" then flops = flops + 1 end
+	end
+	print(string.format("  %-18s mid-size: average return %+.0f%% · hits %d%% · flops %d%% · break-even gross about %.1fx cost", m.name, sum / N * 100, hits * 100 / N, flops * 100 / N,
+		(1 + m.pa / 1.25 - (function() local t = 0 for _, r in pairs(m.rights) do t = t + (r[1] + r[2]) / 2 end return t end)() - (m.credit and m.credit.low / 1.25 or 0)) / m.share))
+end
+
 ------------------------------------------------------------------ superstars in your love life
 check(R.star_reach(), "owning a studio puts superstars in reach")
 local approached = 0
@@ -196,10 +252,14 @@ local function tap_first_row()
 	best[1].cb()
 	app.refresh()
 end
-app.cast_actress("small", "romance"); app.refresh()
+app.greenlight_popup(); app.refresh(); shot("greenlight_markets")
+while app.has_popup() do app.close_popup() end
+app.film_size("hollywood"); app.refresh(); shot("greenlight_hollywood")
+while app.has_popup() do app.close_popup() end
+app.cast_actress("small", "romance", "hindi"); app.refresh()
 shot("greenlight_actress")
 while app.has_popup() do app.close_popup() end
-app.cast_actor("small", "romance", F.actresses()[3]); app.refresh()
+app.cast_actor("small", "romance", F.actresses()[3], "hindi"); app.refresh()
 shot("greenlight_actor")
 while app.has_popup() do app.close_popup() end
 
@@ -216,10 +276,12 @@ local function bot(seed)
 			if ff.status == "ready" then F.release(ff) end
 		end
 		if shooting == 0 then
-			local stars_ = F.actresses()
-			local ww = stars_[U.irnd(1, #stars_)]
-			local acts = F.actors()
-			local aa = acts[U.irnd(1, #acts)]
+			-- cast like a producer: someone who draws in this market
+			local stars_, acts = F.actresses(), F.actors()
+			table.sort(stars_, function(x, y) return F.draw(x, "hindi") > F.draw(y, "hindi") end)
+			table.sort(acts, function(x, y) return F.draw(x, "hindi") > F.draw(y, "hindi") end)
+			local ww = stars_[U.irnd(1, 12)]
+			local aa = acts[U.irnd(1, 6)]
 			local bid = c2.cash > 20000 and "big" or "mid"
 			if F.can_greenlight(F.quote(bid, ww, aa)) then F.greenlight(bid, U.pick(F.GENRES).id, ww, aa); made = made + 1 end
 		end
@@ -227,7 +289,12 @@ local function bot(seed)
 		for _, dd in ipairs(c2.deals) do if dd.owner == "you" and not dd.ready then B.work_deal(dd) end end
 		for i = #c2.deals, 1, -1 do local dd = c2.deals[i]; if dd.ready then B.close(dd, 0, "theirs") end end
 		quarter()
-		if c2.folded or sim.state().phase ~= "founder" then return string.format("studio folded in quarter %d after %d films", q, made) end
+		if c2.folded or sim.state().phase ~= "founder" then
+			for _, ff in ipairs(c2.films or {}) do
+				print(string.format("    %-22s %-6s q%-3s star %3d cost %-10s share %-10s rights %-10s pa %-9s %s", ff.title, ff.budget, tostring(ff.quality), F.star_power(ff), U.money(ff.cost), U.money(ff.share or 0), U.money(ff.rights_value or 0), U.money(ff.pa or 0), ff.status))
+			end
+			return string.format("studio folded in quarter %d after %d films (staff %d)", q, made, #c2.staff)
+		end
 	end
 	local verdicts = {}
 	for _, ff in ipairs(c2.films) do
