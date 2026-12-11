@@ -223,7 +223,7 @@ local function overview()
 	y = y + 190
 	-- needs attention
 	local todo = {}
-	for _, d in ipairs(co.deals) do if d.ready and (d.owner == "you" or not d.offer) then table.insert(todo, { W.client(d.client).name .. (d.offer and " made an offer for your film's rights." or " is ready to close."), function() app.go("negotiate", { deal = d.id, back = "work" }) end }) end end
+	for _, d in ipairs(co.deals) do if d.ready then table.insert(todo, { W.client(d.client).name .. " is ready to close.", function() app.go("negotiate", { deal = d.id, back = "work" }) end }) end end
 	for _, f in ipairs(co.raises or {}) do if f.stage == 4 and not f.signed then table.insert(todo, { st.investors[f.inv].name .. " sent a term sheet.", function() tab = "funding"; app.refresh() end }) end end
 	if B.delivery_need() > B.delivery_capacity() + 0.3 then table.insert(todo, { "Delivery is short: " .. U.round(B.delivery_capacity(), 1) .. " of " .. B.delivery_need() .. " engineers.", function() tab = "team"; app.refresh() end }) end
 	local _, od = B.receivables()
@@ -300,16 +300,17 @@ local function deal_popup(d)
 		local si = require("game.partners").get(d.si)
 		extra = extra .. "\nThrough " .. (si and si.name or "a partner") .. ", who keeps " .. math.floor((d.disc or 0) * 100) .. "%."
 	end
-	if d.offer then
+	if d.parts and d.parts[1] and d.parts[1].film then
+		local F = require("game.films")
 		local pt = d.parts[1]
-		local f = require("game.films").film(pt.film)
-		shape = { D.offering(pt.oid).name .. " to " .. (f and f.title or "your film") .. ": they offer " .. U.money(pt.total * (1 + (d.prem or 0))) .. ", paid over " .. pt.months .. " month" .. (pt.months == 1 and "" or "s") .. "." }
-		extra = "\nNo pitching needed: sign it, or push for about 10% more (they may walk away). A rights seller signs offers for you at quarter end."
-		years = "A buyer's offer"
+		local f = F.film(pt.film)
+		shape = { D.offering(pt.oid).name .. " for " .. F.TERRS[pt.terr or "india"] .. " to " .. (f and f.title or "your film") .. ": about " .. U.money(pt.total) .. ", paid over " .. pt.months .. " month" .. (pt.months == 1 and "" or "s") .. "." }
+		extra = extra .. "\nWho you know there, the stars, how it did and your name decide it. Meetings, golf and dinners with their people move it along."
+		years = "Film rights"
 	end
 	local txt = (d.rfp and ("Multi-year RFP · " .. years) or years) .. "\n" .. table.concat(shape, "\n") .. "\nValue " .. U.money(tonumber(d.tcv) or 0) ..
 		(d.months > 12 and (" (" .. U.money((tonumber(d.tcv) or 0) * 12 / d.months) .. " a year)") or "") .. extra ..
-		"\nStage: " .. (d.ready and "Ready to close" or d.trial and "In field trials" or (D.STAGES[d.stage] .. ", " .. math.floor(d.prog / B.need(d) * 100) .. "% through")) ..
+		"\nStage: " .. (d.ready and "Ready to close" or d.trial and "In field trials" or (B.stage_name(d) .. ", " .. math.floor(d.prog / B.need(d) * 100) .. "% through")) ..
 		"\nHeat " .. math.floor(d.heat) .. " (deals go cold without attention)" ..
 		"\nOrigin: " .. D.city(d.city or cl.city).name .. ", found by " .. finder .. " (" .. d.source .. ")" ..
 		"\nOwner: " .. owner .. (c and ("\nContact: " .. c.name .. ", " .. c.title .. " (relationship " .. math.floor(c.rel) .. ")") or "")
@@ -394,7 +395,7 @@ local function pipeline()
 		ui.text(cl.name, 48, yy + 14, 430, { font = FT.bold, shadow = false, fit = true })
 		ui.text(U.money(v(d)), 470, yy + 14, 200, { font = FT.num, align = "right", color = C.gold, shadow = false })
 		local own = d.owner ~= "you" and U.find(co.staff, d.owner)
-		local stage = (own and (own.name:match("^(%S+)") .. " · ") or "") .. (d.offer and (own and "signs it at quarter end" or "Rights offer: tap to sign") or d.ready and "Ready to close" or d.trial and "In field trials" or D.STAGES[d.stage]) .. (d.tender and " · tender" or "") .. (d.rfp and (d.months >= 12 and (" · " .. math.floor(d.months / 12 + 0.5) .. "-yr RFP") or " · RFP") or "") ..
+		local stage = (own and (own.name:match("^(%S+)") .. " · ") or "") .. (d.ready and "Ready to close" or d.trial and "In field trials" or B.stage_name(d)) .. (d.tender and " · tender" or "") .. (d.rfp and (d.months >= 12 and (" · " .. math.floor(d.months / 12 + 0.5) .. "-yr RFP") or " · RFP") or "") ..
 			((d.parts and #d.parts > 1) and " · platform" or "") .. (d.si and " · partner" or "")
 		local who = d.owner == "you" and "you" or ((U.find(co.staff, d.owner) or {}).name or "sales"):match("^(%S+)")
 		ui.text(stage .. " · " .. D.city(d.city or cl.city).name .. " · " .. who, 48, yy + 52, 430, { font = FT.tiny, color = d.ready and C.good or C.dim, shadow = false, fit = true })

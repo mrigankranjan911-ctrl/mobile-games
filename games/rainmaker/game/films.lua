@@ -101,7 +101,7 @@ function M.ensure_stars()
 		local row = a[4]
 		local per = row == 1 and U.pick({ "glam", "ambitious", "free" }) or U.pick({ "glam", "romantic", "free", "party" })
 		table.insert(st.women, { id = W.nid("w"), name = a[1], eth = a[2], age = a[3], city = a[5], persona = per,
-			wants = U.pick({ "status", "commitment", "fun", "romance" }), tier = 5, pt = string.format("star_f_%02d", i), kind = "pool",
+			wants = U.pick({ "status", "commitment", "fun", "security" }), tier = 5, pt = string.format("star_f_%02d", i), kind = "pool",
 			star = i, pull = a[6], fee = a[7], row = row,
 			marital = (a[3] >= 38 and U.chance(0.3)) and "married" or (a[3] >= 34 and U.chance(0.12)) and "divorced" or "single",
 			bio = row == 1 and "A household name. Twenty films, a shelf of awards and a waiting list." or "Two hits in, and every director in town is calling.",
@@ -161,6 +161,12 @@ function M.title(genre)
 	end
 	return U.pick(t[1]) .. " " .. U.pick(t[2]) .. " 2"
 end
+-- the ones that exist, of a few that might not
+function M.present(...)
+	local out = {}
+	for i = 1, select("#", ...) do local x = select(i, ...); if x then table.insert(out, x) end end
+	return out
+end
 function M.budget(id) for _, b in ipairs(M.BUDGETS) do if b.id == id then return b end end end
 -- 0.8.2: who makes a film. Crew members shoot it (their talent is the craft; short of crew, it
 -- suffers), a writer-director shapes it, a producer keeps the shoot on budget, and rights sellers
@@ -178,8 +184,8 @@ local function role_of(co, role)
 	return out
 end
 M.role_of = role_of
--- the crew's average talent (film people count in full, others less), how fully staffed, and the
--- best writer-director: what a quarter of shooting adds to the film
+-- the crew's average talent (film people count in full, others less) and how fully staffed:
+-- what a quarter of shooting adds to the film
 function M.craft_parts(co)
 	co = co or S().co
 	local t, n = 0, 0
@@ -192,15 +198,75 @@ function M.craft_parts(co)
 	local crew = n > 0 and t / n or 30
 	local need = B().delivery_need()
 	local staffed = need > 0 and math.min(1, B().delivery_capacity() / need) or 1
-	local wd = role_of(co, "pm")[1]
-	return crew, staffed, wd
+	return crew, staffed, role_of(co, "pm")[1]
 end
 function M.craft(co)
-	local crew, staffed, wd = M.craft_parts(co)
-	local c = crew * 0.55 * (0.4 + 0.6 * staffed) + (wd and (18 + wd.talent * 0.25) or 0) + S().player.skills.product * 0.1
-	return U.clamp(c, 0, 100)
+	local crew, staffed = M.craft_parts(co)
+	return U.clamp(crew * (0.4 + 0.6 * staffed) + S().player.skills.product * 0.05, 0, 100)
 end
--- producers: one keeps about two shoots on budget
+-- the development head polishes every script (-3 to +6)
+function M.dev_bonus(co)
+	local d = role_of(co or S().co, "pm")[1]
+	return d and U.clamp((d.talent - 50) / 7, -3, 6) or 0
+end
+
+------------------------------------------------------------------ writers and directors (0.9.0)
+-- Owner's point (11 Dec): the writer and the director both matter, separately. As in the
+-- industry they're hired per film, not kept on payroll. 36 of each: 24 Indian (Mumbai, Bengaluru),
+-- 12 global (Los Angeles, London); ratings spread 4 at 90+, 7 in the 80s, 8 in the 70s, 11 from
+-- 50 to 69 and 6 below 50. Fees (desk research, Dec 2026): the very top Indian directors take
+-- Rs 25-80 Cr and more with profit shares, a good one Rs 5-15 Cr, a newcomer Rs 25-75 L; the
+-- top writers Rs 3-5 Cr, most Rs 20 L-1 Cr. Hollywood pays the market's rate on top.
+local BANDS = { { 90, 97, 4 }, { 80, 89, 7 }, { 70, 79, 8 }, { 50, 69, 11 }, { 30, 49, 6 } }
+local HOMES = {}
+for i = 1, 16 do HOMES[i] = "mumbai" end
+for i = 17, 24 do HOMES[i] = "bengaluru" end
+for i = 25, 31 do HOMES[i] = "losangeles" end
+for i = 32, 36 do HOMES[i] = "london" end
+function M.ensure_creatives()
+	local st = S()
+	if not st or st.creatives then return end
+	st.creatives = {}
+	for _, kind in ipairs({ "director", "writer" }) do
+		local ratings = {}
+		for _, b in ipairs(BANDS) do for _ = 1, b[3] do table.insert(ratings, U.irnd(b[1], b[2])) end end
+		for i = #ratings, 2, -1 do local j = math.random(i); ratings[i], ratings[j] = ratings[j], ratings[i] end
+		for i = 1, 36 do
+			local city = HOMES[i]
+			local sex = U.chance(kind == "director" and 0.25 or 0.4) and "f" or "m"
+			local cats = city == "losangeles" and { "v4_us", "sales_us" } or city == "london" and { "v4_uk", "sales_uk" } or { "creative", "v4_pm", "eng_senior" }
+			local pt, name = W.face(cats, sex, city)
+			table.insert(st.creatives, { id = (kind == "director" and "dir" or "wri") .. i, kind = kind, name = name, sex = sex, pt = pt, city = city,
+				rating = ratings[i], genre = U.pick(M.GENRES).id, films = 0 })
+		end
+	end
+end
+function M.creatives(kind)
+	M.ensure_creatives()
+	local out = {}
+	for _, c in ipairs(S().creatives) do if c.kind == kind then table.insert(out, c) end end
+	table.sort(out, function(a, b) return a.rating > b.rating end)
+	return out
+end
+function M.creative(id)
+	for _, c in ipairs(S().creatives or {}) do if c.id == id then return c end end
+end
+function M.creative_fee(c, mid)
+	if not c then return 0 end
+	local base = 30 * math.exp((c.rating - 40) / 11)
+	base = c.kind == "director" and math.max(25, base) or math.max(5, base * 0.12)
+	return U.round(base * M.market(mid).fee[region(c)], 0)
+end
+-- on one of your shoots
+function M.busy(c)
+	for _, co in ipairs(S().cos or { S().co }) do
+		for _, f in ipairs(co.films or {}) do
+			if f.status == "shooting" and (f.director == c.id or f.writer == c.id) then return f end
+		end
+	end
+end
+
+-- producers: one keeps about two shoots on budget-- producers: one keeps about two shoots on budget
 function M.producer_cover(co)
 	co = co or S().co
 	local p = role_of(co, "csm")
@@ -215,8 +281,8 @@ function M.sellers(co) return math.min(3, #role_of(co or S().co, "sales")) end
 function M.make_cost(bid, mid)
 	for i, b in ipairs(M.BUDGETS) do if b.id == bid then return M.market(mid).budgets[i] end end
 end
-function M.quote(bid, w, a, mid)
-	return M.make_cost(bid, mid) + (w and M.fee(w, mid) or 0) + (a and M.actor_fee(a, mid) or 0)
+function M.quote(bid, w, a, mid, dr, wr)
+	return M.make_cost(bid, mid) + (w and M.fee(w, mid) or 0) + (a and M.actor_fee(a, mid) or 0) + M.creative_fee(dr, mid) + M.creative_fee(wr, mid)
 end
 -- a third up front (the stars sign), the rest as it's shot
 function M.can_greenlight(cost)
@@ -227,14 +293,14 @@ end
 -- what you have to pay a shoot with: cash and the bank's room
 function M.means() local co = S().co; return co.cash + math.max(0, B().credit_limit() - co.loan) end
 local RIGHT_IDS = { "fm_digital", "fm_satellite", "fm_music", "fm_overseas", "fm_brand" }
-function M.greenlight(bid, genre, w, a, mid)
+function M.greenlight(bid, genre, w, a, mid, dr, wr)
 	local co = S().co
 	mid = mid or "hindi"
 	local b = M.budget(bid)
 	local f = { id = W.nid("film"), title = M.title(genre), genre = genre, budget = bid, market = mid, make = M.make_cost(bid, mid),
-		cost = M.quote(bid, w, a, mid), paid = 0,
+		cost = M.quote(bid, w, a, mid, dr, wr), paid = 0,
 		q_left = b.q, q_total = b.q, lead_f = w.id, lead_m = a.id, pull_f = M.draw(w, mid), pull_m = M.draw(a, mid), status = "shooting",
-		rights = {}, started = S().q }
+		director = dr and dr.id, writer = wr and wr.id, rights = {}, started = S().q }
 	table.insert(M.slate(co), f)
 	IND().pay_capex(f, f.cost * 0.3)
 	-- making a film comes with its rights to sell
@@ -243,17 +309,34 @@ function M.greenlight(bid, genre, w, a, mid)
 	for _, oid in ipairs(RIGHT_IDS) do if not have[oid] then B().add_offering(oid) end end
 	-- she's on your set now
 	local r = w.rom
+	-- a newcomer's first film: you're launching her, and she knows it
+	local debut = w.row == 3 and not w.debut
+	if debut then w.debut = f.id; f.debut = true end
 	if r.status == "unmet" then
-		w.rom = { aff = U.irnd(24, 34), status = "met", since = S().q, last = S().q, dates = 0, nights = 0, via = "film" }
+		w.rom = { aff = U.irnd(24, 34) + (debut and 14 or 0), status = "met", since = S().q, last = S().q, dates = 0, nights = 0, via = "film" }
 	else
-		r.aff = math.min(100, r.aff + 6); r.last = S().q
+		r.aff = math.min(100, r.aff + (debut and 14 or 6)); r.last = S().q
 	end
-	W.news(co.name .. " greenlights " .. f.title .. ", starring " .. w.name .. " and " .. a.name .. ".", "good")
+	W.news(co.name .. " greenlights " .. f.title .. ", " .. (debut and ("launching " .. w.name .. " opposite ") or ("starring " .. w.name .. " and ")) .. a.name ..
+		(dr and (", directed by " .. dr.name) or "") .. ".", "good")
 	f.calls = M.buyers_call(f)
 	sim().milestone("first_film")
 	return f
 end
 function M.release(f) f.status = "releasing" end
+-- how good it came out: the director, the writer (with your development head's polish), the
+-- crew's craft over the shoot, the CTO and luck
+function M.quality_parts(f, co)
+	local dr, wr = M.creative(f.director), M.creative(f.writer)
+	local d = dr and (dr.rating + (dr.genre == f.genre and 4 or 0)) or 55
+	local w = (wr and wr.rating or 55) + M.dev_bonus(co)
+	local crew = (f.craft or 0) / math.max(1, f.q_total - (f.q_left or 0))
+	return d, w, crew
+end
+function M.quality(f, co)
+	local d, w, crew = M.quality_parts(f, co)
+	return U.clamp(math.floor(0.32 * d + 0.26 * w + 0.22 * crew + B().exec_bonus("cto") * 3 + 12 + U.rnd(-10, 10)), 10, 98)
+end
 -- 0.8.2: a co-producer pays what's left of the shoot for a share of the box office
 function M.copro_terms(f)
 	local left = math.max(0, f.cost - f.paid)
@@ -269,38 +352,126 @@ function M.coproduce(f)
 end
 
 ------------------------------------------------------------------ rights
--- a film of yours whose right hasn't been sold, and isn't being sold in an open deal
-function M.open_right(oid, co)
-	co = co or S().co
+-- 0.9.0 (owner's point, 11 Dec): rights are sold territory by territory, through the same sales
+-- engine as everything else. India: streaming, satellite TV, music and brand placements; abroad:
+-- worldwide streaming and theatrical distribution in North America, the UK and Europe, the Gulf
+-- and Asia-Pacific (a Hollywood film's home is North America, a British film's the UK: those it
+-- distributes itself). Each market splits a right's value across its territories.
+M.TERRS = { india = "India", global = "worldwide", na = "North America", uk = "UK & Europe", gulf = "the Gulf", apac = "Asia-Pacific" }
+local RIGHT_TERRS = { fm_digital = { "india", "global" }, fm_satellite = { "india" }, fm_music = { "india" }, fm_overseas = { "na", "uk", "gulf", "apac" }, fm_brand = { "india" } }
+local SPLIT = {
+	hindi = { fm_digital = { india = 0.75, global = 0.25 }, fm_overseas = { na = 0.35, uk = 0.25, gulf = 0.25, apac = 0.15 } },
+	south = { fm_digital = { india = 0.8, global = 0.2 }, fm_overseas = { na = 0.35, uk = 0.15, gulf = 0.3, apac = 0.2 } },
+	hollywood = { fm_digital = { india = 0.1, global = 0.9 }, fm_overseas = { na = 0, uk = 0.45, gulf = 0.15, apac = 0.4 } },
+	british = { fm_digital = { india = 0.15, global = 0.85 }, fm_overseas = { na = 0.55, uk = 0, gulf = 0.1, apac = 0.35 } },
+}
+function M.split(f, oid, terr)
+	local t = (SPLIT[f.market or "hindi"] or SPLIT.hindi)[oid]
+	if not t then return terr == "india" and 1 or 0 end
+	return t[terr] or 0
+end
+-- the buyers, where they are and what they cover
+M.BUYERS = {
+	["Cinevault"] = { "global", "losangeles" }, ["Kaleido+"] = { "global", "london" }, ["Lumen Play"] = { "global", "newyork" },
+	["Hotplay"] = { "india", "mumbai" }, ["Stream Bharat"] = { "india", "mumbai" },
+	["Diaspora Films UK"] = { "uk", "london" }, ["Northern Lights Distribution"] = { "uk", "london" },
+	["Bayfront Distribution"] = { "na", "losangeles" }, ["Big Apple Desi Cinemas"] = { "na", "newyork" },
+	["Crescent Gulf Pictures"] = { "gulf", "mumbai" }, ["Southern Star Pictures"] = { "apac", "melbourne" }, ["Lotus Asia Pictures"] = { "apac", "melbourne" },
+}
+-- the film buyers added in 0.9.0 join older worlds too; everyone gets a territory
+function M.ensure_buyers()
+	local st = S()
+	if not st or not (st.sx_clients and st.sx_clients.film) then return end
+	local by = {}
+	for _, c in ipairs(st.clients) do by[c.name] = c end
+	local sx = SX.get("film")
+	for _, kind in ipairs(sx.clients) do
+		for _, name in ipairs(kind.names) do
+			local c = by[name]
+			local b = M.BUYERS[name]
+			if not c then
+				c = { id = W.nid("c"), name = name, ind = "retail", size = kind.tier, pay = U.irnd(0, 2), status = "none", city = b and b[2] or U.pick(kind.cities),
+					sx_made = true, net = kind.net, buys = { film = kind.id } }
+				table.insert(st.clients, c)
+			end
+			if b and not c.terr then c.terr = b[1]; if c.sx_made then c.city = b[2] end end
+		end
+	end
+end
+function M.terr(cl, oid)
+	local kind = cl.buys and cl.buys.film
+	if kind == "ott" then return cl.terr or (D.city(cl.city).country == "IN" and "india" or "global") end
+	if kind == "distrib" then
+		if cl.terr then return cl.terr end
+		local c = cl.city
+		return (c == "newyork" or c == "losangeles" or c == "sanfrancisco") and "na" or c == "melbourne" and "apac" or c == "london" and "uk" or "gulf"
+	end
+	return "india"
+end
+local function key(oid, terr) return oid .. "@" .. terr end
+-- sold already (films from before 0.9.0 sold a right everywhere at once)
+function M.sold(f, oid, terr) return f.rights[oid] == true or f.rights[key(oid, terr)] == true end
+local function busy_rights(co)
 	local busy = {}
 	for _, d in ipairs(co.deals or {}) do
-		for _, pt in ipairs(d.parts or {}) do if pt.film then busy[pt.film .. pt.oid] = true end end
+		for _, pt in ipairs(d.parts or {}) do if pt.film then busy[pt.film .. key(pt.oid, pt.terr or "india")] = true end end
 	end
+	return busy
+end
+-- every right a film has to sell, as { oid, terr, weight }
+function M.rights_of(f)
+	local out = {}
+	for _, oid in ipairs(RIGHT_IDS) do
+		for _, t in ipairs(RIGHT_TERRS[oid]) do
+			local w = M.split(f, oid, t)
+			if w > 0 then table.insert(out, { oid, t, w }) end
+		end
+	end
+	return out
+end
+function M.rights_count(f)
+	local n, sold = 0, 0
+	for _, r in ipairs(M.rights_of(f)) do n = n + 1; if M.sold(f, r[1], r[2]) then sold = sold + 1 end end
+	return sold, n
+end
+local PREFER
+-- a film of yours whose right in this territory hasn't been sold, and isn't in an open deal
+function M.open_right(oid, co, terr)
+	co = co or S().co
+	local busy = busy_rights(co)
 	local best
 	for _, f in ipairs(M.slate(co)) do
-		if not f.rights[oid] and not busy[f.id .. oid] and (not best or f.cost > best.cost) then best = f end
+		for _, t in ipairs(RIGHT_TERRS[oid] or {}) do
+			if (not terr or t == terr) and M.split(f, oid, t) > 0 and not M.sold(f, oid, t) and not busy[f.id .. key(oid, t)] then
+				if f == PREFER then return f, t end
+				if not best or f.cost > best[1].cost then best = { f, t } end
+			end
+		end
 	end
-	return best
+	if best then return best[1], best[2] end
 end
--- does any film still have this right unsold (deals in progress count as unsold)
+-- does any film still have this right unsold anywhere (deals in progress count as unsold)
 function M.has_unsold(oid, co)
-	for _, f in ipairs(M.slate(co)) do if not f.rights[oid] then return true end end
+	for _, f in ipairs(M.slate(co)) do
+		for _, t in ipairs(RIGHT_TERRS[oid] or {}) do if M.split(f, oid, t) > 0 and not M.sold(f, oid, t) then return true end end
+	end
 	return false
 end
 function M.film(id, co)
 	for _, f in ipairs(M.slate(co)) do if f.id == id then return f end end
 end
 function M.part_value(cl, o)
-	local f = M.open_right(o.id)
-	local pt = { oid = o.id, kind = "project", units = 1 }
+	local terr = M.terr(cl, o.id)
+	local f = M.open_right(o.id, nil, terr)
+	local pt = { oid = o.id, kind = "project", units = 1, terr = terr }
 	if not f then
-		-- nothing left to sell: a token offer that won't fit any film (shouldn't happen: the offering is blocked)
+		-- nothing of yours this buyer can take (B.new_deal drops it)
 		pt.uprice, pt.total, pt.months = 10, 10, 1
 		pt.acv = 120
 		return pt
 	end
 	local sh = M.market(f.market).rights[o.id] or { 0.05, 0.1 }
-	local v = f.cost * U.rnd(sh[1], sh[2]) * (M.star_power(f) / 80) ^ 1.5 * (1 + 0.05 * M.sellers())
+	local v = f.cost * U.rnd(sh[1], sh[2]) * M.split(f, o.id, terr) * (M.star_power(f) / 80) ^ 1.5 * (1 + 0.05 * M.sellers())
 	if f.status == "released" then v = v * U.clamp(((f.gross or f.cost) / f.cost) ^ 0.5, 0.5, 2.5) end
 	local x = IND().sxs("film")
 	if o.id == "fm_digital" and (x.stream_q or -1) > S().q then v = v * 0.65 end
@@ -311,35 +482,78 @@ function M.part_value(cl, o)
 	pt.acv = pt.total * 12 / pt.months
 	return pt
 end
--- buyers call: a platform, a TV network, a music label, an overseas distributor and brands, each
--- likelier the bigger the stars (on greenlight, and again after a hit for what's still unsold)
+-- a buyer for this right in this territory (a platform, a network, a label, a distributor, brands)
 local BUYER = { fm_digital = "ott", fm_satellite = "tv", fm_music = "labels", fm_overseas = "distrib", fm_brand = "brands" }
+local function buyer_for(oid, terr)
+	local co = S().co
+	local busy = {}
+	for _, d in ipairs(co.deals or {}) do busy[d.client] = true end
+	local pool = {}
+	for _, cl in ipairs(S().clients) do
+		if cl.buys and cl.buys.film == BUYER[oid] and not busy[cl.id] and M.terr(cl, oid) == terr then table.insert(pool, cl) end
+	end
+	return #pool > 0 and U.pick(pool) or nil
+end
+-- the warmer you are with someone there, the further along it starts
+local function warm_start(d)
+	local c = d.contact and W.contact(d.contact)
+	if c and c.rel >= 70 then d.stage = math.max(d.stage, 4); d.heat = math.max(d.heat, 80) end
+end
+M.warm_start = warm_start
+local function lead(f, oid, terr, stage)
+	local cl = buyer_for(oid, terr)
+	if not cl then return nil end
+	PREFER = f
+	local d = B().new_deal(cl, oid, "inbound", nil, stage)
+	PREFER = nil
+	if d.void then return nil end
+	return d
+end
+-- buyers call when a film is greenlit (and again after a hit for what's still unsold), each
+-- likelier the bigger the stars and the more rights sellers you have
 function M.buyers_call(f, boost)
 	local co = S().co
 	local have = {}
 	for _, oid in ipairs(co.offerings) do have[oid] = true end
+	local busy = busy_rights(co)
 	local n = 0
-	for _, oid in ipairs(RIGHT_IDS) do
-		if have[oid] and not f.rights[oid] and M.open_right(oid) == f and U.chance(U.clamp(0.45 + (M.star_power(f) - 70) / 50 + (boost or 0) + 0.08 * M.sellers(), 0.25, 0.95)) then
-			local pool = {}
-			for _, cl in ipairs(S().clients) do
-				if cl.buys and cl.buys.film == BUYER[oid] and cl.status ~= "client" then table.insert(pool, cl) end
-			end
-			if #pool > 0 then
-				local d = B().new_deal(U.pick(pool), oid, "inbound", nil, 5)
-				-- a rights seller takes the call and signs it at quarter end
-				local s = role_of(co, "sales")[1]
-				if s then d.owner = s.id end
-				n = n + 1
-			end
+	for _, r in ipairs(M.rights_of(f)) do
+		local oid, t = r[1], r[2]
+		if have[oid] and not M.sold(f, oid, t) and not busy[f.id .. key(oid, t)]
+			and U.chance(U.clamp(0.3 + (M.star_power(f) - 70) / 60 + (boost or 0) + 0.06 * M.sellers() + r[3] * 0.2, 0.15, 0.9)) then
+			if lead(f, oid, t, 3) then n = n + 1 end
 		end
 	end
+	return n
+end
+-- buzz: every quarter buyers come to a studio with a name, a famous owner and a valuable company
+function M.buzz_rate()
+	local st = S()
+	local co = st.co
+	local glam = require("game.life").glamour()
+	return 0.3 + st.player.reputation / 60 + glam / 90 + co.brand / 60 + math.max(0, math.log10(math.max(1, (co.valuation or 0) / 1000)))
+end
+function M.buzz(rep)
+	local co = S().co
+	local open = {}
+	for _, f in ipairs(M.slate(co)) do
+		for _, r in ipairs(M.rights_of(f)) do
+			if not M.sold(f, r[1], r[2]) then table.insert(open, { { f, r[1], r[2] }, f.cost * r[3] + 50 }) end
+		end
+	end
+	if #open == 0 then return 0 end
+	local n = 0
+	for _ = 1, math.min(#open, U.poisson(M.buzz_rate())) do
+		local x = U.wpick(open)
+		if x and lead(x[1], x[2], x[3], 2) then n = n + 1 end
+	end
+	if n > 0 then rep.film_leads = (rep.film_leads or 0) + n end
 	return n
 end
 -- a rights deal signed: the right is gone
 function M.signed(pt)
 	local f = M.film(pt.film)
-	if f then f.rights[pt.oid] = true; f.rights_value = (f.rights_value or 0) + (pt.total or 0) end
+	if f then f.rights[key(pt.oid, pt.terr or "india")] = true; f.rights_value = (f.rights_value or 0) + (pt.total or 0) end
 end
 
 ------------------------------------------------------------------ the library and catalogue
@@ -397,6 +611,20 @@ local function box_office(f, rep)
 	local w = M.actress(f.lead_f)
 	if w and w.rom and w.rom.status ~= "unmet" and fame >= 3 then w.rom.aff = math.min(100, w.rom.aff + 6) end
 	if name == "Blockbuster" then sim().milestone("blockbuster") end
+	-- 0.9.0: careers move with the box office: pull and fees for the stars, ratings for the director and writer
+	local dp = ({ Blockbuster = 4, Hit = 2, Average = 0, Flop = -2, Disaster = -3 })[name] or 0
+	for _, x in ipairs(M.present(M.actress(f.lead_f), M.actor(f.lead_m))) do
+		if x.pull then
+			local old = x.pull
+			x.pull = U.clamp(x.pull + dp + ((x.row == 3 and dp > 0) and 4 or 0), 30, 98)
+			x.fee = U.round(x.fee * (x.pull / old) ^ 2.5, 0)
+			if x.row == 3 and x.pull >= 82 then x.row = 2 end
+		end
+	end
+	for _, c in ipairs(M.present(M.creative(f.director), M.creative(f.writer))) do
+		c.films = (c.films or 0) + 1
+		c.rating = U.clamp(c.rating + U.clamp(dp, -2, 3), 25, 98)
+	end
 	if fame >= 3 then M.buyers_call(f, 0.3) end
 	W.news(f.title .. " opens: " .. U.money(f.gross) .. " at the box office. " .. name .. (f.sleeper and " (a sleeper hit)" or "") .. ".", mood)
 	rep.releases = rep.releases or {}
@@ -411,6 +639,7 @@ function M.quarter(rep)
 		S().film_trend = st
 		st[g.id] = U.clamp(M.trend(g.id) + U.gauss(0, 0.04), 0.6, 1.5)
 	end
+	M.buzz(rep)
 	for _, f in ipairs(M.slate(co)) do
 		if f.status == "shooting" then
 			-- without a producer on set, shoots run over budget
@@ -451,8 +680,7 @@ function M.quarter(rep)
 						rep.credits = rep.credits or {}
 						table.insert(rep.credits, { title = f.title, amount = f.credit })
 					end
-					local craft = f.craft / math.max(1, f.q_total)
-					f.quality = U.clamp(math.floor(30 + craft * 0.5 + B().exec_bonus("cto") * 4 + U.rnd(-14, 14)), 10, 98)
+					f.quality = M.quality(f, co)
 					rep.wrapped = rep.wrapped or {}
 					table.insert(rep.wrapped, f.title)
 				end

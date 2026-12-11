@@ -42,7 +42,7 @@ end
 
 ------------------------------------------------------------------ rights offers
 local s, co = fresh(821, 60000)
-check(IND.role_name("pm") == "Writer-director" and IND.role_job("csm"):find("budget"), "film roles have film names and jobs")
+check(IND.role_name("pm") == "Development head" and IND.role_job("csm"):find("budget"), "film roles have film names and jobs")
 local w, a = F.actresses()[2], F.actors()[2]
 local f = F.greenlight("mid", "drama", w, a, "hindi")
 local offers = 0
@@ -50,7 +50,7 @@ local titles = film_titles()
 for _, d in ipairs(co.deals) do
 	if d.parts[1].film then
 		offers = offers + 1
-		check(d.ready and d.offer and d.stage == 5, "a rights offer is on the table, not in discovery")
+		check(d.stage >= 2 and not d.offer, "0.9.0: a buyer's call starts in the pipeline")
 		check(not d.rfp and not d.ask, "no RFP for a film's rights")
 		local c = W.contact(d.contact)
 		check(c and titles[c.title], "you deal with a buyer of films, not a CIO: " .. tostring(c and c.title))
@@ -62,8 +62,8 @@ local labels
 for _, cl in ipairs(s.clients) do if cl.buys and cl.buys.film == "labels" then labels = cl end end
 for i = #co.deals, 1, -1 do if co.deals[i].oid == "fm_music" then table.remove(co.deals, i) end end
 local d = B.new_deal(labels, "fm_music", "outbound")
-check(d.ready and d.offer and not d.rfp, "a rights deal you find yourself is an offer too")
-check(B.win_chance(d, 0, "theirs") >= 0.85 and B.win_chance(d, 1, "theirs") < 0.75, "take the offer and it's signed; push and they may walk")
+check(not d.void and not d.rfp, "a rights deal you find yourself, with no RFP")
+check(B.win_chance(d, 0, "theirs") > B.win_chance(d, 1, "theirs") + 0.1, "push for more and they may walk")
 -- signed: paid with no crew, and not written off a second time
 local cogs0, rev0 = co.mis.cogs, co.mis.rev
 local ok, k
@@ -96,7 +96,7 @@ local crew_only = F.craft(c2)
 hire("pm", 1)
 local full = F.craft(c2)
 print(string.format("craft: nothing %.0f, crew %.0f, crew and a writer-director %.0f", no_crew, crew_only, full))
-check(crew_only > no_crew + 10 and full > crew_only + 20, "crew, then a writer-director, make films better")
+check(crew_only > no_crew + 10, "crew make films better")
 -- producers keep shoots on budget
 local function overruns(producers)
 	local s3, c3 = fresh(823, 200000)
@@ -160,7 +160,7 @@ if dd then
 	dd.stage, dd.ready, dd.offer, dd.rfp = 3, nil, nil, true
 	local c = W.contact(dd.contact); c.title = "VP Engineering"
 	sim.migrate()
-	check(dd.ready and dd.offer and not dd.rfp, "an old rights deal becomes an offer")
+	check(not dd.rfp, "an old rights deal loses its RFP")
 	check(film_titles()[W.contact(dd.contact).title], "an old rights deal is with a film buyer, not a CIO: " .. W.contact(dd.contact).title)
 end
 

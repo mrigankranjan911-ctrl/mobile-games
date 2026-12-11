@@ -454,7 +454,7 @@ M.LIST[#M.LIST + 1] = {
 		{ id = "labels", name = "Music labels", tier = "large", net = 1, tender = 0, cities = { "mumbai" },
 			names = { "Taal Records", "Swaralipi Music", "Sur Sangam" } },
 		{ id = "distrib", name = "Overseas distributors", tier = "mid", net = 2, tender = 0, cities = { "london", "newyork", "melbourne", "losangeles" },
-			names = { "Diaspora Films UK", "Bayfront Distribution", "Southern Star Pictures", "Big Apple Desi Cinemas" } },
+			names = { "Diaspora Films UK", "Bayfront Distribution", "Southern Star Pictures", "Big Apple Desi Cinemas", "Crescent Gulf Pictures", "Northern Lights Distribution", "Lotus Asia Pictures" } },
 		{ id = "brands", name = "Consumer brands", tier = "large", net = 2, tender = 0.2, cities = { "mumbai", "delhi", "bengaluru" },
 			names = { "Kesari Consumer", "Nimbu Beverages", "Zaika Snacks", "Rangoli Paints", "Chandni Jewellers", "Saffron Air" } },
 		{ id = "studios", name = "Global studios (VFX work)", tier = "ent", net = 2, tender = 0.3, cities = { "losangeles", "london", "sanfrancisco" },
@@ -466,7 +466,7 @@ M.LIST[#M.LIST + 1] = {
 		{ name = "Single Screen Alliance", kind = "Cinema distributor", brings = "wider releases in smaller towns" },
 		{ name = "Silver Reel Finance", kind = "Film financier", brings = "money for bigger films, for a share of the profits" },
 	},
-	roles = { eng = "Crew, artists & editors", sales = "Rights sellers", csm = "Producers", pm = "Writers & directors" },
+	roles = { eng = "Crew, artists & editors", sales = "Rights sellers", csm = "Producers", pm = "Development" },
 	assets = {
 		{ id = "studio_floors", name = "Studio floors", capex = { 5000, 15000 }, build_q = { 3, 5 } },
 		{ id = "vfx_studio", name = "VFX studio", capex = { 1500, 5000 }, build_q = { 1, 3 }, makes = "seats for artists" },

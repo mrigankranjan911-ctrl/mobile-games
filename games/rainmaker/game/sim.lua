@@ -176,7 +176,12 @@ function M.end_quarter()
 	L.quarter_end(rep)
 	R.quarter_end(rep)
 	require("game.family").quarter(rep)
-	if S.city ~= "delhi" then rep.flew_home = D.city(S.city).name; S.city = "delhi" end
+	-- 0.9.0 (owner's point, 11 Dec): you start the next quarter wherever one of your companies has an
+	-- office; anywhere else, you fly home to Delhi
+	if S.city ~= "delhi" then
+		if M.office_in(S.city) then rep.stayed = D.city(S.city).name
+		else rep.flew_home = D.city(S.city).name; S.city = "delhi" end
+	end
 	-- the rest of the world moves
 	W.decay_contacts()
 	local heads = E.step(S.econ)
@@ -236,6 +241,12 @@ function M.rejoin()
 	W.news(S.player.name .. " returns to " .. D.FIRM .. " as " .. D.TITLES[t].name .. ".", "info")
 end
 
+-- one of your companies has an office in this city
+function M.office_in(city)
+	if not M.founder() then return false end
+	for _, co in ipairs(S.cos or { S.co }) do if co and not co.folded and co.branches and co.branches[city] then return true end end
+	return false
+end
 -- flying somewhere (the action pays the fare)
 function M.fare(city)
 	if L.has_jet() then return 0 end
@@ -256,6 +267,11 @@ function M.migrate()
 	E.ensure(S.econ)
 	-- 0.8.0: the film stars (actresses join the dating pool as superstars)
 	require("game.films").ensure_stars()
+	-- 0.9.0: some actresses wanted "romance", which isn't a want (her card failed)
+	for _, w in ipairs(S.women or {}) do if w.wants and not D.WANTS[w.wants] then w.wants = "commitment" end end
+	-- 0.9.0: writers and directors; film buyers by territory
+	require("game.films").ensure_creatives()
+	require("game.films").ensure_buyers()
 	-- 0.8.2: film buyers' people had IT titles (a music label's "VP Engineering"); rights offers
 	-- went through discovery and RFPs
 	local IN = require("game.industry")
@@ -272,7 +288,7 @@ function M.migrate()
 	for _, co in ipairs(S.cos) do
 		for _, d in ipairs(co.deals or {}) do
 			if d.parts and d.parts[1] and d.parts[1].film then
-				d.stage = 5; d.ready = true; d.prog = 0; d.rfp = nil; d.ask = nil; d.offer = true
+				d.rfp = nil; d.ask = nil
 				-- the person on the other side is a film buyer
 				local cl = W.client(d.client)
 				local t = cl and cl.buys and cl.buys.film and IN.TITLES[cl.buys.film]

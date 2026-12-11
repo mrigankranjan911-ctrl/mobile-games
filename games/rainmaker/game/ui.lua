@@ -186,7 +186,7 @@ function M.scroll_end(content_h)
 	for _, it in ipairs(r.all) do
 		local out
 		if it.center then out = it[2] >= e0 or it[2] < s0
-		else out = it[2] >= e0 - 0.5 or it[3] <= s0 + 0.5 end
+		else out = it[2] >= e0 - 0.5 or it[3] <= s0 + 1.5 end    -- a row the page cut allowed to overhang by a pixel stays on its page
 		if out then gui.set_enabled(it[1], false); hidden[it[1]] = true end
 	end
 	for i = #buttons, 1, -1 do if hidden[buttons[i].node] then table.remove(buttons, i) end end

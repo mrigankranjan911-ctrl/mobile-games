@@ -85,19 +85,34 @@ local ROLE1 = {
 	energy = { eng = "Engineer", sales = "Business developer", csm = "Asset manager", pm = "Project manager" },
 	dc = { eng = "Facility engineer", sales = "Business developer", csm = "Client success manager", pm = "Build manager" },
 	pharma = { eng = "Scientist", sales = "Business developer", csm = "Project manager", pm = "Technical lead" },
-	film = { eng = "Crew member", sales = "Rights seller", csm = "Producer", pm = "Writer-director" },
+	film = { eng = "Crew member", sales = "Rights seller", csm = "Producer", pm = "Development head" },
 }
 -- 0.8.2: what each of them does, in a sector where the IT words don't fit
 local ROLE_JOB = {
 	film = {
 		eng = "Shoots your films (each needs 2 to 8 crew while it's being made) and does the ad films, post and dubbing you sell. Their talent is the film's craft; short of crew, films come out worse.",
-		pm = "Writes and directs. Your best writer-director lifts the quality of every film you shoot, which drives the box office.",
+		pm = "Finds and polishes scripts: your best development head lifts every script a little (a writer and a director are hired for each film when you greenlight it).",
 		csm = "Runs the set. One producer keeps about two shoots on budget; without one, shoots often run 5-10% over. Also looks after your service clients.",
-		sales = "Sells rights. Takes buyers' offers for your films' streaming, TV, music, overseas and brand rights and signs them for you; each seller (up to three) brings more buyers and about 5% better prices. Also sells your services.",
+		sales = "Sells rights, territory by territory: works the deals with platforms, networks, labels and distributors like any salesperson, and finds new buyers in their city. Each seller (up to three) also brings more buyers and about 5% better prices.",
 		mkt = "Builds your studio's name, which brings in service work.",
 		fin = "Chases what buyers owe you.",
 	},
 }
+-- 0.9.0 (owner's point, 11 Dec): film pay is far below IT pay. Desk research, Dec 2026: film and
+-- video editors in Mumbai earn about Rs 2-9 L a year (median Rs 4 L, experienced Rs 8 L, the best
+-- Rs 20 L+); line producers and sales people somewhat less than IT's.
+local PAY = { film = { eng = 0.3, pm = 0.8, sales = 0.75, csm = 0.7, mkt = 0.7, fin = 0.8 } }
+function M.pay_mult(role)
+	local p = PAY[M.sector_of()]
+	return p and p[role] or 1
+end
+-- film people at an interview: a real spread, from the very best to the green
+function M.film_talent()
+	local r = math.random()
+	if r < 0.07 then return U.irnd(90, 97) elseif r < 0.22 then return U.irnd(80, 89) elseif r < 0.45 then return U.irnd(70, 79)
+	elseif r < 0.8 then return U.irnd(50, 69) end
+	return U.irnd(28, 49)
+end
 function M.role_job(role, co)
 	local r = ROLE_JOB[M.sector_of(co)]
 	return r and r[role]
@@ -166,6 +181,7 @@ function M.ensure_clients(sec)
 			c.buys[sec] = map[c.ind]
 		end
 	end
+	if sec == "film" then FILMS().ensure_buyers() end
 end
 -- does this client buy from the company's sector at all
 function M.buyer(cl, co)

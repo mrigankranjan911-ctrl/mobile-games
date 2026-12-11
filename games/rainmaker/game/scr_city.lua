@@ -388,6 +388,7 @@ app.screens.report = function()
 		if #px > 0 then card("Plants, projects and the market", px, C.info) end
 		-- 0.8.0: films
 		local fx = {}
+		if rep.film_leads then table.insert(fx, { rep.film_leads .. " buyer" .. (rep.film_leads == 1 and "" or "s") .. " came asking about your films' rights.", C.info }) end
 		for _, t in ipairs(rep.wrapped or {}) do table.insert(fx, { t .. " has finished shooting. Release it from Company, then Offer.", C.info }) end
 		for _, c in ipairs(rep.credits or {}) do table.insert(fx, { "UK tax credit for " .. c.title .. ": " .. U.money(c.amount) .. ".", C.good }) end
 		for _, r in ipairs(rep.releases or {}) do
@@ -440,6 +441,7 @@ app.screens.report = function()
 	if rep.mistress_upkeep then table.insert(lf, { "Allowances, discreetly paid: " .. U.money(rep.mistress_upkeep) .. ".", C.dim }) end
 	for _, e in ipairs(rep.love or {}) do table.insert(lf, { e, C.love }) end
 	if rep.flew_home then table.insert(lf, { "You flew home from " .. rep.flew_home .. ".", C.dim }) end
+	if rep.stayed then table.insert(lf, { "You start the quarter in " .. rep.stayed .. ", where you have an office.", C.dim }) end
 	if #lf > 0 then card("Your life", lf, C.love) end
 	-- milestones
 	if rep.milestones and #rep.milestones > 0 then

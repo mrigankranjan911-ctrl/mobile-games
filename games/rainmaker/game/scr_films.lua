@@ -28,26 +28,28 @@ local function rights_mid(m)
 	for _, r in pairs(m.rights) do t = t + (r[1] + r[2]) / 2 end
 	return t
 end
-local function confirm(bid, genre, w, a, mid)
+local function confirm(bid, genre, w, a, mid, dr, wr)
 	local b = F.budget(bid)
 	local m = F.market(mid)
 	local make = F.make_cost(bid, mid)
-	local cost = F.quote(bid, w, a, mid)
+	local cost = F.quote(bid, w, a, mid, dr, wr)
 	local ok, need = F.can_greenlight(cost)
 	local power = math.floor(F.draw(w, mid) * 0.5 + F.draw(a, mid) * 0.5)
 	local credit = m.credit and U.round(make * (make <= m.credit.small and m.credit.low or m.credit.high), 0)
 	app.popup({ title = "Greenlight it?", mood = "coin",
-		text = m.name .. ", " .. b.name:lower() .. ", " .. genre_name(genre):lower() .. " (" .. mood_word(F.trend(genre)) .. "), starring " .. w.name .. " and " .. a.name .. ".\n\n" ..
-			"Cost " .. U.money(cost) .. ": " .. U.money(make) .. " to make, " .. U.money(F.fee(w, mid)) .. " for her and " .. U.money(F.actor_fee(a, mid)) .. " for him. " ..
+		text = m.name .. ", " .. b.name:lower() .. ", " .. genre_name(genre):lower() .. " (" .. mood_word(F.trend(genre)) .. "), starring " .. w.name .. " and " .. a.name ..
+			(dr and (", directed by " .. dr.name .. " (" .. dr.rating .. ")") or "") .. (wr and (", written by " .. wr.name .. " (" .. wr.rating .. ")") or "") .. ".\n\n" ..
+			"Cost " .. U.money(cost) .. ": " .. U.money(make) .. " to make, " .. U.money(F.fee(w, mid)) .. " for her, " .. U.money(F.actor_fee(a, mid)) .. " for him, " ..
+			U.money(F.creative_fee(dr, mid)) .. " for the director and " .. U.money(F.creative_fee(wr, mid)) .. " for the writer. " ..
 			"A third (" .. U.money(need) .. ") now, the rest over " .. b.q .. " quarters of shooting, from cash and then the bank. " ..
 			"Marketing and release cost about " .. U.money(make * m.pa) .. " more when it comes out." ..
 			(credit and (" The UK tax credit pays back about " .. U.money(credit) .. " once it's made.") or "") .. "\n\n" ..
 			"In this market you keep about " .. pct(m.share) .. " of the box office, and its rights usually fetch around " .. pct(rights_mid(m)) .. " of the cost (more with big stars, more after a hit). " ..
-			"Star power here " .. power .. ". It needs " .. (F.CREW[bid] or 3) .. " crew on set while it shoots; their craft and your best writer-director decide how good it is, and the stars, the genre's mood and luck decide the box office." ..
+			"Star power here " .. power .. ". The director, the writer and the " .. (F.CREW[bid] or 3) .. " crew it needs on set decide how good it is; the stars, the genre's mood and luck decide the box office." ..
 			((ok and F.means() < cost * 0.7) and ("\n\nCareful: you have " .. U.money(F.means()) .. " in cash and bank room, and the shoot will need about " .. U.money(cost * 0.7) .. " more after today. Sell its rights as it shoots, or it stops.") or "") ..
 			(ok and "" or "\n\nYou can't raise the first third right now."),
 		buttons = { { "Greenlight", function()
-			local f = F.greenlight(bid, genre, w, a, mid)
+			local f = F.greenlight(bid, genre, w, a, mid, dr, wr)
 			app.save()
 			app.msg(f.title .. " goes on the floor. Buyers for its rights will call; you can also find them yourself.", "good", "Lights, camera")
 		end, enabled = ok, style = "gold" }, { "Not now" } } })
@@ -59,7 +61,7 @@ local function pick_actor(bid, genre, w, mid)
 	for _, a in ipairs(actors) do
 		table.insert(list, { label = a.name .. " · " .. a.age, who = a.name, pt = a.pt,
 			sub = (a.row == 1 and "Superstar" or "Rising star") .. " · draw here " .. F.draw(a, mid) .. " · fee " .. U.money(F.actor_fee(a, mid)),
-			fn = function() confirm(bid, genre, w, a, mid) end })
+			fn = function() app.pick_creative("director", { bid, genre, w, a, mid }) end })
 	end
 	app.popup({ title = "Her co-star", list = list, buttons = { { "Cancel" } } })
 end
@@ -106,6 +108,24 @@ function app.greenlight_popup()
 	app.popup({ title = "Greenlight a film", text = "Each film industry makes its money differently: tap one to see how.", list = list, buttons = { { "Cancel" } } })
 end
 app.cast_actress, app.cast_actor, app.film_size = pick_actress, pick_actor, pick_size
+-- 0.9.0: the director, then the writer
+function app.pick_creative(kind, ctx, dr)
+	local bid, genre, w, a, mid = ctx[1], ctx[2], ctx[3], ctx[4], ctx[5]
+	local list = {}
+	for _, c in ipairs(F.creatives(kind)) do
+		local busy = F.busy(c)
+		local band = c.rating >= 90 and "Master" or c.rating >= 80 and "Top" or c.rating >= 70 and "Solid" or c.rating >= 50 and "Journeyman" or "Green"
+		table.insert(list, { label = c.name .. " · " .. c.rating, who = c.name, pt = c.pt, enabled = not busy,
+			sub = busy and ("Busy on " .. busy.title) or (band .. " · fee " .. U.money(F.creative_fee(c, mid)) .. " · best at " .. genre_name(c.genre):lower() ..
+				(c.genre == genre and " (this film)" or "") .. " · " .. (F.region(c) == "india" and "India" or "abroad") .. ((c.films or 0) > 0 and (" · " .. c.films .. " with you") or "")),
+			fn = function()
+				if kind == "director" then app.pick_creative("writer", ctx, c) else confirm(bid, genre, w, a, mid, dr, c) end
+			end })
+	end
+	app.popup({ title = kind == "director" and "Who directs it?" or "Who writes it?",
+		text = kind == "director" and "The director matters most to how good the film is (and a little more in the genre they're best at). Hired for this film only."
+			or "The script is the other half. Your development head polishes it a little more.", list = list, buttons = { { "Cancel" } } })
+end
 -- 0.8.2: a stopped shoot; a co-producer pays the rest for a share of the box office
 function app.copro_popup(f)
 	local left, cut = F.copro_terms(f)
@@ -150,10 +170,10 @@ function app.slate_panel(y)
 		local wd = F.role_of(co, "pm")[1]
 		local cover, prod = F.producer_cover(co)
 		local line = "Crew on set " .. have .. (need > 0 and (" (shoots need " .. need .. ", plus your service work)") or "") ..
-			" · writer-director: " .. (wd and (wd.name .. ", talent " .. wd.talent) or "none") ..
+			" · development head: " .. (wd and (wd.name .. ", talent " .. wd.talent) or "none") ..
 			" · producers " .. #prod .. (cover < 1 and " (too few: shoots may run over)" or "") ..
 			" · rights sellers " .. #F.role_of(co, "sales")
-		local _, h = ui.text(line, 32, y, 656, { font = FT.tiny, color = (need > have or not wd or cover < 1) and C.warn or C.dim, shadow = false })
+		local _, h = ui.text(line, 32, y, 656, { font = FT.tiny, color = (need > have or cover < 1) and C.warn or C.dim, shadow = false })
 		y = y + (h or 60) + 14
 	end
 	for i = #films, math.max(1, #films - 5), -1 do
@@ -163,16 +183,17 @@ function app.slate_panel(y)
 		if w then ui.portrait(w.pt, 34, y + 30, 70, { name = w.name, circle = true }) end
 		if a then ui.portrait(a.pt, 92, y + 30, 70, { name = a.name, circle = true }) end
 		ui.text(f.title, 178, y + 16, 500, { font = FT.bold, shadow = false, fit = true })
-		ui.text(F.market(f.market).name .. ", " .. genre_name(f.genre):lower() .. " · " .. (w and w.name or "?") .. " and " .. (a and a.name or "?") .. " · cost " .. U.money(f.cost), 178, y + 54, 500,
+		local dr0 = F.creative(f.director)
+		ui.text(F.market(f.market).name .. ", " .. genre_name(f.genre):lower() .. " · " .. (w and w.name or "?") .. " and " .. (a and a.name or "?") .. (dr0 and (" · dir. " .. dr0.name) or "") .. " · cost " .. U.money(f.cost), 178, y + 54, 500,
 			{ font = FT.tiny, color = C.dim, shadow = false, fit = true })
-		local sold = 0
-		for _ in pairs(f.rights) do sold = sold + 1 end
+		local sold, nr = F.rights_count(f)
+		local dr = F.creative(f.director)
 		local line, col
 		if f.status == "shooting" and f.stalled then line = "Shoot stopped: " .. U.money(f.stalled) .. " short last quarter"; col = C.bad
-		elseif f.status == "shooting" then line = "Shooting: " .. f.q_left .. " quarter" .. (f.q_left == 1 and "" or "s") .. " left · " .. sold .. " of 5 rights sold" .. ((f.over or 0) > 0 and (" · " .. U.money(f.over) .. " over") or ""); col = C.info
+		elseif f.status == "shooting" then line = "Shooting: " .. f.q_left .. " quarter" .. (f.q_left == 1 and "" or "s") .. " left · " .. sold .. " of " .. nr .. " rights sold" .. ((f.over or 0) > 0 and (" · " .. U.money(f.over) .. " over") or ""); col = C.info
 		elseif f.status == "ready" then
 			local ends = math.max(1, 3 - (st.q - (f.ready_q or st.q)))
-			line = "In the can · quality " .. (f.quality or 0) .. " · " .. sold .. "/5 rights · " .. (ends == 1 and "out this quarter anyway" or "out in 2 quarters anyway"); col = C.good
+			line = "In the can · quality " .. (f.quality or 0) .. " · " .. sold .. "/" .. nr .. " rights · " .. (ends == 1 and "out this quarter anyway" or "out in 2 quarters anyway"); col = C.good
 		elseif f.status == "releasing" then line = "Releasing this quarter"; col = C.gold
 		else line = (f.verdict or "") .. " · gross " .. U.money(f.gross or 0) .. " · your share " .. U.money(f.share or 0); col = (f.verdict == "Flop" or f.verdict == "Disaster") and C.bad or C.good end
 		ui.text(line, 178, y + 92, (f.status == "ready" or f.stalled) and 330 or 500, { font = FT.tiny, color = col, shadow = false, fit = true })

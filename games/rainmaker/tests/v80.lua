@@ -99,8 +99,10 @@ for _, dd in ipairs(co.deals) do if dd.oid == "fm_digital" and dd.parts[1].film 
 d = d or B.new_deal(ott, "fm_digital", "rolodex", nil, 3)
 check(d.oid == "fm_digital" and d.parts[1].film == f.id, "streaming rights deal for the film")
 local v = d.parts[1].total
-check(v >= cost * 0.2 and v <= cost * 0.8, "streaming rights fetch 25-45% of cost, by star power: " .. U.money(v) .. " of " .. U.money(cost))
-check(F.open_right("fm_digital") == nil, "no second deal for the same right while one is open")
+local terr = d.parts[1].terr
+local wt = F.split(f, "fm_digital", terr)
+check(v >= cost * 0.2 * wt and v <= cost * 0.8 * wt, "streaming rights (" .. terr .. ", " .. wt .. " of the value) fetch 25-45% of cost, by star power: " .. U.money(v) .. " of " .. U.money(cost))
+check(F.open_right("fm_digital", nil, terr) == nil, "no second deal for the same right in the same territory while one is open")
 local calls = 0
 for _, dd in ipairs(co.deals) do if dd.parts[1].film then calls = calls + 1 end end
 check(calls >= 2, "buyers call when a film is greenlit (" .. calls .. " rights deals)")
@@ -112,7 +114,7 @@ for _ = 1, 40 do
 	won, k = B.close(dd, -1, "theirs")
 	if won then break end
 end
-check(won and f.rights.fm_digital, "streaming rights sold")
+check(won and F.sold(f, "fm_digital", terr), "streaming rights sold")
 check(B.crew(k) == 0, "selling rights needs no crew")
 for i = #co.deals, 1, -1 do if co.deals[i].parts[1].film then table.remove(co.deals, i) end end
 -- shoot it

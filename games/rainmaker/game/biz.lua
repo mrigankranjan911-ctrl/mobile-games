@@ -78,7 +78,7 @@ function M.salary_for(role, talent)
 	local lo, hi = b[1], b[2]
 	local tl = ({ 20, 45, 65, 82 })[band_for(talent)]
 	local th = ({ 45, 65, 82, 99 })[band_for(talent)]
-	return (lo + (hi - lo) * U.clamp((talent - tl) / (th - tl), 0, 1)) * S.econ.wage_index
+	return (lo + (hi - lo) * U.clamp((talent - tl) / (th - tl), 0, 1)) * S.econ.wage_index * IND().pay_mult(role)
 end
 -- candidates for a role. source: "office" (mixed), "campus" (juniors, cheap, raw)
 -- faces: art pack v4 staff first (no repeats), then the v1 pools
@@ -138,6 +138,7 @@ function M.candidates(role, source, n, city)
 		local talent
 		if source == "campus" then talent = U.clamp(U.gauss(40, 14), 18, 75)
 		elseif source == "senior" then talent = U.clamp(U.gauss(74, 10), 55, 97)
+		elseif IND().sector_of() == "film" then talent = IND().film_talent()
 		else talent = U.clamp(U.gauss(55, 16), 22, 95) end
 		talent = math.floor(talent)
 		local sex = U.chance(role == "eng" and 0.25 or 0.35) and "f" or "m"
@@ -470,8 +471,12 @@ function M.new_deal(client, oid, source, contact, stage)
 	if source == "rolodex" and contact then d.heat = U.clamp(30 + contact.rel * 0.6, 30, 95); d.stage = math.max(d.stage, 2) end
 	if source == "upsell" or source == "renewal" then d.stage = 3; d.heat = 80 end
 	if source == "si" then d.stage = math.max(d.stage, 3); d.heat = math.max(d.heat, 70) end
-	-- 0.8.2: a film's rights aren't sold through discovery and RFPs: the buyer names a price
-	if o.gate == "film" then d.stage = 5; d.ready = true; d.prog = 0; d.heat = math.max(d.heat, 85); d.offer = true end
+	-- 0.9.0: a film's rights go through the pipeline like anything else (no RFPs); nothing of yours
+	-- this buyer can take in its territory and there's no deal; a friend there starts it further along
+	if o.gate == "film" then
+		if not d.parts[1].film then d.void = true; return d end
+		FILMS().warm_start(d)
+	end
 	-- where it came from: the city, and who found it
 	d.city = client.city
 	d.by = (source == "inbound" or source == "referral" or source == "si") and source or "you"
@@ -571,7 +576,8 @@ function M.prospect()
 		local cl = pick_client(p.reputation + S.co.brand + #S.contacts / 2, W.city())
 		if cl then
 			local o = U.pick(offers)
-			table.insert(out, M.new_deal(cl, o.id, "outbound", nil, 1))
+			local d = M.new_deal(cl, o.id, "outbound", nil, 1)
+			if not d.void then table.insert(out, d) end
 		end
 	end
 	return out
@@ -587,9 +593,16 @@ function M.need(d)
 	local tcv = tonumber(d.tcv) or 0
 	if tcv > 5000 and D.offering(d.oid).sector then n = n * (1 + 0.12 * math.log10(tcv / 5000)) end
 	if d.emergency then n = n * 0.5 end
+	if D.offering(d.oid).gate == "film" then n = n * 0.6 end
 	return n
 end
 function M.client_of(d) return W.client(d.client) end
+-- 0.9.0: what the stages are called when you're selling a film's rights
+local FILM_STAGES = { "Lead", "Interested", "Screening", "Negotiating", "Term sheet", "Signed" }
+function M.stage_name(d)
+	if D.offering(d.oid).gate == "film" then return FILM_STAGES[d.stage] end
+	return D.STAGES[d.stage]
+end
 function M.skips_rfp(d) return M.client_of(d).size == "sme" and not d.rfp end
 
 -- push a deal forward by pts; returns stage-change text or nil
@@ -615,8 +628,8 @@ function M.advance(d, pts, by_you)
 		else
 			d.stage = d.stage + 1
 			if d.stage == 4 and M.skips_rfp(d) then d.stage = 5 end
-			if d.stage == 4 then sim().milestone("first_rfp") end
-			msg = D.STAGES[d.stage]
+			if d.stage == 4 and not D.offering(d.oid).gate then sim().milestone("first_rfp") end
+			msg = M.stage_name(d)
 		end
 	end
 	return msg
@@ -647,11 +660,17 @@ end
 function M.win_chance(d, price, terms)
 	local cl = M.client_of(d)
 	local o = D.offering(d.oid)
-	-- 0.8.2: a buyer's offer for a film's rights: take it and it's signed; push for more and they may walk
+	-- 0.9.0: a film's rights: who you know there, how big the stars are, how it did, your name
 	if o.gate == "film" then
-		local p = 0.9 + FILMS().sellers() * 0.02 + ({ [-1] = 0.08, [0] = 0, [1] = -0.25 })[price or 0]
+		local F = FILMS()
+		local f = d.parts and d.parts[1] and F.film(d.parts[1].film)
+		local c = d.contact and W.contact(d.contact)
+		local p = 0.5 + (c and (c.rel - 40) / 200 or -0.05) + ((f and F.star_power(f) or 75) - 75) / 150 + S.co.brand / 600 + S.player.reputation / 500 + S.player.skills.sales / 600 + F.sellers() * 0.03
+		if f and f.status == "released" then p = p + U.clamp(((f.gross or f.cost) / (f.cost * F.market(f.market).k)) - 1, -0.3, 0.3) * 0.25 end
+		if f and f.quality and f.status ~= "shooting" then p = p + (f.quality - 55) / 300 end
+		p = p + ({ [-1] = 0.12, [0] = 0, [1] = -0.15 })[price or 0]
 		if terms == "net30" then p = p - 0.05 end
-		return U.clamp(p, 0.3, 0.98)
+		return U.clamp(p, 0.15, 0.95)
 	end
 	local c = d.contact and W.contact(d.contact)
 	local p = 0.5 + (c and (c.rel - 40) / 250 or -0.05) + (M.deal_capability(d) - 55) / 220 + (E.demand(S.econ, o.cat) - 1) * 0.15

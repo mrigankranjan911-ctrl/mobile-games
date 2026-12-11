@@ -240,7 +240,7 @@ M.LIST = {
 			sim().stress(6)
 			local cl = W.client(d.client).name
 			if st == "ready to close" then return { text = cl .. " is ready to close. Negotiate it from the pipeline.", mood = "good", negotiate = d } end
-			return { text = cl .. ": " .. (st and ("now at " .. st) or (math.floor(d.prog / B.need(d) * 100) .. "% through " .. D.STAGES[d.stage])) .. "." }
+			return { text = cl .. ": " .. (st and ("now at " .. st) or (math.floor(d.prog / B.need(d) * 100) .. "% through " .. B.stage_name(d))) .. "." }
 		end },
 	{ id = "pitch_contact", place = "district", label = "Pitch someone you know", when = function()
 			if not founder() then return false end return #B.live_offerings() > 0, "Nothing to sell yet" end,
@@ -249,6 +249,7 @@ M.LIST = {
 		run = function(c)
 			local o = U.pick(B.live_offerings())
 			local d = B.new_deal(W.client(c.company), o.id, "rolodex", c, 2)
+			if d.void then return { text = c.name .. " has nothing of yours to buy in their territory right now." } end
 			B.work_deal(d, 10)
 			sim().stress(5)
 			return { text = c.name .. " is interested in your " .. o.name .. ". New deal: " .. W.client(c.company).name .. ".", mood = "good" }
@@ -559,7 +560,7 @@ function M.targets(a)
 	elseif a.target == "deal" then
 		for _, d in ipairs(s.co.deals) do
 			if not d.ready then
-				table.insert(out, { label = W.client(d.client).name, sub = D.STAGES[d.stage] .. " · " .. U.money(d.tcv) .. " · heat " .. math.floor(d.heat), value = d })
+				table.insert(out, { label = W.client(d.client).name, sub = B.stage_name(d) .. " · " .. U.money(d.tcv) .. " · heat " .. math.floor(d.heat), value = d })
 			end
 		end
 	elseif a.target == "product" then
