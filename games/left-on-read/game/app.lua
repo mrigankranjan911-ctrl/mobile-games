@@ -248,10 +248,15 @@ function M.face(id, x, y, size, opts)
 end
 
 M.PHOTO_ICON = { cool = "star", nerdy = "book", gym = "gym", travel = "airport", suited = "briefcase", dog = "heart", guitar = "flame", cooking = "restaurant" }
--- one of your own profile photos (a tile until player photos exist)
+-- one of your own profile photos: the picture you uploaded for it, or a tile
 function M.my_photo(pid, x, y, w, h, selected)
-	local t = ui.texture("pp_" .. pid, "/assets/player/" .. pid .. ".jpg")
-	if t then ui.cover(t, x, y, w, h) else
+	local photo = require("game.photo")
+	local t = photo.tex(pid) or ui.texture("pp_" .. pid, "/assets/player/" .. pid .. ".jpg")
+	if t then
+		ui.cover(t, x, y, w, h)
+		ui.img(ui.ui_tex("fade"), x, y + h * 0.6, w, h * 0.4, vmath.vector4(1, 1, 1, 0.8))
+		ui.text(D.PHOTO[pid].name, x + 6, y + h - 36, w - 12, { font = F.tiny, align = "center", fit = true })
+	else
 		ui.panel("card", x, y, w, h, selected and C.card3 or C.card2)
 		ui.icon(M.PHOTO_ICON[pid] or "user", x + w / 2, y + h / 2 - 16, math.min(w, h) * 0.36, selected and C.love or C.dim)
 		ui.text(D.PHOTO[pid].name, x + 6, y + h - 40, w - 12, { font = F.tiny, align = "center", color = selected and C.text or C.dim, fit = true })
@@ -278,11 +283,49 @@ function M.header()
 	local left = sim.slots_left()
 	ui.text(left .. " of " .. n .. " slots left this season", 28, 120, 372, { font = F.tiny, color = C.faint, fit = true })
 	-- money and stress
-	ui.text(sim.money(p.money), 420, 16, 270, { font = F.head, color = p.money < 0 and C.bad or C.money, align = "right", fit = true })
+	ui.text(sim.money(p.money), 410, 16, 168, { font = F.head, color = p.money < 0 and C.bad or C.money, align = "right", fit = true })
 	local sname, sk = sim.stress_state()
-	ui.text("Stress " .. math.floor(p.stress) .. " · " .. sname, 420, 60, 270, { font = F.small, color = C[sk] or C.text, align = "right", fit = true })
-	ui.bar(500, 100, 190, 10, p.stress, 100, p.stress >= 70 and C.bad or (p.stress >= 40 and C.warn or C.good))
-	ui.text(st.swipes .. " swipes left", 420, 120, 270, { font = F.tiny, color = C.love, align = "right", fit = true })
+	ui.text("Stress " .. math.floor(p.stress) .. " · " .. sname, 410, 60, 168, { font = F.tiny, color = C[sk] or C.text, align = "right", fit = true })
+	ui.bar(428, 96, 150, 10, p.stress, 100, p.stress >= 70 and C.bad or (p.stress >= 40 and C.warn or C.good))
+	ui.text(st.swipes .. " swipes left", 410, 120, 168, { font = F.tiny, color = C.love, align = "right", fit = true })
+	-- you, in a ring (tap for Me)
+	M.me_ring(596, 22, 100)
+	ui.button("", 590, 10, 120, 130, function() M.go("me") end, { style = "ghost", name = "me" })
+end
+
+-- your main photo in a pink ring, or your initial
+function M.me_ring(x, y, size)
+	local photo = require("game.photo")
+	local st = sim.state()
+	local name = st and st.player and st.player.first or "You"
+	ui.img(ui.ui_tex("ring"), x, y, size, size, C.love)
+	local pad = math.floor(size * 0.08)
+	local t = photo.tex("me")
+	if t then
+		ui.cover(t, x + pad, y + pad, size - pad * 2, size - pad * 2)
+	else
+		local n = ui.box(x + pad, y + pad, size - pad * 2, size - pad * 2, vmath.vector4(0.55, 0.22, 0.45, 1))
+		local g = ui.ui_tex("tile_grad")
+		if g then gui.set_texture(n, g) end
+		local f = size >= 140 and F.title or F.head
+		ui.text(name:sub(1, 1):upper(), x, y + size / 2 - ui.line_h(f) / 2, size, { font = f, align = "center" })
+	end
+	local m = ui.box(x + pad - 1, y + pad - 1, size - pad * 2 + 2, size - pad * 2 + 2, C.head_bg)
+	local mt = ui.ui_tex("pmask_circle")
+	if mt then gui.set_texture(m, mt) end
+end
+
+-- choose a picture from the phone for one of your photos
+function M.upload(key)
+	local photo = require("game.photo")
+	if not photo.available() then
+		M.msg("Choosing a photo works in the Android app. This build has no photo picker.", nil, "Your photo")
+		return
+	end
+	photo.pick(key, function(ok)
+		if ok then ui.sfx("good"); M.refresh()
+		else M.msg("No photo was chosen. Try again and pick a picture from your gallery.", nil, "Your photo") end
+	end)
 end
 
 M.TABS = {

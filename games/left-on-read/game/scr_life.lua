@@ -35,11 +35,11 @@ app.screens.life = function()
 	-- the eight things you can do
 	for i, a in ipairs(D.ACTIONS) do
 		local c, rr = (i - 1) % 2, math.floor((i - 1) / 2)
-		local x, yy = 24 + c * 340, y + rr * 132
+		local x, yy = 24 + c * 340, y + rr * 124
 		local can = sim.can_act(1) and (not a.money or p.money + a.money >= 0)
-		ui.button("", x, yy, 332, 120, function() act(a.id) end, { style = "card", enabled = can, name = a.name })
-		ui.icon(a.icon, x + 46, yy + 44, 44, can and C.love or C.faint)
-		ui.text(a.name, x + 84, yy + 18, 236, { font = F.bold, fit = true, color = can and C.text or C.faint })
+		ui.button("", x, yy, 332, 114, function() act(a.id) end, { style = "card", enabled = can, name = a.name })
+		ui.icon(a.icon, x + 46, yy + 42, 44, can and C.love or C.faint)
+		ui.text(a.name, x + 84, yy + 14, 236, { font = F.bold, fit = true, color = can and C.text or C.faint })
 		-- what it does, in short: stats on one line, stress and money on the next
 		local l1, l2 = {}, {}
 		if a.perf then table.insert(l1, "Work +" .. a.perf) end
@@ -49,10 +49,10 @@ app.screens.life = function()
 		end
 		if a.stress then table.insert(l2, "Stress " .. (a.stress > 0 and "+" or "") .. a.stress) end
 		if a.money then table.insert(l2, sim.money(-a.money)) end
-		ui.text(table.concat(l1, " · "), x + 84, yy + 54, 236, { font = F.tiny, color = C.dim, fit = true })
-		ui.text(table.concat(l2, " · "), x + 84, yy + 80, 236, { font = F.tiny, color = a.stress and a.stress < 0 and C.good or C.dim, fit = true })
+		ui.text(table.concat(l1, " · "), x + 84, yy + 50, 236, { font = F.tiny, color = C.dim, fit = true })
+		ui.text(table.concat(l2, " · "), x + 84, yy + 76, 236, { font = F.tiny, color = a.stress and a.stress < 0 and C.good or C.dim, fit = true })
 	end
-	y = y + 4 * 132 + 6
+	y = y + math.ceil(#D.ACTIONS / 2) * 124 + 6
 	-- who's waiting on you
 	local waiting = {}
 	for _, w in ipairs(love.active()) do
@@ -102,11 +102,41 @@ app.screens.me = function()
 	cy = app.kv("Rent and living", sim.money(sim.living_cost()) .. " a season", cy)
 	ui.text("Promotions are decided at the end of each year.", 48, cy + 2, 620, { font = F.tiny, color = C.faint })
 	y = y + 212
-	-- your dating profile
-	y = app.section("Your dating profile", y)
+	-- your story
+	y = app.section("Your story", y)
+	local bio = sim.bio()
+	local bh = ui.text_height(bio, 620, F.small)
+	ui.card(24, y, 672, bh + 40)
+	ui.text(bio, 48, y + 20, 620, { font = F.small })
+	y = y + bh + 56
+	-- your photos
+	local photo = require("game.photo")
+	y = app.section("Your photos", y)
+	ui.card(24, y, 672, 150)
+	app.me_ring(44, y + 21, 108)
+	ui.text("Your photo", 176, y + 22, 300, { font = F.bold })
+	ui.text("Shown at the top of every screen.", 176, y + 58, 490, { font = F.small, color = C.dim, fit = true })
+	ui.button(photo.has("me") and "Change" or "Upload a photo", 176, y + 92, 240, 46, function() app.upload("me") end, { style = "primary", font = F.small })
+	if photo.has("me") then ui.button("Remove", 430, y + 92, 140, 46, function() photo.remove("me"); app.refresh() end, { style = "secondary", font = F.small, name = "remove me" }) end
+	y = y + 166
 	local ph = p.photos or {}
-	for i = 1, 3 do if ph[i] then app.my_photo(ph[i], 24 + (i - 1) * 228, y, 216, 216, true) end end
-	y = y + 230
+	for i = 1, 3 do
+		if ph[i] then
+			local x = 24 + (i - 1) * 228
+			app.my_photo(ph[i], x, y, 216, 216, true)
+			ui.button(photo.has(ph[i]) and "Change" or "Upload", x, y + 224, 216, 52, function() app.upload(ph[i]) end, { style = "secondary", font = F.small, name = "upload " .. ph[i] })
+		end
+	end
+	y = y + 292
+	-- what your profile shows
+	y = app.section("Your dating profile", y)
+	ui.card(24, y, 672, 160)
+	local ky = y + 16
+	ky = app.kv("Height", D.height(p.height or 69), ky, nil, 48, 624)
+	ky = app.kv("Education", sim.education(), ky, nil, 48, 624)
+	ky = app.kv("Work", sim.title(), ky, nil, 48, 624)
+	ky = app.kv("Hobbies", table.concat(sim.hobby_names(), ", "), ky, nil, 48, 624)
+	y = y + 176
 	for _, pr in ipairs(p.prompts or {}) do
 		ui.card(24, y, 672, 96)
 		ui.text(P.list[pr.q].q, 48, y + 14, 624, { font = F.tiny, color = C.love, fit = true })

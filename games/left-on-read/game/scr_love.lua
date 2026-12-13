@@ -57,7 +57,7 @@ app.screens.swipe = function()
 	-- darken the foot so the name reads
 	ui.img(ui.ui_tex("fade"), cx, cy + chh - 360, cw, 360, vmath.vector4(1, 1, 1, 0.92))
 	ui.text(w.first .. ", " .. love.age(w), cx + 30, cy + chh - 180, cw - 60, { font = F.title, fit = true })
-	ui.text(w.work, cx + 30, cy + chh - 114, cw - 60, { font = F.bold, fit = true })
+	ui.text(w.work .. " · " .. D.height(w.height), cx + 30, cy + chh - 114, cw - 60, { font = F.bold, fit = true })
 	ui.text("Looking for: " .. LOOK_NAME[w.says] .. (STATUS[w.status] and (" · " .. STATUS[w.status]) or ""), cx + 30, cy + chh - 74, cw - 60, { font = F.small, color = C.dim, fit = true })
 	local like = ui.text("LIKE", cx + 40, cy + 50, 300, { font = F.title, color = vmath.vector4(0.18, 0.9, 0.65, 0) })
 	local nope = ui.text("NOPE", cx + cw - 340, cy + 50, 300, { font = F.title, color = vmath.vector4(1, 0.36, 0.48, 0), align = "right" })
@@ -121,13 +121,15 @@ app.screens.profile = function(args)
 		y = y + th + 106
 	end
 	photo(h.profile.photos[1])
-	ui.card(24, y, 672, 190)
+	local ch = 18 + (STATUS[w.status] and 5 or 4) * 36 + 10
+	ui.card(24, y, 672, ch)
 	local yy = y + 18
+	yy = app.kv("Height", D.height(w.height), yy, nil, 48, 624)
 	yy = app.kv("Work", w.work, yy, nil, 48, 624)
 	yy = app.kv("Education", w.edu, yy, nil, 48, 624)
 	yy = app.kv("Looking for", LOOK_NAME[w.says], yy, C.love, 48, 624)
 	if STATUS[w.status] then yy = app.kv("Status", STATUS[w.status], yy, C.warn, 48, 624) end
-	y = y + 206
+	y = y + ch + 16
 	prompt(1)
 	photo(h.profile.photos[2])
 	prompt(2)
@@ -358,7 +360,7 @@ app.screens.her = function(args)
 	local fname, fcol = feel(h)
 	ui.card(24, y, 672, 200)
 	local yy = y + 18
-	yy = app.kv("Age", tostring(love.age(w)), yy, nil, 48, 624)
+	yy = app.kv("Age · height", love.age(w) .. " · " .. D.height(w.height), yy, nil, 48, 624)
 	yy = app.kv("Where you are", love.STAGE_NAME[h.stage], yy, C.violet, 48, 624)
 	yy = app.kv("How she feels", fname, yy, fcol, 48, 624)
 	yy = app.kv("Dates", tostring(h.dates), yy, nil, 48, 624)

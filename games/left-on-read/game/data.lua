@@ -1,7 +1,7 @@
 -- Fixed tables: seasons, actions, careers, education, profile photos.
 local M = {}
 
-M.VERSION = "0.1.0"
+M.VERSION = "0.2.0"
 M.JANTA = false        -- the public cut: no lingerie photos, no married women, no hookups
 
 M.SLOTS = 8
@@ -24,6 +24,7 @@ M.ACTIONS = {
 	{ id = "netflix", name = "Netflix", icon = "couch", stress = -10, line = "Do nothing. Guilt-free." },
 	{ id = "friends", name = "Night out", icon = "bar", stress = -7, g = { charisma = 2, fame = 1 }, money = -3000, line = "Friends, drinks, stories." },
 	{ id = "groom", name = "Look sharp", icon = "luxury", stress = -2, g = { looks = 2 }, money = -6000, line = "Haircut, new clothes, skincare." },
+	{ id = "hobby", name = "Hobbies", icon = "star", stress = -8, g = { charisma = 1 }, line = "Time for the things you love." },
 	{ id = "network", name = "Chase media", icon = "news", stress = 6, g = { fame = 3, charisma = 1, rep = 1 }, line = "Events, panels, posts. Get seen." },
 }
 M.ACTION = {}
@@ -54,11 +55,67 @@ M.DEGREES = {
 	{ name = "Top college (IIT, SRCC, St. Stephen's tier)", intel = 10, edu = 75, rung = 1 },
 	{ name = "Foreign degree", intel = 8, edu = 70, money = 0, fame = 5 },
 }
+-- postgrad (kept as MBAS so older saves keep their index)
 M.MBAS = {
-	{ name = "No MBA", edu = 0 },
-	{ name = "MBA", edu = 10, rung = 1, min_age = 24 },
-	{ name = "Top MBA (IIM tier)", edu = 25, rung = 2, min_age = 25, pay = 1.2 },
+	{ name = "None", short = "", edu = 0 },
+	{ name = "MBA", short = "MBA", bio = "an MBA", edu = 10, rung = 1, min_age = 24 },
+	{ name = "Top MBA (IIM tier)", short = "MBA, IIM", bio = "an MBA from an IIM", edu = 25, rung = 2, min_age = 25, pay = 1.2 },
+	{ name = "Master's in India", short = "Master's", bio = "a master's", edu = 12, rung = 1, min_age = 23, intel = 3 },
+	{ name = "Master's abroad", short = "Master's abroad", bio = "a master's abroad", edu = 20, rung = 1, min_age = 24, pay = 1.1, fame = 3, charisma = 2 },
+	{ name = "PhD", short = "PhD", bio = "a PhD", edu = 30, min_age = 27, intel = 8 },
 }
+
+M.SCHOOLS = {
+	{ name = "Government school", s = { intel = 2 }, edu = 0, line = "a government school where you learnt to fight for every mark" },
+	{ name = "Private school", s = {}, edu = 2, line = "a private school in South Delhi" },
+	{ name = "Convent school", s = { charisma = 3 }, edu = 4, line = "a convent school, where the nuns made you speak properly" },
+	{ name = "Boarding school", s = { charisma = 2, health = 2 }, edu = 5, line = "a boarding school in the hills, cold showers and lifelong friends" },
+	{ name = "International school", s = { fame = 2, looks = 1 }, edu = 6, line = "an international school, IB diploma and summer camps abroad" },
+}
+M.FIELDS = {
+	{ name = "Engineering", short = "B.Tech", s = { intel = 3 }, fn = "Engineering" },
+	{ name = "Commerce", short = "B.Com", s = { intel = 1 }, fn = "Sales" },
+	{ name = "Humanities", short = "BA", s = { charisma = 2 }, fn = "HR" },
+	{ name = "Science", short = "B.Sc", s = { intel = 2 } },
+	{ name = "Management", short = "BBA", s = { charisma = 1 }, fn = "Marketing" },
+	{ name = "Design", short = "B.Des", s = { looks = 1, charisma = 1 }, fn = "Marketing" },
+}
+
+M.AMBITIONS = {
+	{ id = "top", name = "Reach the top", line = "You want the corner office and the title that comes with it.", tip = "Promotions come a little easier." },
+	{ id = "rich", name = "Get rich", line = "You want money. Enough to never think about it again.", tip = "Bigger raises." },
+	{ id = "famous", name = "Get famous", line = "You want people to know your name.", tip = "Fame grows faster." },
+	{ id = "one", name = "Find the one", line = "You want someone to come home to.", tip = "Good dates mean more to her." },
+	{ id = "live", name = "Live it up", line = "You're here for a good time, not a long time.", tip = "Fun takes off more stress; two extra swipes a season." },
+	{ id = "settle", name = "Settle down", line = "A home, a wife, Sunday lunches. That's the dream.", tip = "Family-minded women warm to you faster." },
+}
+M.AMBITION = {}
+for _, a in ipairs(M.AMBITIONS) do M.AMBITION[a.id] = a end
+
+-- hobbies: up to three. taste = which of her traits warm to it; s = what years of it did to you
+M.HOBBIES = {
+	{ id = "cricket", name = "Cricket", taste = { HOMELY = 2, BOLD = 1 }, s = { health = 2 } },
+	{ id = "fitness", name = "Gym & fitness", taste = { SEDUCTIVE = 2, DRIVEN = 1 }, s = { health = 4, looks = 2 } },
+	{ id = "reading", name = "Reading", taste = { NERDY = 3, SHY = 1 }, s = { intel = 4 } },
+	{ id = "music", name = "Music & guitar", taste = { SWEET = 2, WILD = 1 }, s = { charisma = 2 } },
+	{ id = "travel", name = "Travel", taste = { WILD = 3, BOLD = 1 }, s = { charisma = 1, fame = 1 } },
+	{ id = "cooking", name = "Cooking", taste = { HOMELY = 3, SWEET = 1 }, s = {} },
+	{ id = "gaming", name = "Gaming", taste = { WITTY = 2, NERDY = 1, DRIVEN = -1 }, s = {} },
+	{ id = "chess", name = "Chess", taste = { NERDY = 2, DRIVEN = 1 }, s = { intel = 3 } },
+	{ id = "dancing", name = "Dancing", taste = { SEDUCTIVE = 2, WILD = 2 }, s = { charisma = 3, looks = 1 } },
+	{ id = "comedy", name = "Stand-up comedy", taste = { WITTY = 3 }, s = { charisma = 3 } },
+	{ id = "trekking", name = "Trekking", taste = { WILD = 2, BOLD = 1 }, s = { health = 3 } },
+	{ id = "photo", name = "Photography", taste = { WILD = 1, SWEET = 1, NERDY = 1 }, s = { fame = 2 } },
+	{ id = "investing", name = "Startups & investing", taste = { DRIVEN = 3, SEDUCTIVE = 1 }, s = { intel = 1 } },
+	{ id = "poetry", name = "Poetry", taste = { SWEET = 2, SHY = 1, NERDY = 1 }, s = { charisma = 1 } },
+}
+M.HOBBY = {}
+for _, h in ipairs(M.HOBBIES) do M.HOBBY[h.id] = h end
+
+-- heights in inches
+function M.height(inches)
+	return math.floor(inches / 12) .. "'" .. (inches % 12) .. "\""
+end
 M.VIBES = {
 	{ name = "Gym rat", s = { health = 70, looks = 60 } },
 	{ name = "Bookworm", s = { intel = 72 } },

@@ -62,13 +62,17 @@ local W = {
 	{ "Sarah", "Mitchell", 45, "American", "News bureau chief", "MA Journalism, Columbia", { "BOLD", "NERDY" }, nil, "casual", "casual", "single", "E", place = "a Hauz Khas bar", travel = "Kathmandu", food = "Old Delhi parathas" },
 }
 
+-- heights in inches: most 5'3"-5'7", a few petite, the leggy ones 5'8"+, two rare 5'11"
+local H = { 62, 68, 66, 61, 67, 62, 63, 64, 66, 64,   62, 65, 69, 63, 68, 63, 63, 71, 61, 65,
+	66, 65, 64, 66, 70, 64, 68, 61, 65, 67,   64, 68, 66, 65, 69, 62, 67, 64, 64, 65,   67, 63, 66, 62, 65, 68, 71, 64, 63, 70 }
+
 M.list = {}
 for i, w in ipairs(W) do
 	local id = string.format("w%02d", i)
 	M.list[i] = {
 		id = id, n = i, first = w[1], last = w[2], age = w[3], from = w[4], work = w[5], edu = w[6],
 		traits = w[7], shows = w[8], says = w[9], wants = w[10], status = w[11], group = w[12],
-		sugar = w.sugar or false, place = w.place, travel = w.travel, food = w.food,
+		sugar = w.sugar or false, place = w.place, travel = w.travel, food = w.food, height = H[i],
 	}
 end
 M.by_id = {}

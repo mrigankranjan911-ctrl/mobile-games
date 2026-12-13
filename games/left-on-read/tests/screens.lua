@@ -53,8 +53,10 @@ end
 app.go("title"); shot("title")
 tap("New life"); shot("create1"); no_overlap("create1")
 tap("Next"); shot("create2"); no_overlap("create2")
-tap("Next"); shot("create3")
-tap("photo cool"); tap("photo dog"); tap("photo travel")
+tap("Next"); shot("create3"); no_overlap("create3")
+tap("Next"); tap("Cricket"); tap("Reading"); tap("Trekking"); shot("create4"); no_overlap("create4")
+tap("Next"); tap("photo cool"); tap("photo dog"); tap("photo travel"); shot("create5"); no_overlap("create5")
+tap("Next")
 for i = 1, 3 do
 	tap("prompt " .. i)
 	if i == 1 then shot("pick_prompt") end
@@ -62,8 +64,8 @@ for i = 1, 3 do
 	if i == 1 then shot("pick_answer") end
 	tap("answer 2")
 end
-shot("create3_done"); no_overlap("create3")
-tap("Start my life"); shot("welcome")
+shot("create6_done"); no_overlap("create6")
+tap("Start my life"); shot("bio")
 close_popups()
 shot("life"); no_overlap("life")
 app.go("swipe"); shot("swipe_tip"); close_popups(); shot("swipe")

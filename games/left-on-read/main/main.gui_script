@@ -1,6 +1,7 @@
 -- Left on Read entry point
 local ui = require("game.ui")
 local app = require("game.app")
+local photo = require("game.photo")
 require("game.scr_main")
 require("game.scr_life")
 require("game.scr_love")
@@ -35,6 +36,7 @@ end
 
 function update(self, dt)
 	ui.update(dt)
+	photo.update()
 	if app.updater and not app.has_popup() then app.updater(dt) end
 end
 

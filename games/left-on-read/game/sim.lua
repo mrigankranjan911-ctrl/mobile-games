@@ -53,14 +53,61 @@ function M.age() return st.player.age end
 function M.sidx() return (st.year - st.start_year) * 6 + st.season end
 function M.when() return D.SEASONS[st.season].name .. " " .. st.year end
 
+------------------------------------------------------------------ who you are
+local TIER_WORDS = { "a regular college", "a good college", "one of India's top colleges", "a university abroad" }
+function M.education(p)
+	p = p or st.player
+	local f = D.FIELDS[p.field or 1]
+	local pg = D.MBAS[p.mba]
+	local tier = ({ "", "good college", "top college", "abroad" })[p.degree]
+	local s = f.short .. (tier ~= "" and (", " .. tier) or "")
+	if pg.short ~= "" then s = s .. " · " .. pg.short end
+	return s
+end
+function M.hobby_names(p)
+	p = p or st.player
+	local out = {}
+	for _, h in ipairs(p.hobbies or {}) do table.insert(out, D.HOBBY[h].name) end
+	return out
+end
+local function join(t)
+	if #t == 0 then return "" elseif #t == 1 then return t[1] end
+	return table.concat(t, ", ", 1, #t - 1) .. " and " .. t[#t]
+end
+-- a short life story, from the creator's choices
+function M.bio(p)
+	p = p or st.player
+	local f = D.FIELDS[p.field or 1]
+	local pg = D.MBAS[p.mba]
+	local out = {}
+	table.insert(out, p.first .. ", " .. p.age .. ", " .. D.height(p.height or 69) .. ".")
+	table.insert(out, "You grew up in Delhi and went to " .. D.SCHOOLS[p.school or 2].line .. ".")
+	local college = "Then " .. f.name:lower() .. " at " .. TIER_WORDS[p.degree]
+	if p.mba > 1 then college = college .. ", followed by " .. pg.bio end
+	table.insert(out, college .. ".")
+	table.insert(out, "Now you're " .. (M.title(p):match("^[AEIOU]") and "an " or "a ") .. M.title(p) .. " in " .. D.INDUSTRIES[p.ind].name .. ", working out of Gurgaon.")
+	local hb = M.hobby_names(p)
+	if #hb > 0 then table.insert(out, "When you get time: " .. join(hb):lower() .. ".") end
+	table.insert(out, D.AMBITION[p.ambition or "top"].line)
+	return table.concat(out, " ")
+end
+
 ------------------------------------------------------------------ new game
--- opts: first, age, year, fn, ind, degree, mba, vibe, photos, prompts, looking
+-- opts: first, age, year, height, school, field, degree, mba, fn, ind, ambition, hobbies, vibe, photos, prompts, looking
 function M.new_game(o)
 	local seed = os.time() + math.random(1, 99999)
 	math.randomseed(seed)
+	o.school, o.field, o.height = o.school or 2, o.field or 1, o.height or 69
+	o.ambition, o.hobbies = o.ambition or "top", o.hobbies or {}
 	local deg, mba, vibe = D.DEGREES[o.degree], D.MBAS[o.mba], D.VIBES[o.vibe]
-	local s = { health = 50, looks = 50, intel = 50 + (deg.intel or 0), charisma = 50, rep = 50, fame = 8 + (deg.fame or 0) }
+	local s = { health = 50, looks = 50, intel = 50 + (deg.intel or 0) + (mba.intel or 0), charisma = 50 + (mba.charisma or 0), rep = 50, fame = 8 + (deg.fame or 0) + (mba.fame or 0) }
 	for k, v in pairs(vibe.s) do s[k] = math.max(s[k], v) end
+	-- school, subject and hobbies leave their mark
+	local add = {}
+	for k, v in pairs(D.SCHOOLS[o.school].s) do add[k] = (add[k] or 0) + v end
+	for k, v in pairs(D.FIELDS[o.field].s) do add[k] = (add[k] or 0) + v end
+	for _, hid in ipairs(o.hobbies) do for k, v in pairs(D.HOBBY[hid].s) do add[k] = (add[k] or 0) + v end end
+	for k, v in pairs(add) do s[k] = clamp(s[k] + v, 0, 100) end
 	local rung = 1 + math.floor((o.age - 21) / 3) + (deg.rung or 0) + (mba.rung or 0)
 	rung = clamp(rung, 1, 7)
 	st = {
@@ -69,8 +116,9 @@ function M.new_game(o)
 		player = {
 			first = o.first, age = o.age, fn = o.fn, ind = o.ind, rung = rung, perf = 0, ratings = {}, tenure = 0, warnings = 0,
 			degree = o.degree, mba = o.mba, vibe = o.vibe, stats = s, stress = 25,
+			height = o.height, school = o.school, field = o.field, ambition = o.ambition, hobbies = o.hobbies,
 			money = 100000 + (o.age - 21) * 150000, photos = o.photos, prompts = o.prompts, looking = o.looking,
-			edu = deg.edu + mba.edu, fmin = math.max(18, o.age - 8), fmax = o.age + 6, married_ok = false,
+			edu = deg.edu + mba.edu + D.SCHOOLS[o.school].edu, fmin = math.max(18, o.age - 8), fmax = o.age + 6, married_ok = false,
 		},
 		toasts = {}, log = {}, feed = {},
 		chaos = 2, janta = D.JANTA, seen_help = {}, over = false,
@@ -85,6 +133,14 @@ function M.migrate()
 	st.toasts = st.toasts or {}
 	st.feed = st.feed or {}
 	st.seen_help = st.seen_help or {}
+	local p = st.player
+	if p then
+		p.height = p.height or 69
+		p.school = p.school or 2
+		p.field = p.field or 1
+		p.ambition = p.ambition or "top"
+		p.hobbies = p.hobbies or {}
+	end
 end
 
 ------------------------------------------------------------------ stats
@@ -93,6 +149,7 @@ function M.gain(stat, v)
 	local p = st.player
 	if stat == "stress" then p.stress = clamp(p.stress + v, 0, 100) return end
 	local cur = p.stats[stat]
+	if v > 0 and stat == "fame" and p.ambition == "famous" then v = v * 1.5 end
 	if v > 0 then v = v * math.max(0.15, 1 - cur / 115) end
 	p.stats[stat] = clamp(cur + v, 0, 100)
 end
@@ -128,8 +185,18 @@ function M.do_action(id)
 		local k = p.stress >= 70 and 0.5 or 1
 		p.perf = p.perf + a.perf * k
 	end
-	if a.stress then M.gain("stress", a.stress) end
+	if a.stress then
+		local sv = a.stress
+		if sv < 0 and p.ambition == "live" and (id == "friends" or id == "netflix" or id == "hobby") then sv = sv * 1.3 end
+		M.gain("stress", sv)
+	end
 	for k, v in pairs(a.g or {}) do M.gain(k, v) end
+	-- your hobbies: a little of what each one gives
+	if id == "hobby" then
+		for _, hid in ipairs(p.hobbies or {}) do
+			for k, v in pairs(D.HOBBY[hid].s) do M.gain(k, math.max(1, v / 2)) end
+		end
+	end
 	if a.money then p.money = p.money + a.money end
 	M.spend(1)
 	return true
@@ -209,7 +276,7 @@ function M.appraisal()
 	local avg = n > 0 and sum / n or 3
 	if avg >= 3.6 and p.tenure >= 5 and p.rung < 10 then
 		local s = p.stats
-		local pchance = 0.3 + (avg - 3.6) * 0.45 + (s.intel + s.charisma + s.looks - 150) / 400 + (s.rep - 50) / 300
+		local pchance = 0.3 + (avg - 3.6) * 0.45 + (p.ambition == "top" and 0.08 or 0) + (s.intel + s.charisma + s.looks - 150) / 400 + (s.rep - 50) / 300
 		if math.random() < clamp(pchance, 0.1, 0.9) then
 			p.rung = p.rung + 1
 			p.tenure = 0
@@ -221,14 +288,15 @@ function M.appraisal()
 			return out
 		end
 		table.insert(out, "Strong year, but no promotion. Next year.")
-		p.pay_k = (p.pay_k or 1) * 1.08
+		p.pay_k = (p.pay_k or 1) * (p.ambition == "rich" and 1.12 or 1.08)
 	elseif avg < 2.4 then
 		p.warnings = p.warnings + 1
 		table.insert(out, "Your boss is unhappy. Formal warning " .. p.warnings .. ".")
 		M.gain("stress", 8)
 	else
-		p.pay_k = (p.pay_k or 1) * 1.05
-		table.insert(out, "Appraisal: a 5% raise.")
+		local k = p.ambition == "rich" and 1.08 or 1.05
+		p.pay_k = (p.pay_k or 1) * k
+		table.insert(out, "Appraisal: a " .. math.floor((k - 1) * 100 + 0.5) .. "% raise.")
 	end
 	return out
 end

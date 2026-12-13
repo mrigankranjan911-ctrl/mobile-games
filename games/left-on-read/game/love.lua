@@ -81,7 +81,7 @@ function M.init_women(s)
 			profile = { prompts = make_profile(w, used), photos = public_photos(w) },
 		}
 	end
-	s.swipes = D.SWIPES
+	s.swipes = D.SWIPES + (s.player.ambition == "live" and 2 or 0)
 	s.deck = {}
 	M.build_deck(s)
 end
@@ -122,6 +122,14 @@ local function look_fit(mine, hers)
 end
 local MY_LOOK = { "casual", "long", "marriage", "friends", "fwb", "unsure" }
 
+local TALL = { BOLD = 1.0, SEDUCTIVE = 1.2, WILD = 0.6, DRIVEN = 0.8, HOMELY = 0.8, SWEET = 0.5, SHY = 0.5, WITTY = 0.4, NERDY = 0.3 }
+function M.height_pull(w)
+	local diff = (st().player.height or 69) - w.height
+	local k = (TALL[w.traits[1]] + TALL[w.traits[2]]) / 2
+	if w.sugar then k = k * 0.4 end
+	return k * clamp(diff - 2, -8, 6) * 1.2
+end
+
 function M.attraction(w)
 	local h = M.h(w.id)
 	local p = st().player
@@ -142,6 +150,17 @@ function M.attraction(w)
 		if P.has(ans, w.traits) then hits = hits + 1 end
 	end
 	a = a + math.min(9, hits * 3)
+	-- your interests
+	for _, hid in ipairs(p.hobbies or {}) do
+		local hb = D.HOBBY[hid]
+		for _, t in ipairs(w.traits) do a = a + (hb.taste[t] or 0) * 0.8 end
+	end
+	if p.ambition == "settle" then
+		if W.has(w, "HOMELY") then a = a + 4 end
+		if W.has(w, "SWEET") then a = a + 2 end
+	end
+	-- height: most women want a man taller than them; some care much more than others
+	a = a + M.height_pull(w)
 	-- what you say you want against what she shows
 	a = a + look_fit(MY_LOOK[p.looking] or "unsure", w.says)
 	-- age
@@ -512,6 +531,7 @@ function M.finish_date(date)
 	if p.stress >= 70 then sc = sc - 4 end
 	local res = sc >= 14 and "great" or (sc >= 7 and "good" or (sc >= 1 and "meh" or "bad"))
 	local aff = ({ great = 18, good = 10, meh = 2, bad = -12 })[res]
+	if aff > 0 and p.ambition == "one" then aff = aff * 1.2 end
 	h.affection = clamp(h.affection + aff, 0, 100)
 	h.interest = clamp(h.interest + aff * 0.6, 0, 100)
 	sim.gain("stress", ({ great = -8, good = -5, meh = 0, bad = 4 })[res])
@@ -675,7 +695,7 @@ end
 
 -- a new season: the app refills, her life moves on
 function M.season_start(s)
-	s.swipes = D.SWIPES
+	s.swipes = D.SWIPES + (s.player.ambition == "live" and 2 or 0)
 	local chaos = ({ 0.6, 1, 1.5 })[s.chaos or 2]
 	for _, w in ipairs(W.list) do
 		local h = s.her[w.id]
