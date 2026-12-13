@@ -81,6 +81,7 @@ function gui.animate(n, prop, to, ease, dur, delay, done)
 	if done then done(nil, n) end
 end
 function gui.cancel_animations() end
+function gui.cancel_animation() end
 -- a real hit test when G.strict_pick is on (box size around its pivot, world position, no scale)
 function gui.pick_node(n, x, y)
 	if not G.strict_pick then return true end

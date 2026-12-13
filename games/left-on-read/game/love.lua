@@ -12,6 +12,15 @@ function M.h(id) return st().her[id] end
 function M.w(id) return W.by_id[id] end
 
 M.STAGE_NAME = { pool = "On the app", matched = "Matched", dating = "Dating", exclusive = "Exclusive", gone = "Gone" }
+-- what the relationship is, once you're seeing each other
+function M.rel(h) return h.rel or (h.stage == "exclusive" and "exclusive" or "dating") end
+function M.stage_name(h)
+	if h.stage == "dating" or h.stage == "exclusive" then return L.REL_NAME[M.rel(h)] end
+	return M.STAGE_NAME[h.stage]
+end
+local NEED = { dating = 1, casual = 1, fwb = 1, exclusive = 2, livein = 1, engaged = 2, married = 1 }
+local COMMITTED = { exclusive = true, livein = true, engaged = true, married = true }
+M.COMMITTED = COMMITTED
 
 ------------------------------------------------------------------ her age, groups
 function M.age(w) return w.age + (st().year - st().start_year) end
@@ -267,14 +276,28 @@ local function hook_for(w, topic)
 end
 
 local function next_topic(h)
-	local used = h.topics or {}
-	local cands = {}
-	for _, t in ipairs(L.TOPICS) do if not used[t] then table.insert(cands, t) end end
-	if #cands == 0 then h.topics = {}; cands = L.TOPICS end
-	local t = pick(cands)
 	h.topics = h.topics or {}
-	h.topics[t] = true
-	return t
+	local tier = h.exch < 3 and 1 or (h.exch < 7 and 2 or 3)
+	for t = tier, 1, -1 do
+		local cands = {}
+		for _, tp in ipairs(L.TOPIC_TIERS[t]) do if not h.topics[tp] then table.insert(cands, tp) end end
+		if #cands > 0 then
+			local tp = pick(cands)
+			h.topics[tp] = true
+			return tp
+		end
+	end
+	h.topics = {}
+	local tp = pick(L.TOPIC_TIERS[tier])
+	h.topics[tp] = true
+	return tp
+end
+
+-- a new subject, said the way people actually change the subject
+local function bridged(topic, text)
+	local b = L.BRIDGE[topic]
+	if b and chance(0.7) then return pick(b) .. " " .. text end
+	return text
 end
 
 -- the five replies you can send to what she just said
@@ -325,6 +348,7 @@ function M.reply(id, tone)
 	if h.turn ~= "me" then return end
 	local text = h.opt_cache and h.opt_cache[tone] or fill(pick(L.REPLY[(h.hook and h.hook.topic) or "open"][tone]), w)
 	say(h, "me", text)
+	h.last_topic = h.hook and h.hook.topic or "open"
 	local p = s.player
 	local d = M.taste(w, tone) * 2 + (p.stats.charisma - 50) / 10 + rnd(-3, 3)
 	if h.last_tone == tone then d = d - 3 end             -- the same note twice is boring
@@ -408,7 +432,8 @@ local function deliver(w, h)
 	end
 	-- a reaction to what you said, then something new
 	local voice = w.traits[1]
-	say(h, "her", pick(L.REACT[h.mood or "neu"][voice]))
+	local rt = L.REACT_TOPIC[h.last_topic or ""]
+	say(h, "her", pick(rt and rt[h.mood or "neu"] or L.REACT[h.mood or "neu"][voice]))
 	-- what she wants slips out sometimes
 	if not h.want_known and h.exch >= 2 and h.interest > 45 and chance(0.35) then
 		h.want_known = true
@@ -426,7 +451,7 @@ local function deliver(w, h)
 	end
 	local t = next_topic(h)
 	local text = fill(hook_for(w, t), w)
-	say(h, "her", text)
+	say(h, "her", bridged(t, text))
 	h.hook = { topic = t, text = text }
 	h.turn = "me"
 	h.waiting_since = s.tick
@@ -497,14 +522,14 @@ function M.venue_taste(w, vid)
 	return v
 end
 
--- start a date: pay, spend the slots, pick three moments
+-- start a date: pay, use an evening (two for a getaway), pick three moments
 function M.start_date(id, vid)
 	local s, w, h = st(), W.by_id[id], M.h(id)
 	local v
 	for _, x in ipairs(L.VENUES) do if x.id == vid then v = x end end
 	local p = s.player
 	if p.money < v.cost then return nil, "You can't afford that." end
-	if not sim.can_act(v.slots) then return nil, "Not enough time left this season." end
+	if not sim.can_evening(v.slots) then return nil, "No free evenings left this season." end
 	p.money = p.money - v.cost
 	local beats = {}
 	local idx = {}
@@ -527,9 +552,9 @@ end
 function M.finish_date(date)
 	local s, w, h = st(), W.by_id[date.id], M.h(date.id)
 	local p = s.player
-	local sc = date.score + (p.stats.looks - 50) / 8 + (p.stats.charisma - 50) / 8 + (h.interest - 50) / 15 + rnd(-5, 5)
+	local sc = date.score + (p.stats.looks - 50) / 8 + (p.stats.charisma - 50) / 8 + (h.interest - 50) / 20 + rnd(-5, 5)
 	if p.stress >= 70 then sc = sc - 4 end
-	local res = sc >= 14 and "great" or (sc >= 7 and "good" or (sc >= 1 and "meh" or "bad"))
+	local res = sc >= 16 and "great" or (sc >= 8 and "good" or (sc >= 1 and "meh" or "bad"))
 	local aff = ({ great = 18, good = 10, meh = 2, bad = -12 })[res]
 	if aff > 0 and p.ambition == "one" then aff = aff * 1.2 end
 	h.affection = clamp(h.affection + aff, 0, 100)
@@ -580,7 +605,7 @@ function M.finish_date(date)
 		h.mood = (res == "great" or res == "good") and "pos" or "neu"
 		h.next = { kind = "react" }
 	end
-	sim.spend(date.venue.slots)
+	sim.spend_evening(date.venue.slots)
 	return out
 end
 
@@ -591,6 +616,7 @@ function M.can_ask_exclusive(id)
 end
 function M.ask_exclusive(id)
 	local w, h = W.by_id[id], M.h(id)
+	if h.ask == "exclusive" then h.ask = nil end
 	local ok
 	if w.wants == "discreet" then ok = false
 	elseif w.wants == "casual" or w.wants == "fwb" or w.wants == "sugar" then ok = h.affection >= 92 and chance(0.3)
@@ -598,6 +624,7 @@ function M.ask_exclusive(id)
 	else ok = h.affection + rnd(-10, 10) >= 66 end
 	if ok then
 		h.stage = "exclusive"
+		h.rel = "exclusive"
 		h.unlocked.l4 = true
 		sim.log("You and " .. w.first .. " are exclusive.")
 		sim.gain("stress", -5)
@@ -609,6 +636,273 @@ function M.ask_exclusive(id)
 	return false, "I'm not ready for that yet."
 end
 
+------------------------------------------------------------------ part 3: together
+function M.together(id)
+	local h = M.h(id)
+	return h and (h.stage == "dating" or h.stage == "exclusive")
+end
+local function voice(w) return w.traits[1] end
+local function with_her(h) h.dates_season = (h.dates_season or 0) + 1 end
+local function light(w) return LIGHT[w.wants] or w.wants == "unsure" end
+
+-- invite her over. Asking costs nothing; a yes takes an evening
+function M.hookup(id)
+	local s, w, h = st(), W.by_id[id], M.h(id)
+	if s.janta then return false, "Not in this version." end
+	if not sim.can_evening(1) then return false, "No free evenings left this season." end
+	if not h.intimate then
+		if h.dates >= h.ready_after and h.affection >= 45 then
+			h.intimate = true
+			h.nights = (h.nights or 0) + 1
+			sim.spend_evening(1); with_her(h)
+			sim.gain("stress", -15)
+			h.affection = clamp(h.affection + 6, 0, 100)
+			local un = not h.unlocked.l2
+			h.unlocked.l2 = true
+			return true, pick(L.HOOK_YES[voice(w)]) .. "\n\n" .. pick(L.NIGHT), un and "l2"
+		end
+		local early = h.dates < 2 and (W.has(w, "SHY") or W.has(w, "HOMELY") or W.has(w, "SWEET"))
+		h.affection = clamp(h.affection - (early and 8 or 3), 0, 100)
+		return false, pick(L.HOOK_NO[voice(w)])
+	end
+	local p = h.affection / 100 + 0.25 + (light(w) and 0.2 or 0) + ((M.rel(h) == "fwb" or M.rel(h) == "casual") and 0.15 or 0)
+	if h.busy then p = p - 0.25 end
+	if chance(clamp(p, 0.1, 0.95)) then
+		h.nights = (h.nights or 0) + 1
+		sim.spend_evening(1); with_her(h)
+		sim.gain("stress", -12)
+		h.affection = clamp(h.affection + (light(w) and 6 or 3), 0, 100)
+		return true, pick(L.HOOK_YES[voice(w)]) .. "\n\n" .. pick(L.HOOK_AFTER)
+	end
+	return false, pick(L.HOOK_NO[voice(w)])
+end
+
+function M.gift(id, gid)
+	local s, w, h = st(), W.by_id[id], M.h(id)
+	local g
+	for _, x in ipairs(L.GIFTS) do if x.id == gid then g = x end end
+	if s.player.money < g.cost then return false, "You can't afford that." end
+	s.player.money = s.player.money - g.cost
+	local d = g.base
+	for _, t in ipairs(w.traits) do d = d + (g.taste[t] or 0) end
+	if w.sugar and g.sugar then d = d + g.sugar end
+	h.gifts = h.gifts or {}
+	local key = s.year * 10 + s.season
+	if h.gifts[gid] == key then d = math.floor(d / 2) end         -- the same gift twice in a season
+	h.gifts[gid] = key
+	h.affection = clamp(h.affection + d, 0, 100)
+	if h.ask == "gift" then h.ask = nil end
+	if d >= 10 then return true, pick(L.GIFT_LOVED) elseif d >= 4 then return true, pick(L.GIFT_FINE) end
+	return true, pick(L.GIFT_MEH)
+end
+
+-- a long talk: you learn something real about her
+function M.deep_talk(id)
+	local s, w, h = st(), W.by_id[id], M.h(id)
+	if not sim.can_evening(1) then return false, "No free evenings left this season." end
+	sim.spend_evening(1); with_her(h)
+	h.affection = clamp(h.affection + 5, 0, 100)
+	sim.gain("stress", -4)
+	if not h.want_known then
+		h.want_known = true
+		note(h, L.WANT_SLIP[w.wants])
+		return true, L.WANT_SLIP[w.wants]
+	end
+	for _, t in ipairs(w.traits) do
+		if (h.ev[t] or 0) < 2 then
+			h.ev[t] = 2
+			note(h, L.CLUE[t].pos)
+			return true, "You see her more clearly now: " .. L.CLUE[t].pos:lower()
+		end
+	end
+	h.story = h.story or {}
+	local t = w.traits[(#h.story % 2) + 1]
+	local line = L.DEEP[t][(#h.story >= 2 and 2 or 1)]
+	if not h.story[line] then h.story[line] = true; table.insert(h.story, line); note(h, line) end
+	return true, line
+end
+
+function M.meet_friends(id)
+	local s, w, h = st(), W.by_id[id], M.h(id)
+	if not sim.can_evening(1) then return false, "No free evenings left this season." end
+	sim.spend_evening(1); with_her(h)
+	h.met_friends = true
+	local p = s.player
+	if (p.stats.charisma + p.stats.looks) / 2 + rnd(-20, 20) >= 52 then
+		h.affection = clamp(h.affection + 7, 0, 100)
+		sim.gain("rep", 2); sim.gain("fame", 1)
+		return true, pick(L.FRIENDS_GOOD)
+	end
+	h.affection = clamp(h.affection - 3, 0, 100)
+	return false, pick(L.FRIENDS_BAD)
+end
+
+function M.meet_family(id)
+	local s, w, h = st(), W.by_id[id], M.h(id)
+	if h.affection < 70 or h.stage ~= "exclusive" then
+		h.affection = clamp(h.affection - 2, 0, 100)
+		return false, L.FAMILY_EARLY
+	end
+	if not sim.can_evening(1) then return false, "No free evenings left this season." end
+	sim.spend_evening(1); with_her(h)
+	h.met_family = true
+	local p = s.player
+	local sc = p.rung * 6 + p.stats.rep * 0.5 + rnd(-20, 20)
+	local k = (W.has(w, "HOMELY") or w.wants == "marriage") and 2 or 1
+	if sc >= 45 then
+		h.affection = clamp(h.affection + 8 * k, 0, 100)
+		sim.gain("rep", 3)
+		return true, pick(L.FAMILY_GOOD)
+	end
+	h.affection = clamp(h.affection - 4, 0, 100)
+	sim.gain("stress", 5)
+	return false, pick(L.FAMILY_BAD)
+end
+
+-- what you can offer her, and whether each is open yet (with the reason when it isn't)
+function M.define_options(id)
+	local w, h = W.by_id[id], M.h(id)
+	local r = M.rel(h)
+	local o = {}
+	if r ~= "casual" and not COMMITTED[r] then table.insert(o, { "casual", "Keep it casual", "No labels, no pressure." }) end
+	if not st().janta and r ~= "fwb" and not COMMITTED[r] then
+		table.insert(o, { "fwb", "Friends with benefits", h.intimate and "Just the fun part." or "Only once you've slept together.", h.intimate })
+	end
+	if not COMMITTED[r] then table.insert(o, { "exclusive", "Be exclusive", "Just the two of you.", h.affection >= 60 and h.dates >= 3 }) end
+	if r == "exclusive" then table.insert(o, { "livein", "Move in together", "Needs a deep bond (5+ dates).", h.affection >= 75 and h.dates >= 5 }) end
+	if r == "exclusive" or r == "livein" then table.insert(o, { "propose", "Propose (ring " .. sim.money(200000) .. ")", "Only if she's all in.", h.affection >= 80 }) end
+	table.insert(o, { "end", "End it", "Walk away." })
+	return o
+end
+
+local function hurt(w, h, by, why)
+	h.affection = clamp(h.affection - by, 0, 100)
+	if h.affection < 25 then
+		h.stage = "gone"; h.why = why
+		h.back = sim.sidx() + rnd(6, 10)
+		sim.log(w.first .. ": " .. why)
+	end
+end
+
+function M.define(id, what)
+	local s, w, h = st(), W.by_id[id], M.h(id)
+	if h.ask then h.ask = nil end
+	if what == "casual" then
+		if SERIOUS[w.wants] and h.affection >= 50 then hurt(w, h, 12, "She wanted more than casual. She left."); return false, L.DEFINE.casual_hurt end
+		h.rel = "casual"; h.stage = "dating"
+		return true, L.DEFINE.casual_yes
+	elseif what == "fwb" then
+		if light(w) or (w.sugar and s.player.money > 2000000) then h.rel = "fwb"; h.stage = "dating"; return true, L.DEFINE.fwb_yes end
+		hurt(w, h, 15, "You offered her less than she wanted. She left.")
+		return false, L.DEFINE.fwb_hurt
+	elseif what == "exclusive" then
+		local ok, line = M.ask_exclusive(id)
+		return ok, "\"" .. line .. "\""
+	elseif what == "livein" then
+		if w.wants == "discreet" then return false, L.DEFINE.married_no end
+		local ok = (SERIOUS[w.wants] and h.affection + rnd(-8, 8) >= 75) or (w.wants == "unsure" and h.affection >= 88)
+		if ok then
+			h.rel = "livein"
+			sim.log("You moved in with " .. w.first .. ".")
+			sim.gain("stress", -6)
+			return true, L.DEFINE.livein_yes
+		end
+		h.affection = clamp(h.affection - 6, 0, 100)
+		return false, L.DEFINE.livein_no
+	elseif what == "propose" then
+		if s.player.money < 200000 then return false, "You can't afford a ring yet (" .. sim.money(200000) .. ")." end
+		if w.wants == "discreet" then return false, L.DEFINE.married_no end
+		s.player.money = s.player.money - 200000
+		local ok = (w.wants == "marriage" or w.wants == "long" or w.wants == "seen") and h.affection + rnd(-10, 8) >= 82
+		if ok then
+			h.rel = "engaged"
+			sim.log("Engaged to " .. w.first .. ". The wedding is this Wedding season.")
+			sim.toast("Engaged to " .. w.first .. "!", "love")
+			return true, L.DEFINE.propose_yes .. " The wedding will be in Wedding season."
+		end
+		s.player.money = s.player.money + 150000          -- the jeweller takes the ring back, at a loss
+		hurt(w, h, 20, "You proposed. She said no, and then she left.")
+		return false, L.DEFINE.propose_no
+	elseif what == "end" then
+		local line = h.affection >= 70 and (W.has(w, "BOLD") and L.BREAKUP.angry or L.BREAKUP.hurt) or L.BREAKUP.fine
+		h.stage = "gone"; h.why = "You ended it."
+		h.back = sim.sidx() + rnd(6, 12)
+		sim.log("You ended things with " .. w.first .. ".")
+		if h.affection >= 70 then sim.gain("rep", -2) end
+		return true, line
+	end
+end
+
+-- her questions: "where is this going?" and the like
+function M.answer_ask(id, yes)
+	local w, h = W.by_id[id], M.h(id)
+	local a = h.ask
+	h.ask = nil
+	if a == "gift" then
+		if not yes then h.affection = clamp(h.affection - 6, 0, 100) end
+		return yes, yes and "Pick something from Give a gift." or "\"Okay. Noted.\""
+	end
+	if yes then
+		if a == "exclusive" then
+			h.stage = "exclusive"; h.rel = "exclusive"; h.unlocked.l4 = true
+			sim.log("You and " .. w.first .. " are exclusive.")
+			return true, "\"Good. Just us, then.\""
+		elseif a == "livein" then
+			h.rel = "livein"; sim.log("You moved in with " .. w.first .. ".")
+			return true, L.DEFINE.livein_yes
+		elseif a == "propose" then
+			return M.define(id, "propose")
+		end
+	end
+	hurt(w, h, a == "propose" and 18 or 12, "She asked where it was going. Your answer was no. She left.")
+	return false, "\"Okay. At least I know.\""
+end
+
+-- the wedding, at the end of Wedding season
+function M.weddings(s)
+	local out = {}
+	if s.season ~= 6 then return out end
+	for _, w in ipairs(W.list) do
+		local h = s.her[w.id]
+		if h.stage == "exclusive" and h.rel == "engaged" then
+			local cost = 1000000
+			s.player.money = s.player.money - cost
+			h.rel = "married"
+			sim.gain("rep", 5); sim.gain("stress", -10)
+			sim.log("Married " .. w.first .. ".")
+			table.insert(out, "You married " .. w.first .. ". The wedding cost " .. sim.money(cost) .. ", and it was worth it.")
+			sim.toast("Married " .. w.first .. "!", "love")
+		end
+	end
+	return out
+end
+
+-- her side, at the start of a season: she asks for things
+function M.her_asks(s)
+	local chaos = ({ 0.6, 1, 1.5 })[s.chaos or 2]
+	for _, w in ipairs(W.list) do
+		local h = s.her[w.id]
+		if h.ask and h.ask_from and h.ask_from < sim.sidx() - 1 then
+			-- you never answered
+			local was = h.ask
+			h.ask = nil
+			if was ~= "gift" then hurt(w, h, 12, "She asked where it was going and you never answered. She left.") end
+		end
+		if not h.ask and (h.stage == "dating" or h.stage == "exclusive") then
+			local r = M.rel(h)
+			local want
+			if (r == "dating" or r == "casual") and SERIOUS[w.wants] and h.dates >= 4 and h.affection >= 60 and chance(0.35 * chaos) then want = "exclusive"
+			elseif r == "exclusive" and SERIOUS[w.wants] and h.dates >= 8 and h.affection >= 85 and chance(0.25 * chaos) then want = "livein"
+			elseif r == "livein" and (w.wants == "marriage" or W.has(w, "HOMELY")) and h.affection >= 88 and chance(0.25 * chaos) then want = "propose"
+			elseif w.sugar and chance(0.3 * chaos) then want = "gift" end
+			if want then
+				h.ask, h.ask_from = want, sim.sidx()
+				M.notify(w, L.HER_ASK[want])
+			end
+		end
+	end
+end
+
 ------------------------------------------------------------------ the season turns
 function M.season_end(s)
 	local out = {}
@@ -617,7 +911,7 @@ function M.season_end(s)
 		local h = s.her[w.id]
 		if h.stage == "dating" or h.stage == "exclusive" then
 			n = n + 1
-			local need = h.stage == "exclusive" and 2 or 1
+			local need = NEED[M.rel(h)] or 1
 			local miss = need - (h.dates_season or 0)
 			if miss > 0 then
 				h.affection = clamp(h.affection - 12 * miss, 0, 100)
@@ -641,6 +935,7 @@ function M.season_end(s)
 		table.insert(out, "Juggling " .. n .. " women is tiring.")
 	end
 	for _, line in ipairs(M.caught(s)) do table.insert(out, line) end
+	for _, line in ipairs(M.weddings(s)) do table.insert(out, line) end
 	return out
 end
 
@@ -656,7 +951,8 @@ function M.caught(s)
 	local chaos = ({ 0.6, 1, 1.5 })[s.chaos or 2]
 	for _, w in ipairs(seeing) do
 		local h = s.her[w.id]
-		if h.stage == "exclusive" and h.stage ~= "gone" and chance(math.min(0.6, 0.12 * (#seeing - 1) * chaos)) then
+		local close = (M.rel(h) == "livein" or M.rel(h) == "married") and 2 or 1
+		if h.stage == "exclusive" and chance(math.min(0.75, 0.12 * close * (#seeing - 1) * chaos)) then
 			-- what she does depends on who she is, how deep she's in, and luck
 			local r = math.random()
 			if h.affection >= 85 and r < 0.35 then
@@ -685,6 +981,12 @@ function M.caught(s)
 				table.insert(out, w.first .. " found out about the others and quietly left.")
 				M.notify(w, h.why)
 				sim.log(w.first .. ": " .. h.why)
+			end
+			if h.stage == "gone" and M.rel(h) == "married" then
+				local lose = math.floor(math.max(0, s.player.money) * 0.3)
+				s.player.money = s.player.money - lose
+				table.insert(out, "The divorce cost you " .. sim.money(lose) .. ".")
+				sim.log("Divorced " .. w.first .. ".")
 			end
 			sim.gain("stress", 10)
 			break
@@ -723,6 +1025,7 @@ function M.season_start(s)
 			h.back = sim.sidx() + rnd(2, 4)    -- took a break from the app
 		end
 	end
+	M.her_asks(s)
 	M.build_deck(s)
 end
 

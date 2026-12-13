@@ -24,6 +24,19 @@ local h = love.h(wid)
 h.stage = "dating"; h.unlocked = { l1 = true, l2 = true, l3 = true, l4 = true }; h.dates = 3; h.affection = 70
 h.msgs = { { f = "her", t = "Hi!" } }; h.turn = "me"; h.hook = { topic = "work", text = "Hi!" }
 app.go("her", { id = wid }); shot("her")
+-- part 3: her ask, together, gifts, defining it
+h.ask, h.ask_from = "exclusive", sim.sidx()
+h.intimate = true
+app.go("her", { id = wid }); shot("her_ask")
+ui.vscrolls["her_" .. wid].off = 700
+app.go("her", { id = wid }); shot("her_together")
+app.go("gift", { id = wid }); shot("gift")
+app.go("define", { id = wid }); shot("define")
+local ok, t = love.hookup(wid); print("hookup", ok, t)
+ok, t = love.deep_talk(wid); print("talk", ok, t)
+ok, t = love.gift(wid, "flowers"); print("gift", ok, t)
+ok, t = love.answer_ask(wid, true); print("ask", ok, t, love.stage_name(h))
+ok, t = love.define(wid, "livein"); print("livein", ok, t, love.stage_name(h))
 app.go("viewer", { id = wid, slot = "b1", back = "her", args = { id = wid } }); shot("viewer")
 app.go("chats"); shot("chats")
 app.go("people"); shot("people")

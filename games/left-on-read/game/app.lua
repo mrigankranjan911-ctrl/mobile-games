@@ -288,7 +288,7 @@ function M.header()
 		else ui.panel("bar", x, 104, sw, 10, used and vmath.vector4(1, 1, 1, 0.08) or vmath.vector4(1, 1, 1, 0.32)) end
 	end
 	local left = sim.slots_left()
-	ui.text(left .. " of " .. n .. " slots left this season", 28, 120, 372, { font = F.tiny, color = C.faint, fit = true })
+	ui.text(left .. " of " .. n .. " slots left · " .. sim.evenings_left() .. " free evenings", 28, 120, 372, { font = F.tiny, color = C.faint, fit = true })
 	-- money and stress
 	ui.text(sim.money(p.money), 410, 16, 168, { font = F.head, color = p.money < 0 and C.bad or C.money, align = "right", fit = true })
 	local sname, sk = sim.stress_state()
@@ -415,7 +415,7 @@ end
 
 M.HELP = {
 	{ "Your goal", "Live your twenties and thirties in Delhi. Build a career, look after yourself, and find what you want from love: a string of flings, something steady, or the one. The game ends at 50, or whenever you choose to end your story." },
-	{ "Time", "A year has six seasons, and each season has eight slots. Working, the gym, reading, a night out or a date each take a slot. Swiping and texting are free. When the slots run out, the season ends: you're paid, rent goes out, and your work is rated." },
+	{ "Time", "A year has six seasons. Each season has eight day slots and four free evenings. Working, the gym, reading or a night out with friends take a slot; dates and nights with her take an evening (a weekend getaway takes two). Swiping and texting are free. Unused evenings don't carry over. When the slots run out, the season ends: you're paid, rent goes out, and your work is rated." },
 	{ "Stress", "Work, chasing promotions, chasing media and juggling women raise stress. Netflix, reading, the gym, good dates and nights together bring it down. Above 70, dates go worse, work slows and your health slips. Above 90 you burn out and lose slots." },
 	{ "Work", "Earn work points each season (Work: 1, Hustle late: 2). Five or more is a strong season. Strong years and a good mind, charm and looks get you promoted at the end of the year (Wedding season)." },
 	{ "The app", "You get eight swipes a season. Her profile shows her age, work, three prompts, three photos and what she says she wants. About a third of profiles lie: a bold profile can hide a sweet, shy woman, and the other way round. Photos don't lie, and every lying profile keeps one honest answer. Tap a card to see her whole profile." },

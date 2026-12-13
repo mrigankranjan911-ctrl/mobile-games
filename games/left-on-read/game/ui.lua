@@ -219,6 +219,69 @@ function M.scroll_end(content_h)
 end
 function M.scroll_reset(id) M.scrolls[id] = nil end
 
+-- a free-scrolling page (profiles, her notes): drag it up and down, flick it, it keeps its place across refreshes.
+-- Draw between vscroll_begin and vscroll_end at normal page coordinates, starting from the y it returns.
+M.vscrolls = {}
+local vs_cur
+function M.vscroll_begin(id, x, y, w, h)
+	local st = M.vscrolls[id] or { off = 0 }
+	M.vscrolls[id] = st
+	local clip = gui.new_box_node(vmath.vector3(x + w / 2, Y(y + h / 2), 0), vmath.vector3(w, h, 0))
+	gui.set_color(clip, vmath.vector4(1, 1, 1, 1))
+	gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
+	gui.set_clipping_visible(clip, false)
+	track(clip)
+	local content = gui.new_box_node(vmath.vector3(0, 0, 0), vmath.vector3(1, 1, 0))
+	gui.set_color(content, M.COL.clear)
+	gui.set_parent(content, clip, true)
+	table.insert(nodes, content)
+	vs_cur = { id = id, st = st, clip = clip, content = content, base = gui.get_position(content), x = x, y = y, w = w, h = h,
+		prev = { cur_parent, cur_clip } }
+	cur_parent, cur_clip = content, { clip = clip }
+	return y
+end
+function M.vscroll_end(content_h)
+	local r = vs_cur
+	vs_cur = nil
+	cur_parent, cur_clip = r.prev[1], r.prev[2]
+	local st = r.st
+	local max = math.max(0, content_h - r.h)
+	st.off = math.max(0, math.min(max, st.off))
+	local function place(off) gui.set_position(r.content, vmath.vector3(r.base.x, r.base.y + off, 0)) end
+	place(st.off)
+	-- a slim bar while there's more to see
+	local bar
+	if max > 0 then
+		local bh = math.max(60, r.h * r.h / content_h)
+		bar = M.box(r.x + r.w - 8, r.y, 5, bh, vmath.vector4(1, 1, 1, 0.22))
+		local function bar_at(off)
+			local f = math.max(0, math.min(1, off / max))
+			gui.set_position(bar, vmath.vector3(r.x + r.w - 5.5, Y(r.y + (r.h - bh) * f + bh / 2), 0))
+		end
+		bar_at(st.off)
+		r.bar_at = bar_at
+	end
+	local last_dy, last_t, vel = 0, 0, 0
+	M.swiper(r.x, r.y, r.w, r.h, function(dx, dy)
+		local now = socket.gettime()
+		if now > last_t then vel = (dy - last_dy) / math.max(0.008, now - last_t) end
+		last_dy, last_t = dy, now
+		local off = st.off + dy
+		if off < 0 then off = off * 0.35 elseif off > max then off = max + (off - max) * 0.35 end
+		place(off)
+		if r.bar_at then r.bar_at(off) end
+	end, function(dx, dy)
+		-- a flick keeps going for a moment
+		local fling = (socket.gettime() - last_t < 0.08) and vel * 0.28 or 0
+		st.off = math.max(0, math.min(max, st.off + dy + fling))
+		last_dy, last_t, vel = 0, 0, 0
+		pcall(gui.cancel_animation, r.content, "position")
+		gui.animate(r.content, "position", vmath.vector3(r.base.x, r.base.y + st.off, 0), gui.EASING_OUTCUBIC, 0.35)
+		if r.bar_at then r.bar_at(st.off) end
+	end)
+end
+function M.vscroll_reset(id) M.vscrolls[id] = nil end
+
 -- a clipped window: whatever is drawn until clip_end only shows inside (x, y, w, h). Used to crop photos.
 function M.clip_begin(x, y, w, h)
 	local clip = gui.new_box_node(vmath.vector3(x + w / 2, Y(y + h / 2), 0), vmath.vector3(w, h, 0))

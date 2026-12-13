@@ -34,10 +34,9 @@ M.HOOK = {
 	work = {
 		{ "Long day. Being a {job} is not what the brochure promised." },
 		{ "Work was insane today. I think I deserve an award, or at least a samosa." },
-		{ "Just closed something big at work. I'm unbearable right now, sorry.", "DRIVEN" },
+		{ "Big week at work. I closed the thing I've been chasing for months. Now I'm dead.", "DRIVEN" },
 		{ "My boss said \"quick call\" and it was 90 minutes. Send help.", "WITTY" },
-		{ "I like my work, honestly. Most days. Do you like yours?", "SWEET" },
-		{ "Work is fine. I'd rather hear about you.", "SEDUCTIVE" },
+		{ "Long day at work. Ten hours of meetings and one actual task.", "SWEET" },
 	},
 	weekend = {
 		{ "What's your ideal weekend? Mine involves {place}." },
@@ -49,16 +48,16 @@ M.HOOK = {
 	},
 	food = {
 		{ "Important question: what's your comfort food? Mine is {food}." },
-		{ "I just ate so much I can't feel my legs.", "WITTY" },
-		{ "I made dinner for everyone tonight. They didn't even say thank you.", "HOMELY" },
-		{ "Best thing you've eaten in Delhi. Go.", "BOLD" },
-		{ "I'm on a diet. It's going terribly. Distract me.", "SWEET" },
+		{ "Food question, and choose wisely: what's your comfort food? Mine is {food}.", "WITTY" },
+		{ "Nothing beats home food. Mine is {food}. What's yours?", "HOMELY" },
+		{ "Best thing you've eaten in Delhi. Go. Mine is {food}.", "BOLD" },
+		{ "I'm on a diet and all I can think about is {food}. What's your weakness?", "SWEET" },
 	},
 	travel = {
 		{ "If you could leave tomorrow, where would you go? I'd go back to {travel}." },
-		{ "I've been looking at flights for an hour. I have no money. This is my hobby.", "WILD" },
-		{ "Mountains or beaches? Choose carefully, this matters.", "WITTY" },
-		{ "I haven't taken a real holiday in two years. Is that bad?", "DRIVEN" },
+		{ "I've been looking at flights to {travel} for an hour. I have no money. This is my hobby.", "WILD" },
+		{ "Mountains or beaches? I'm a {travel} person, so choose carefully.", "WITTY" },
+		{ "I keep thinking about my trip to {travel}. Work hasn't let me go anywhere since.", "DRIVEN" },
 		{ "I went to {travel} once and cried at the view. Embarrassing.", "SWEET" },
 	},
 	family = {
@@ -88,10 +87,11 @@ M.HOOK = {
 	},
 	you = {
 		{ "Tell me something about you that isn't on your profile." },
-		{ "So you're a {myjob}. Do you actually like it?", "DRIVEN" },
-		{ "What's the last thing that made you really laugh?", "WITTY" },
-		{ "What were you like as a kid? I bet you were trouble.", "SWEET" },
-		{ "What's your worst habit? I need to know what I'm dealing with.", "BOLD" },
+		{ "Enough about my day. I'd rather hear about you.", "SEDUCTIVE" },
+		{ "So you're a {myjob}. Tell me something about you that isn't on LinkedIn.", "DRIVEN" },
+		{ "Tell me something funny about you. I need a laugh.", "WITTY" },
+		{ "Tell me something about little-you. I bet you were trouble.", "SWEET" },
+		{ "Tell me your worst habit. I need to know what I'm dealing with.", "BOLD" },
 	},
 	late = {
 		{ "Can't sleep. What are you doing?" },
@@ -108,6 +108,24 @@ M.HOOK = {
 	},
 }
 M.TOPICS = { "work", "weekend", "food", "travel", "family", "ambition", "prompt", "looking", "you", "late", "rough" }
+-- conversations deepen: light topics first, personal ones once you've talked a while, late-night ones last
+M.TOPIC_TIERS = {
+	{ "you", "weekend", "food", "work", "travel" },
+	{ "prompt", "family", "ambition", "looking", "travel", "you" },
+	{ "late", "rough", "family", "ambition", "you" },
+}
+-- how she moves to a new subject after reacting to yours
+M.BRIDGE = {
+	work = { "Ugh, okay. Real life:", "Anyway." },
+	weekend = { "Anyway!", "Okay, more important:" },
+	food = { "Important question though:", "Okay, but:" },
+	travel = { "Okay, random thought.", "Random, but:" },
+	family = { "Can I tell you something?", "Okay, slightly personal:" },
+	ambition = { "Okay, real talk.", "Can I tell you something?" },
+	prompt = { "Wait, back to my profile.", "Also!" },
+	looking = { "Okay, let me just ask." },
+	you = { "Okay, your turn." },
+}
 
 -- your replies, by topic and tone (one is picked at random)
 M.REPLY = {
@@ -119,14 +137,14 @@ M.REPLY = {
 		direct = { "Hi, I'm {me}. I liked your profile and wanted to say hello. Drinks sometime?", "Hey. I'll be straight: I'd like to get to know you." },
 	},
 	work = {
-		warm = { "That sounds exhausting. I hope you're putting your feet up now.", "You've earned a quiet evening. Proud of you for getting through it." },
+		warm = { "Sounds like a big one. I hope you're putting your feet up now.", "You've earned a quiet evening. Proud of you for getting through it." },
 		witty = { "Samosa sent via thought. Please confirm receipt.", "I'll write to the brochure people. Strongly worded letter." },
 		flirty = { "If you need someone to take your mind off it, I'm available.", "Hard-working and cute. Unfair combination." },
 		curious = { "What do you actually do all day as a {job}? I want the real version.", "What's the best and worst part of your job?" },
 		direct = { "Sounds like you need a drink. This week?", "Sounds like a lot. Want to vent over coffee tomorrow?" },
 	},
 	weekend = {
-		warm = { "That sounds lovely. I'd happily do nothing with you.", "{place} sounds perfect. You should do exactly what makes you happy." },
+		warm = { "That sounds lovely. I'd happily do nothing with you.", "A slow weekend sounds perfect. You deserve one." },
 		witty = { "My ideal weekend is 60% sleep, 30% food, 10% regret.", "Bold of you to assume I have plans. I have a sofa." },
 		flirty = { "If your weekend has room for one more, I volunteer.", "Free Saturday night? I might have a plan for that." },
 		curious = { "What would make it a perfect weekend for you?", "Are you a planner or do you just see what happens?" },
@@ -141,20 +159,20 @@ M.REPLY = {
 	},
 	travel = {
 		warm = { "{travel} sounds magical. You should go back soon.", "I love that you have a place that feels like that." },
-		witty = { "I'd go anywhere with a beach and no WhatsApp groups.", "Looking at flights you can't afford is a sport. Respect." },
-		flirty = { "Take me with you. I pack light.", "I'd follow you to {travel}, no questions asked." },
+		witty = { "I'd go anywhere with a beach and no WhatsApp groups.", "My travel plans mostly involve a sofa, but {travel} is tempting." },
+		flirty = { "Wherever you're going, I'm in. I pack light.", "I'd follow you to {travel}, no questions asked." },
 		curious = { "What's the best trip you've ever taken?", "What made {travel} so special?" },
 		direct = { "Let's plan a trip. Somewhere close first. A test run.", "Mountains. Definitely mountains. When are we going?" },
 	},
 	family = {
 		warm = { "Family is everything. Mine drives me mad, but I'd do anything for them.", "That's sweet. It sounds like they really care about you." },
-		witty = { "Tell her you're talking to a very charming man. Technically true.", "My mom has a shortlist for me. It's laminated." },
-		flirty = { "Tell her you might be talking to someone. Very soon.", "I'm great with mothers. Just saying." },
+		witty = { "My family WhatsApp group has 47 members and zero chill.", "My mom has a shortlist for me. It's laminated." },
+		flirty = { "I'm great with families. Just saying.", "Your family sounds like fun. I'd like to meet them someday." },
 		curious = { "What are they like, your family?", "Are you close to them?" },
-		direct = { "I'd like to be the reason you say yes next time.", "Honestly, I'm close to mine. It matters to me." },
+		direct = { "Family matters to me too. I'm close to mine.", "Honestly, I'm close to mine. It matters to me." },
 	},
 	ambition = {
-		warm = { "Whatever you choose, I think you'd be brilliant at it.", "Not crazy at all. You'd make it work." },
+		warm = { "Whatever you choose, I think you'd be brilliant at it.", "I like how you think about this. You'd make it work." },
 		witty = { "In five years I plan to be slightly taller and much richer.", "Five-minute plans are underrated. Mine is lunch." },
 		flirty = { "My five-year plan just got more interesting.", "I like a woman with plans. Do I feature in any?" },
 		curious = { "What would you do if money didn't matter?", "What's stopping you? Seriously, tell me." },
@@ -202,13 +220,13 @@ M.REACT = {
 	pos = {
 		SWEET = { "Aww, that's really sweet of you :)", "Okay, you're making me smile at my phone." },
 		SHY = { "Haha… thank you. That's nice.", "That made me blush a bit, not going to lie." },
-		BOLD = { "Ha! Good answer. I like you.", "Okay, you pass. Barely." },
+		BOLD = { "Ha! I like you already.", "Okay, you pass. Barely." },
 		SEDUCTIVE = { "Mm. Now you're getting interesting.", "Careful. I might start liking you." },
 		WITTY = { "HAHAHA okay that was good.", "Stop, I'm laughing in a meeting." },
-		DRIVEN = { "I like that. Clear and honest.", "Good answer. Most people waffle." },
+		DRIVEN = { "I like that. Clear and honest.", "Nice. Most people waffle." },
 		HOMELY = { "That's so lovely. My mom would like you.", "Aww. You're a nice one, aren't you?" },
 		WILD = { "Yes! Finally someone fun on this app.", "Oh I like this energy." },
-		NERDY = { "Oh, that's actually a really interesting answer.", "Okay, you've got my attention." },
+		NERDY = { "Oh, I like the way you think.", "Okay, you've got my attention." },
 	},
 	neu = {
 		SWEET = { "Haha okay :)", "That's nice." },
@@ -230,8 +248,15 @@ M.REACT = {
 		DRIVEN = { "Not really my thing.", "Let's not." },
 		HOMELY = { "Hmm. That's a bit forward.", "Okay… let's slow down." },
 		WILD = { "Bit serious for a Tuesday.", "Meh." },
-		NERDY = { "That doesn't really answer the question.", "Hm. Not convinced." },
+		NERDY = { "Hm. That's not really what I meant.", "Hm. Not convinced." },
 	},
+}
+
+-- some subjects need their own kind of reaction
+M.REACT_TOPIC = {
+	rough = { pos = { "Thank you. That actually helps.", "You're sweet. I feel better already." }, neu = { "Yeah. Thanks.", "Mm." }, neg = { "I said no advice. But okay.", "Never mind." } },
+	late = { pos = { "Mm. I like this version of you.", "Okay, now I definitely can't sleep." }, neu = { "Haha. Maybe.", "Hm. Goodnight, maybe." }, neg = { "Okay, I'm going to sleep now.", "Wow. Goodnight." } },
+	looking = { pos = { "Okay. I like that answer.", "Good. Same, honestly." }, neu = { "Hm. Fair.", "Okay, noted." }, neg = { "Oh. Okay. Good to know.", "Hm. Not sure we want the same thing." } },
 }
 
 -- what your notes learn when a tone lands (or falls flat) hard: keyed by her trait
@@ -281,7 +306,7 @@ M.VENUES = {
 	{ id = "fine", name = "Fine dining", cost = 9000, slots = 1, icon = "star", line = "White tablecloths and a wine list." },
 	{ id = "drive", name = "Long drive", cost = 2000, slots = 1, icon = "car", line = "Music, chai on the highway, no plan." },
 	{ id = "picnic", name = "Picnic", cost = 1500, slots = 1, icon = "tree", line = "Sunder Nursery, a blanket, good snacks." },
-	{ id = "getaway", name = "Weekend getaway", cost = 45000, slots = 3, icon = "airport", line = "Two nights in the hills." },
+	{ id = "getaway", name = "Weekend getaway", cost = 45000, slots = 2, icon = "airport", line = "Two nights in the hills." },
 }
 M.VENUE_TASTE = {
 	SWEET = { picnic = 3, movies = 2, cheap = 1, fine = 0, drive = 1, getaway = 0 },
@@ -318,5 +343,87 @@ M.DATE_RESULT = {
 	bad = { "It didn't click. She left early.", "Not your night. She seemed distracted." },
 }
 M.NIGHT = { "The night didn't end at her door.", "She didn't go home that night.", "Later, neither of you could remember who kissed whom first." }
+
+------------------------------------------------------------------ part 3: once she's into you
+M.REL_NAME = { dating = "Dating", casual = "Casual", fwb = "Friends with benefits", exclusive = "Exclusive",
+	livein = "Living together", engaged = "Engaged", married = "Married" }
+
+-- inviting her over
+M.HOOK_YES = {
+	SWEET = { "I was hoping you'd ask.", "Okay. I'll bring dessert." },
+	SHY = { "…Okay. Yes.", "I'm nervous. But yes." },
+	BOLD = { "Took you long enough.", "Be there in twenty." },
+	SEDUCTIVE = { "I thought you'd never ask.", "Leave the door unlocked." },
+	WITTY = { "Is this a Netflix-and-chill situation? Because I'm in.", "Only if there's food. Fine, even if there isn't." },
+	DRIVEN = { "I have an early call. So let's not waste time.", "Clear your night. I'm coming over." },
+	HOMELY = { "Okay. But I'm making you dinner first.", "Yes. Don't tell my mother." },
+	WILD = { "Your place or somewhere crazier?", "On my way. Already." },
+	NERDY = { "Yes. I'll bring the book I was telling you about. Maybe.", "Okay. Hypothesis: this is a great idea." },
+}
+M.HOOK_NO = {
+	SWEET = { "I'm not there yet. Can we just get dinner?", "Not yet. I want it to mean something." },
+	SHY = { "That's… a lot. Not yet, okay?", "I need a little more time." },
+	BOLD = { "Not tonight. When I want to, you'll know.", "Slow down, tiger." },
+	SEDUCTIVE = { "Patience. I'm worth it.", "Not yet. Make me want to." },
+	WITTY = { "Bold move. Rejected, but bold.", "Buy me dinner first. Several, actually." },
+	DRIVEN = { "Not this week. I'm swamped.", "Let's not rush this." },
+	HOMELY = { "I'm not that kind of girl. Not yet, anyway.", "My family would kill me. Let's wait." },
+	WILD = { "Not tonight. Ask me again somewhere unexpected.", "Hmm. Not feeling it tonight." },
+	NERDY = { "I'd rather we got to know each other a bit more.", "Not yet. I overthink these things." },
+}
+M.HOOK_AFTER = { "She stayed till morning.", "Neither of you got much sleep.", "She left a note on your pillow: \"Again soon.\"", "Breakfast was late. Very late." }
+
+-- gifts
+M.GIFTS = {
+	{ id = "flowers", name = "Flowers", cost = 1500, base = 4, taste = { SWEET = 3, SHY = 2, HOMELY = 2, SEDUCTIVE = -1 } },
+	{ id = "books", name = "A book she mentioned", cost = 900, base = 3, taste = { NERDY = 5, SHY = 1 } },
+	{ id = "perfume", name = "Perfume", cost = 7000, base = 6, taste = { SEDUCTIVE = 4, DRIVEN = 1 } },
+	{ id = "tickets", name = "Concert tickets", cost = 9000, base = 6, taste = { WILD = 4, WITTY = 2, BOLD = 1 } },
+	{ id = "jewellery", name = "Jewellery", cost = 45000, base = 11, taste = { SEDUCTIVE = 3, HOMELY = 2, DRIVEN = 1 }, sugar = 8 },
+	{ id = "bag", name = "A designer bag", cost = 150000, base = 15, taste = { SEDUCTIVE = 4, DRIVEN = 2, NERDY = -3 }, sugar = 14 },
+}
+M.GIFT_LOVED = { "She sent you twelve heart emojis. Then a photo wearing it.", "She called you just to say thank you.", "\"You remembered. Nobody remembers.\"" }
+M.GIFT_FINE = { "\"Aww, thanks!\"", "She liked it. Probably." }
+M.GIFT_MEH = { "\"Oh… that's sweet.\" She put it in a drawer.", "\"You didn't have to.\" She meant it literally." }
+
+-- a long talk: what she opens up about
+M.DEEP = {
+	SWEET = { "She told you about the grandmother who raised her, and cried a little.", "She admitted she gives too much and gets hurt." },
+	SHY = { "She told you about being bullied at school. She's never told anyone that.", "She said she feels invisible in groups." },
+	BOLD = { "She told you she's terrified of becoming her mother.", "She admitted she's never let anyone see her lose." },
+	SEDUCTIVE = { "She said everyone wants her; nobody tries to know her.", "She told you about the man who broke her, and how she built the armour." },
+	WITTY = { "She said the jokes started the year her parents split.", "She admitted she's funny so nobody looks closer." },
+	DRIVEN = { "She told you about the promotion she's chasing and what she gave up for it.", "She said she doesn't know who she is without work." },
+	HOMELY = { "She told you about the pressure at home to marry by thirty.", "She wants a family like her parents had. She's scared that's old-fashioned." },
+	WILD = { "She told you she runs whenever things get real.", "She admitted the trips are partly running away." },
+	NERDY = { "She told you about the PhD she dropped and still dreams about.", "She said she feels most alive in a library at 2am." },
+}
+
+-- meeting her people
+M.FRIENDS_GOOD = { "Her friends loved you. Her best friend texted her \"KEEP HIM\".", "You won over the whole table." }
+M.FRIENDS_BAD = { "Her friends were polite. Too polite.", "Her best friend didn't laugh at a single one of your jokes." }
+M.FAMILY_GOOD = { "Her mother fed you until you couldn't move. That's a yes.", "Her father asked about your salary, then smiled. You passed." }
+M.FAMILY_BAD = { "Her father asked about your salary, then went quiet.", "Her mother kept mentioning a doctor from their community." }
+M.FAMILY_EARLY = "She hesitated. \"Meeting my family? That's… a big step.\""
+
+-- defining it
+M.DEFINE = {
+	casual_yes = "\"Honestly? Casual suits me.\"",
+	casual_hurt = "\"So I'm just casual to you. Good to know.\"",
+	fwb_yes = "\"No drama, no labels. I like it.\"",
+	fwb_hurt = "\"Wow. That's what you think of me?\"",
+	livein_yes = "\"Yes! Your place or mine? Mine. Obviously.\"",
+	livein_no = "\"Living together? I'm not ready for that.\"",
+	propose_yes = "She said yes. Through tears. Loudly.",
+	propose_no = "She looked at the ring for a long time. Then she said, \"I can't.\"",
+	married_no = "\"I'm married. This was never going there.\"",
+}
+M.HER_ASK = {
+	exclusive = "\"I need to ask. Where is this going? Are we exclusive or not?\"",
+	livein = "\"I'm at yours every night anyway. Should we just move in together?\"",
+	propose = "\"My parents keep asking what your intentions are. So… what are they?\"",
+	gift = "\"My birthday's coming up. Just saying.\"",
+}
+M.BREAKUP = { hurt = "She went very quiet. Then she blocked you.", fine = "\"Yeah. I felt it too. Take care.\"", angry = "She threw her drink at you. Fair enough." }
 
 return M

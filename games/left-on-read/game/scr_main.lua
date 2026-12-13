@@ -301,16 +301,19 @@ app.screens.ending = function()
 	local p = st.player
 	ui.background()
 	ui.text("Your story", 0, 80, 720, { font = F.title, align = "center" })
-	local excl, dating, loved, nights = nil, 0, 0, 0
+	local excl, dating, loved, nights, wife = nil, 0, 0, 0, nil
 	for _, w in ipairs(W.list) do
 		local h = love.h(w.id)
 		if h.stage == "exclusive" then excl = w end
+		if h.stage == "exclusive" and h.rel == "married" then wife = w end
 		if h.stage == "dating" then dating = dating + 1 end
 		if h.dates > 0 then loved = loved + 1 end
 		if h.intimate then nights = nights + 1 end
 	end
 	local verdict
-	if excl and dating == 0 then verdict = "You ended it with " .. excl.first .. " beside you. Steady, chosen, yours."
+	if wife and dating == 0 then verdict = "Married to " .. wife.first .. ". Sunday lunches, two families, one life."
+	elseif wife then verdict = "Married to " .. wife.first .. ", with secrets she may never know."
+	elseif excl and dating == 0 then verdict = "You ended it with " .. excl.first .. " beside you. Steady, chosen, yours."
 	elseif excl then verdict = "You ended it with " .. excl.first .. ", and a few secrets she may never know about."
 	elseif dating >= 2 then verdict = "The city's most eligible bachelor. Plenty of company, nobody to come home to."
 	elseif p.stress >= 75 then verdict = "Burnt out and alone. The job took everything."

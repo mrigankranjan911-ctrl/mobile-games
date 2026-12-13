@@ -1,10 +1,11 @@
 -- Fixed tables: seasons, actions, careers, education, profile photos.
 local M = {}
 
-M.VERSION = "0.2.2"
+M.VERSION = "0.3.0"
 M.JANTA = false        -- the public cut: no lingerie photos, no married women, no hookups
 
 M.SLOTS = 8
+M.EVENINGS = 4      -- dates and nights together have their own evenings, apart from the day slots
 M.SEASONS = {
 	{ name = "Winter", months = "Jan-Feb" }, { name = "Spring", months = "Mar-Apr" }, { name = "Summer", months = "May-Jun" },
 	{ name = "Monsoon", months = "Jul-Aug" }, { name = "Festive", months = "Sep-Oct" }, { name = "Wedding season", months = "Nov-Dec" },

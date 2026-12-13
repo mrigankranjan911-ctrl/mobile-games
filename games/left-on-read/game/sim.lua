@@ -112,7 +112,7 @@ function M.new_game(o)
 	rung = clamp(rung, 1, 7)
 	st = {
 		version = 1, seed = seed,
-		start_year = o.year, year = o.year, season = 1, slot = 1, tick = 0, slots_this = D.SLOTS,
+		start_year = o.year, year = o.year, season = 1, slot = 1, tick = 0, slots_this = D.SLOTS, evenings = D.EVENINGS,
 		player = {
 			first = o.first, age = o.age, fn = o.fn, ind = o.ind, rung = rung, perf = 0, ratings = {}, tenure = 0, warnings = 0,
 			degree = o.degree, mba = o.mba, vibe = o.vibe, stats = s, stress = 25,
@@ -133,6 +133,7 @@ function M.migrate()
 	st.toasts = st.toasts or {}
 	st.feed = st.feed or {}
 	st.seen_help = st.seen_help or {}
+	st.evenings = st.evenings or D.EVENINGS
 	local p = st.player
 	if p then
 		p.height = p.height or 69
@@ -175,6 +176,10 @@ function M.spend(n)
 end
 
 function M.can_act(n) return not st.over and M.slots_left() >= (n or 1) end
+-- evenings: for dates and her, apart from the day's slots
+function M.evenings_left() return st.evenings or D.EVENINGS end
+function M.can_evening(n) return not st.over and M.evenings_left() >= (n or 1) end
+function M.spend_evening(n) st.evenings = math.max(0, M.evenings_left() - (n or 1)) end
 
 function M.do_action(id)
 	local a = D.ACTION[id]
@@ -263,6 +268,7 @@ function M.end_season()
 	end
 	st.slot = 1
 	st.slots_this = slots
+	st.evenings = D.EVENINGS
 	if M.on_new_season then M.on_new_season(st) end
 	st.season_report = { title = D.SEASONS[st.season].name .. " " .. st.year, lines = report }
 	if p.age >= D.END_AGE and not st.endless then st.over = true end

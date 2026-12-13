@@ -103,7 +103,7 @@ app.screens.profile = function(args)
 	ui.button("Back", 24, 24, 130, 60, function() app.go(args.from == "her" and "her" or (args.from or "swipe"), { id = id }) end, { style = "secondary", font = F.small })
 	ui.text(w.first .. ", " .. love.age(w), 170, 32, 520, { font = F.head, fit = true })
 	local bottom = args.from == "swipe" and 980 or 1080
-	local y0 = ui.scroll_begin("profile_" .. id, 0, 100, 720, bottom)
+	local y0 = ui.vscroll_begin("profile_" .. id, 0, 100, 720, bottom)
 	local y = y0 + 6
 	local function photo(slot)
 		-- the photo at its own shape (landscape shots aren't cropped to a tall card)
@@ -142,7 +142,7 @@ app.screens.profile = function(args)
 	prompt(2)
 	photo(h.profile.photos[3])
 	prompt(3)
-	ui.scroll_end(y - y0 + 10)
+	ui.vscroll_end(y - y0 + 10)
 	if args.from == "swipe" and love.top() == id and sim.state().swipes > 0 then
 		local function decide(right)
 			ui.sfx("swipe")
@@ -165,7 +165,7 @@ local function status_line(w)
 	if h.yes then return "Said yes to a date. Plan it!", C.good end
 	if h.turn == "me" then return "Your turn", C.love end
 	if h.turn == "her" then return "Waiting for her reply", C.dim end
-	return love.STAGE_NAME[h.stage], C.dim
+	return love.stage_name(h), C.dim
 end
 
 app.screens.chats = function()
@@ -188,7 +188,7 @@ app.screens.chats = function()
 			ui.button("", 24, y, 672, 120, function() h.unread = false; app.go("chat", { id = w.id }) end, { style = "card", name = "chat " .. w.first })
 			app.face(w.id, 44, y + 16, 88, { bg = C.card2 })
 			ui.text(w.first .. ", " .. love.age(w), 152, y + 16, 380, { font = F.bold, fit = true })
-			ui.text(love.STAGE_NAME[h.stage], 520, y + 18, 156, { font = F.tiny, color = C.violet, align = "right", fit = true })
+			ui.text(love.stage_name(h), 520, y + 18, 156, { font = F.tiny, color = C.violet, align = "right", fit = true })
 			local last = h.msgs[#h.msgs]
 			ui.text(last and ((last.f == "me" and "You: " or "") .. last.t) or "New match. Say hi!", 152, y + 52, 520, { font = F.small, color = C.dim, fit = true })
 			ui.text(s, 152, y + 84, 520, { font = F.tiny, color = col, fit = true })
@@ -199,7 +199,7 @@ app.screens.chats = function()
 	end
 	app.tabbar("chats")
 	app.show_toasts()
-	app.tip("chats", "Chats", "Reply in a tone: warm, witty, flirty, curious or direct. Each woman likes different ones, so watch how she reacts. Her replies take time; spend your slots and they arrive.")
+	app.tip("chats", "Chats", "Reply in a tone: warm, witty, flirty, curious or direct. Each woman likes different ones, so watch how she reacts. Her replies take time; spend your day slots and they arrive. Dates use your evenings.")
 end
 
 ------------------------------------------------------------------ one chat
@@ -224,9 +224,12 @@ app.screens.chat = function(args)
 	ui.button("Back", 20, 24, 120, 60, function() app.go("chats") end, { style = "secondary", font = F.small })
 	app.face(id, 158, 16, 76, { bg = C.head_bg })
 	ui.text(w.first .. ", " .. love.age(w), 250, 20, 300, { font = F.bold, fit = true })
-	ui.text(love.STAGE_NAME[h.stage], 250, 58, 300, { font = F.tiny, color = C.violet })
+	ui.text(love.stage_name(h), 250, 58, 300, { font = F.tiny, color = C.violet })
 	ui.button("Her notes", 540, 24, 156, 60, function() app.go("her", { id = id, back = "chat" }) end, { style = "card", font = F.small })
 	ui.box(-200, 118, 1120, 1, vmath.vector4(1, 1, 1, 0.07))
+	if h.ask and love.together(id) then
+		ui.button(w.first .. " asked you something. Answer on her notes.", 24, 132, 672, 60, function() app.go("her", { id = id, back = "chat" }) end, { style = "primary", font = F.small })
+	end
 	-- what you can do now
 	local opts, actions = {}, {}
 	local mode
@@ -248,7 +251,7 @@ app.screens.chat = function(args)
 	for i = #h.msgs, 1, -1 do
 		local m = h.msgs[i]
 		local th = ui.text_height(m.t, 470, F.small) + 26
-		if y - th < 140 then break end
+		if y - th < ((h.ask and love.together(id)) and 204 or 140) then break end
 		y = y - th - 12
 		bubble(m.t, m.f == "me", y)
 		shown = shown + 1
@@ -320,7 +323,7 @@ app.screens.people = function()
 			ui.button("", x, yy, 216, 280, function() app.go("her", { id = w.id, back = "people" }) end, { style = "card", name = "her " .. w.first })
 			app.face(w.id, x + 20, yy + 16, 176, { circle = false, bg = C.card2 })
 			ui.text(w.first, x + 10, yy + 200, 196, { font = F.bold, align = "center", fit = true })
-			ui.text(love.STAGE_NAME[h.stage], x + 10, yy + 238, 196, { font = F.tiny, align = "center", color = h.stage == "gone" and C.faint or C.love, fit = true })
+			ui.text(love.stage_name(h), x + 10, yy + 238, 196, { font = F.tiny, align = "center", color = h.stage == "gone" and C.faint or C.love, fit = true })
 		end
 		ui.scroll_end(math.ceil(#list / 3) * 292 + 10)
 	end
@@ -344,7 +347,7 @@ app.screens.her = function(args)
 	ui.background()
 	ui.button("Back", 24, 24, 130, 60, function() app.go(args.back or "people", { id = id }) end, { style = "secondary", font = F.small })
 	ui.text(w.first .. " " .. w.last, 170, 32, 520, { font = F.head, fit = true })
-	local y0 = ui.scroll_begin("her_" .. id, 0, 100, 720, 1170)
+	local y0 = ui.vscroll_begin("her_" .. id, 0, 100, 720, 1180)
 	local y = y0 + 6
 	-- photos: six public, four private
 	local slots = {}
@@ -368,7 +371,7 @@ app.screens.her = function(args)
 	ui.card(24, y, 672, 200)
 	local yy = y + 18
 	yy = app.kv("Age · height", love.age(w) .. " · " .. D.height(w.height), yy, nil, 48, 624)
-	yy = app.kv("Where you are", love.STAGE_NAME[h.stage], yy, C.violet, 48, 624)
+	yy = app.kv("Where you are", love.stage_name(h), yy, C.violet, 48, 624)
 	yy = app.kv("How she feels", fname, yy, fcol, 48, 624)
 	yy = app.kv("Dates", tostring(h.dates), yy, nil, 48, 624)
 	y = y + 216
@@ -383,14 +386,55 @@ app.screens.her = function(args)
 		ui.button("Plan a date", 252, y, 214, 70, function() app.go("date_pick", { id = id }) end, { style = "primary", font = F.small, enabled = love.can_date(id) })
 		ui.button("Profile", 480, y, 216, 70, function() app.go("profile", { id = id, from = "her" }) end, { style = "secondary", font = F.small })
 		y = y + 84
-		if love.can_ask_exclusive(id) then
-			ui.button("Ask to be exclusive", 24, y, 672, 70, function()
-				local ok, line = love.ask_exclusive(id)
-				app.save()
-				app.popup({ title = ok and "Exclusive" or "Not quite", text = w.first .. ": \"" .. line .. "\"", photo = { id, "n1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
-			end, { style = "primary", icon = "ringgem" })
-			y = y + 84
+	end
+	-- she's asked you something
+	if h.ask and love.together(id) then
+		local line = L.HER_ASK[h.ask]
+		local th = ui.text_height(line, 600, F.body)
+		ui.card(24, y, 672, th + 130, C.card3)
+		ui.text(w.first .. " asks:", 48, y + 16, 600, { font = F.tiny, color = C.love })
+		ui.text(line, 48, y + 46, 620, { font = F.body })
+		local yes = h.ask == "gift" and "Pick a gift" or "Yes"
+		ui.button(yes, 48, y + th + 60, 300, 56, function()
+			if h.ask == "gift" then love.answer_ask(id, true); app.go("gift", { id = id }) return end
+			local ok, txt = love.answer_ask(id, true)
+			app.save()
+			app.popup({ title = ok and "Yes" or "Not quite", text = txt, photo = { id, "n1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
+		end, { style = "primary", font = F.small })
+		ui.button(h.ask == "gift" and "Not now" or "Not yet", 372, y + th + 60, 300, 56, function()
+			local ok, txt = love.answer_ask(id, false)
+			app.save()
+			app.popup({ title = w.first, text = txt, photo = { id, "n1" }, mood = "bad", buttons = { { "OK" } } })
+		end, { style = "secondary", font = F.small })
+		y = y + th + 146
+	end
+	-- together: what you can do once you're seeing each other
+	if love.together(id) then
+		y = app.section("Together · " .. sim.evenings_left() .. " free evenings", y + 6)
+		local function result(ok, txt, unlock, title)
+			app.save()
+			local t = txt
+			if unlock then t = t .. "\n\nShe shared a private photo with you." end
+			app.popup({ title = title, text = t, photo = { id, "n1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
+			app.after()
 		end
+		local acts = {
+			{ "Invite her over", "flame", function() local ok, t, u = love.hookup(id); result(ok, t, u, ok and "Tonight" or "Not tonight") end, not st.janta },
+			{ "Give a gift", "star", function() app.go("gift", { id = id }) end, true },
+			{ "A long talk", "chat", function() local ok, t = love.deep_talk(id); result(ok, t, nil, "A long talk") end, sim.can_evening(1) },
+			{ "Meet her friends", "user", function() local ok, t = love.meet_friends(id); result(ok, t, nil, "Her friends") end, sim.can_evening(1) and h.dates >= 2 },
+			{ "Meet her family", "home", function() local ok, t = love.meet_family(id); result(ok, t, nil, "Her family") end, h.stage == "exclusive" },
+			{ "What are we?", "ringgem", function() app.go("define", { id = id }) end, true },
+		}
+		local shown = {}
+		for _, a in ipairs(acts) do if a[4] ~= false then table.insert(shown, a) end end
+		for i, a in ipairs(shown) do
+			local c, r = (i - 1) % 2, math.floor((i - 1) / 2)
+			ui.button(a[1], 24 + c * 340, y + r * 84, 332, 72, a[3], { style = "card", icon = a[2], font = F.small })
+		end
+		y = y + math.ceil(#shown / 2) * 84 + 6
+		ui.text("Invites, talks and meeting her people use an evening. Gifts don't.", 32, y, 656, { font = F.tiny, color = C.faint })
+		y = y + 40
 	end
 	-- your read on her
 	y = app.section("Your read on her", y + 6)
@@ -434,7 +478,7 @@ app.screens.her = function(args)
 			end
 		end
 	end
-	ui.scroll_end(y - y0 + 20)
+	ui.vscroll_end(y - y0 + 20)
 end
 
 ------------------------------------------------------------------ planning a date
@@ -445,10 +489,10 @@ app.screens.date_pick = function(args)
 	ui.background()
 	ui.button("Back", 24, 24, 130, 60, function() app.go("chat", { id = id }) end, { style = "secondary", font = F.small })
 	ui.text("A date with " .. w.first, 170, 30, 520, { font = F.head, fit = true })
-	ui.text(sim.slots_left() .. " slots left this season · " .. sim.money(st.player.money), 170, 70, 520, { font = F.small, color = C.dim })
+	ui.text(sim.evenings_left() .. " free evenings this season · " .. sim.money(st.player.money), 170, 70, 520, { font = F.small, color = C.dim })
 	local y = 130
 	for _, v in ipairs(L.VENUES) do
-		local can = st.player.money >= v.cost and sim.can_act(v.slots)
+		local can = st.player.money >= v.cost and sim.can_evening(v.slots)
 		ui.button("", 24, y, 672, 150, function()
 			local date, why = love.start_date(id, v.id)
 			if not date then app.msg(why, "bad") return end
@@ -457,7 +501,7 @@ app.screens.date_pick = function(args)
 		ui.icon(v.icon, 80, y + 75, 56, can and C.love or C.faint)
 		ui.text(v.name, 140, y + 20, 360, { font = F.bold })
 		ui.text(v.line, 140, y + 58, 520, { font = F.small, color = C.dim })
-		ui.text(sim.money(v.cost) .. " · " .. v.slots .. (v.slots == 1 and " slot" or " slots"), 140, y + 98, 400, { font = F.tiny, color = C.faint })
+		ui.text(sim.money(v.cost) .. " · " .. v.slots .. (v.slots == 1 and " evening" or " evenings"), 140, y + 98, 400, { font = F.tiny, color = C.faint })
 		local known = h.venues and h.venues[v.id]
 		if known then ui.text("She " .. known .. " it", 500, y + 98, 170, { font = F.tiny, align = "right", color = known == "loved" and C.good or (known == "hated" and C.bad or C.dim) }) end
 		y = y + 160
@@ -544,4 +588,61 @@ app.screens.viewer = function(args)
 	end)
 	ui.button("Close", 540, 40, 150, 64, function() app.go(args.back, args.args) end, { style = "secondary", font = F.small })
 	ui.text("Tap to zoom · swipe for the next photo", 0, 1210, 720, { font = F.tiny, align = "center", color = vmath.vector4(1, 1, 1, 0.6) })
+end
+
+------------------------------------------------------------------ gifts
+app.screens.gift = function(args)
+	local id = args.id
+	local st = sim.state()
+	local w = W.by_id[id]
+	ui.background()
+	ui.button("Back", 24, 24, 130, 60, function() app.go("her", { id = id }) end, { style = "secondary", font = F.small })
+	ui.text("A gift for " .. w.first, 170, 30, 520, { font = F.head, fit = true })
+	ui.text("You have " .. sim.money(st.player.money) .. ". Gifts don't use an evening.", 170, 70, 520, { font = F.small, color = C.dim, fit = true })
+	local y = 130
+	for _, g in ipairs(L.GIFTS) do
+		local can = st.player.money >= g.cost
+		ui.button("", 24, y, 672, 110, function()
+			local ok, txt = love.gift(id, g.id)
+			app.save()
+			app.go("her", { id = id })
+			app.popup({ title = g.name, text = txt, photo = { id, "n1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
+		end, { style = "card", enabled = can, name = "gift " .. g.id })
+		ui.icon("star", 80, y + 55, 44, can and C.love or C.faint)
+		ui.text(g.name, 140, y + 20, 520, { font = F.bold })
+		ui.text(sim.money(g.cost), 140, y + 62, 520, { font = F.small, color = can and C.gold or C.faint })
+		y = y + 120
+	end
+	ui.text("Every woman likes different things. The same gift twice in a season means less.", 32, y + 10, 656, { font = F.tiny, color = C.faint })
+end
+
+------------------------------------------------------------------ what are we?
+app.screens.define = function(args)
+	local id = args.id
+	local w, h = W.by_id[id], love.h(id)
+	ui.background()
+	ui.button("Back", 24, 24, 130, 60, function() app.go("her", { id = id }) end, { style = "secondary", font = F.small })
+	ui.text("You and " .. w.first, 170, 30, 520, { font = F.head, fit = true })
+	ui.text("Right now: " .. love.stage_name(h), 170, 70, 520, { font = F.small, color = C.violet })
+	local y = 140
+	ui.text("What do you want this to be? She'll answer honestly, and she may not want the same thing.", 32, y, 656, { font = F.small, color = C.dim })
+	y = y + 80
+	for _, o in ipairs(love.define_options(id)) do
+		local open = o[4] ~= false
+		ui.button("", 24, y, 672, 104, function()
+			local function go()
+				local ok, txt = love.define(id, o[1])
+				app.save()
+				app.go("her", { id = id })
+				app.popup({ title = o[2], text = txt, photo = { id, "n1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
+			end
+			if o[1] == "end" or o[1] == "propose" then
+				app.popup({ title = o[2] .. "?", text = o[1] == "end" and ("End things with " .. w.first .. "?") or ("Propose to " .. w.first .. "? The ring costs " .. sim.money(200000) .. "."),
+					buttons = { { "Yes", go, style = o[1] == "end" and "danger" or "primary" }, { "Not now" } } })
+			else go() end
+		end, { style = "card", enabled = open, name = "define " .. o[1] })
+		ui.text(o[2], 52, y + 18, 600, { font = F.bold, color = o[1] == "end" and C.bad or (open and C.text or C.faint), fit = true })
+		ui.text(o[3], 52, y + 60, 600, { font = F.small, color = C.dim, fit = true })
+		y = y + 114
+	end
 end
