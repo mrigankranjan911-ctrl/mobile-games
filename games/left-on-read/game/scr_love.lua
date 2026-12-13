@@ -1,0 +1,538 @@
+-- The dating screens: the app (swiping), her profile, chats, her notes, dates, the photo viewer.
+local ui = require("game.ui")
+local app = require("game.app")
+local sim = require("game.sim")
+local love = require("game.love")
+local D = require("game.data")
+local P = require("game.prompts")
+local W = require("game.women")
+local L = require("game.lines")
+local C, F = ui.COL, ui.FONT
+
+local LOOK_NAME = { casual = "Something casual", long = "Long-term", marriage = "Marriage", friends = "Friends first",
+	fwb = "Friends with benefits", unsure = "Not sure yet", discreet = "Something discreet" }
+local STATUS = { married = "Married", divorced = "Divorced", separated = "Separated" }
+
+local function her_line(w)
+	local st = love.age(w) .. " · " .. w.work
+	return st
+end
+
+------------------------------------------------------------------ matches: the pop-up
+local function show_matches()
+	for _, id in ipairs(love.take_matches()) do
+		local w = W.by_id[id]
+		app.popup({ title = "It's a match!", photo = { id, "n1" }, mood = "match",
+			text = "You and " .. w.first .. " liked each other." .. (love.h(id).turn == "her" and " She might message first." or " Say hi before she forgets you."),
+			buttons = { { "Send a message", function() app.go("chat", { id = id }) end }, { "Keep swiping" } } })
+	end
+end
+
+------------------------------------------------------------------ the app: one card at a time
+app.screens.swipe = function()
+	local st = sim.state()
+	ui.background()
+	app.header()
+	ui.button("Filter", 500, 170, 130, 56, function() app.go("filter") end, { style = "secondary", font = F.small })
+	app.help_button("app")
+	local id = love.top()
+	if st.swipes <= 0 or not id then
+		ui.card(24, 260, 672, 400)
+		ui.icon("flame", 360, 360, 90, C.faint)
+		ui.text(st.swipes <= 0 and "No swipes left this season" or "You've seen everyone in your filter", 60, 440, 600, { font = F.head, align = "center" })
+		ui.text(st.swipes <= 0 and "Eight more arrive next season. Your matches are in Chats." or "Widen your age range, or wait for new faces next season.", 60, 500, 600, { font = F.small, align = "center", color = C.dim })
+		ui.button("Go to Chats", 160, 700, 400, 80, function() app.go("chats") end, { style = "primary" })
+		app.tabbar("swipe")
+		app.show_toasts()
+		show_matches()
+		app.tip("app", "The app", "Swipe right to like, left to pass. Tap the card to see her whole profile. You get eight swipes a season, and about a third of profiles aren't quite honest.")
+		return
+	end
+	local w = W.by_id[id]
+	local h = love.h(id)
+	local cx, cy, cw, chh = 24, 240, 672, 820
+	local g = ui.group_begin()
+	ui.panel("card", cx - 2, cy - 2, cw + 4, chh + 4, C.card3)
+	app.photo(id, h.profile.photos[1], cx, cy, cw, chh, { fy = 0.35 })
+	-- darken the foot so the name reads
+	ui.img(ui.ui_tex("fade"), cx, cy + chh - 360, cw, 360, vmath.vector4(1, 1, 1, 0.92))
+	ui.text(w.first .. ", " .. love.age(w), cx + 30, cy + chh - 180, cw - 60, { font = F.title, fit = true })
+	ui.text(w.work, cx + 30, cy + chh - 114, cw - 60, { font = F.bold, fit = true })
+	ui.text("Looking for: " .. LOOK_NAME[w.says] .. (STATUS[w.status] and (" · " .. STATUS[w.status]) or ""), cx + 30, cy + chh - 74, cw - 60, { font = F.small, color = C.dim, fit = true })
+	local like = ui.text("LIKE", cx + 40, cy + 50, 300, { font = F.title, color = vmath.vector4(0.18, 0.9, 0.65, 0) })
+	local nope = ui.text("NOPE", cx + cw - 340, cy + 50, 300, { font = F.title, color = vmath.vector4(1, 0.36, 0.48, 0), align = "right" })
+	ui.group_end()
+	local function decide(right)
+		ui.sfx("swipe")
+		love.swipe(right)
+		app.save()
+		app.refresh()
+		show_matches()
+	end
+	ui.swiper(cx, cy, cw, chh, function(dx, dy)
+		gui.set_position(g, vmath.vector3(dx, dy * 0.25, 0))
+		pcall(gui.set_rotation, g, vmath.vector3(0, 0, -dx * 0.03))
+		gui.set_color(like, vmath.vector4(0.18, 0.9, 0.65, math.max(0, math.min(1, dx / 140))))
+		gui.set_color(nope, vmath.vector4(1, 0.36, 0.48, math.max(0, math.min(1, -dx / 140))))
+	end, function(dx, dy)
+		if math.abs(dx) < 12 and math.abs(dy) < 12 then app.go("profile", { id = id, from = "swipe" }) return end
+		if dx > 150 then decide(true) elseif dx < -150 then decide(false)
+		else
+			gui.set_position(g, vmath.vector3(0, 0, 0))
+			pcall(gui.set_rotation, g, vmath.vector3(0, 0, 0))
+			gui.set_color(like, vmath.vector4(0.18, 0.9, 0.65, 0)); gui.set_color(nope, vmath.vector4(1, 0.36, 0.48, 0))
+		end
+	end)
+	-- buttons for those who'd rather tap
+	ui.button("", 150, 1074, 96, 96, function() decide(false) end, { style = "secondary", name = "Pass" })
+	ui.icon("x", 198, 1122, 44, C.bad)
+	ui.button("", 474, 1074, 96, 96, function() decide(true) end, { style = "primary", name = "Like" })
+	ui.icon("heart", 522, 1122, 46, C.white)
+	ui.button("Profile", 282, 1090, 156, 64, function() app.go("profile", { id = id, from = "swipe" }) end, { style = "card", font = F.small })
+	app.tabbar("swipe")
+	app.show_toasts()
+	show_matches()
+	app.tip("app", "The app", "Swipe right to like, left to pass. Tap the card to see her whole profile. You get eight swipes a season, and about a third of profiles aren't quite honest.")
+end
+
+------------------------------------------------------------------ her full profile
+app.screens.profile = function(args)
+	local id = args.id
+	local w, h = W.by_id[id], love.h(id)
+	ui.background()
+	ui.button("Back", 24, 24, 130, 60, function() app.go(args.from == "her" and "her" or (args.from or "swipe"), { id = id }) end, { style = "secondary", font = F.small })
+	ui.text(w.first .. ", " .. love.age(w), 170, 32, 520, { font = F.head, fit = true })
+	local bottom = args.from == "swipe" and 980 or 1080
+	local y0 = ui.scroll_begin("profile_" .. id, 0, 100, 720, bottom)
+	local y = y0 + 6
+	local function photo(slot)
+		app.photo(id, slot, 24, y, 672, 800)
+		ui.hit(24, y, 672, 800, function() app.go("viewer", { id = id, slot = slot, back = "profile", args = args }) end, "photo " .. slot)
+		y = y + 816
+	end
+	local function prompt(i)
+		local pr = h.profile.prompts[i]
+		if not pr then return end
+		local a = P.list[pr.q].a[pr.a][1]
+		local th = ui.text_height(a, 610, F.head)
+		ui.card(24, y, 672, th + 90)
+		ui.text(P.list[pr.q].q, 52, y + 20, 610, { font = F.small, color = C.love })
+		ui.text(a, 52, y + 56, 610, { font = F.head })
+		y = y + th + 106
+	end
+	photo(h.profile.photos[1])
+	ui.card(24, y, 672, 190)
+	local yy = y + 18
+	yy = app.kv("Work", w.work, yy, nil, 48, 624)
+	yy = app.kv("Education", w.edu, yy, nil, 48, 624)
+	yy = app.kv("Looking for", LOOK_NAME[w.says], yy, C.love, 48, 624)
+	if STATUS[w.status] then yy = app.kv("Status", STATUS[w.status], yy, C.warn, 48, 624) end
+	y = y + 206
+	prompt(1)
+	photo(h.profile.photos[2])
+	prompt(2)
+	photo(h.profile.photos[3])
+	prompt(3)
+	ui.scroll_end(y - y0 + 10)
+	if args.from == "swipe" and love.top() == id and sim.state().swipes > 0 then
+		local function decide(right)
+			ui.sfx("swipe")
+			love.swipe(right)
+			app.save()
+			app.go("swipe")
+			show_matches()
+		end
+		ui.button("", 150, 1110, 96, 96, function() decide(false) end, { style = "secondary", name = "Pass" })
+		ui.icon("x", 198, 1158, 44, C.bad)
+		ui.button("", 474, 1110, 96, 96, function() decide(true) end, { style = "primary", name = "Like" })
+		ui.icon("heart", 522, 1158, 46, C.white)
+	end
+end
+
+------------------------------------------------------------------ chats: everyone you're talking to
+local function status_line(w)
+	local h = love.h(w.id)
+	if h.ghost then return "She's gone quiet…", C.faint end
+	if h.yes then return "Said yes to a date. Plan it!", C.good end
+	if h.turn == "me" then return "Your turn", C.love end
+	if h.turn == "her" then return "Waiting for her reply", C.dim end
+	return love.STAGE_NAME[h.stage], C.dim
+end
+
+app.screens.chats = function()
+	ui.background()
+	app.header()
+	ui.text("Chats", 32, 180, 400, { font = F.title })
+	app.help_button("chat")
+	local list = love.active()
+	if #list == 0 then
+		ui.card(24, 280, 672, 260)
+		ui.text("No matches yet", 60, 320, 600, { font = F.head, align = "center" })
+		ui.text("Swipe on the app. Matches show up here.", 60, 380, 600, { font = F.small, align = "center", color = C.dim })
+		ui.button("Open the app", 160, 440, 400, 76, function() app.go("swipe") end, { style = "primary" })
+	else
+		local y0 = ui.scroll_begin("chats", 0, 250, 720, 920)
+		local y = y0 + 4
+		for _, w in ipairs(list) do
+			local h = love.h(w.id)
+			local s, col = status_line(w)
+			ui.button("", 24, y, 672, 120, function() h.unread = false; app.go("chat", { id = w.id }) end, { style = "card", name = "chat " .. w.first })
+			app.face(w.id, 44, y + 16, 88, { bg = C.card2 })
+			ui.text(w.first .. ", " .. love.age(w), 152, y + 16, 380, { font = F.bold, fit = true })
+			ui.text(love.STAGE_NAME[h.stage], 520, y + 18, 156, { font = F.tiny, color = C.violet, align = "right", fit = true })
+			local last = h.msgs[#h.msgs]
+			ui.text(last and ((last.f == "me" and "You: " or "") .. last.t) or "New match. Say hi!", 152, y + 52, 520, { font = F.small, color = C.dim, fit = true })
+			ui.text(s, 152, y + 84, 520, { font = F.tiny, color = col, fit = true })
+			if h.turn == "me" and not h.ghost then ui.img(ui.ui_tex("circle"), 116, y + 20, 18, 18, C.love) end
+			y = y + 130
+		end
+		ui.scroll_end(y - y0)
+	end
+	app.tabbar("chats")
+	app.show_toasts()
+	app.tip("chats", "Chats", "Reply in a tone: warm, witty, flirty, curious or direct. Each woman likes different ones, so watch how she reacts. Her replies take time; spend your slots and they arrive.")
+end
+
+------------------------------------------------------------------ one chat
+local function bubble(text, mine, y)
+	local tw = 470
+	local th = ui.text_height(text, tw, F.small)
+	local bw = math.min(tw, ui.str_w(F.small, text)) + 40
+	local x = mine and (696 - bw) or 24
+	ui.panel("card", x, y, bw, th + 26, mine and vmath.vector4(0.85, 0.22, 0.5, 1) or C.card3, { flat = true })
+	ui.text(text, x + 20, y + 13, bw - 36, { font = F.small, color = C.text })
+	return th + 26
+end
+
+app.screens.chat = function(args)
+	local id = args.id
+	local st = sim.state()
+	local w, h = W.by_id[id], love.h(id)
+	h.unread = false
+	ui.background()
+	-- top bar
+	ui.box(-200, -300, 1120, 420, C.glass)
+	ui.button("Back", 20, 24, 120, 60, function() app.go("chats") end, { style = "secondary", font = F.small })
+	app.face(id, 158, 16, 76, { bg = C.head_bg })
+	ui.text(w.first .. ", " .. love.age(w), 250, 20, 300, { font = F.bold, fit = true })
+	ui.text(love.STAGE_NAME[h.stage], 250, 58, 300, { font = F.tiny, color = C.violet })
+	ui.button("Her notes", 540, 24, 156, 60, function() app.go("her", { id = id, back = "chat" }) end, { style = "card", font = F.small })
+	ui.box(-200, 118, 1120, 1, vmath.vector4(1, 1, 1, 0.07))
+	-- what you can do now
+	local opts, actions = {}, {}
+	local mode
+	if h.ghost then mode = "ghost"
+	elseif h.yes or ((h.stage == "dating" or h.stage == "exclusive") and h.turn ~= "her") then mode = "date" end
+	if h.turn == "me" and not h.ghost then opts = love.options(id) end
+	-- the bottom panel's height
+	local panel_h = 0
+	local opt_h = {}
+	for i, o in ipairs(opts) do opt_h[i] = ui.text_height(o.text, 520, F.small) + 30; panel_h = panel_h + opt_h[i] + 8 end
+	if love.can_ask(id) then panel_h = panel_h + 72 end
+	if love.can_date(id) then panel_h = panel_h + 72 end
+	if h.turn == "her" or h.ghost or (#opts == 0 and not love.can_date(id)) then panel_h = panel_h + 100 end
+	panel_h = panel_h + 40
+	local top = 1270 - panel_h
+	-- the conversation, newest at the bottom, as much as fits
+	local y = top - 20
+	local shown = 0
+	for i = #h.msgs, 1, -1 do
+		local m = h.msgs[i]
+		local th = ui.text_height(m.t, 470, F.small) + 26
+		if y - th < 140 then break end
+		y = y - th - 12
+		bubble(m.t, m.f == "me", y)
+		shown = shown + 1
+	end
+	if #h.msgs == 0 then
+		ui.text("You matched with " .. w.first .. ". Say something.", 60, top - 120, 600, { font = F.small, color = C.dim, align = "center" })
+	end
+	-- the bottom panel
+	ui.panel("sheet", 0, top, 720, 1400 - top, C.card2)
+	local py = top + 24
+	if #opts > 0 then
+		for i, o in ipairs(opts) do
+			ui.button("", 24, py, 672, opt_h[i], function()
+				love.reply(id, o.tone)
+				love.pump(id)
+				ui.sfx("msg")
+				app.save()
+				app.refresh()
+			end, { style = "card", tint = C.card3, name = "tone " .. o.tone })
+			ui.text(L.TONE_NAME[o.tone], 40, py + 16, 110, { font = F.tiny, color = C.love })
+			ui.text(o.text, 160, py + 15, 520, { font = F.small })
+			py = py + opt_h[i] + 8
+		end
+	end
+	if love.can_ask(id) then
+		ui.button("Ask her out", 24, py, 672, 62, function()
+			love.ask_out(id); love.pump(id); ui.sfx("msg"); app.save(); app.refresh()
+		end, { style = "primary", font = F.bold })
+		py = py + 72
+	end
+	if love.can_date(id) then
+		ui.button(h.yes and "Plan the date" or "Plan a date", 24, py, 672, 62, function() app.go("date_pick", { id = id }) end, { style = h.yes and "primary" or "secondary", font = F.bold })
+		py = py + 72
+	end
+	if h.ghost then
+		ui.text("She hasn't replied in a while. It happens.", 40, py + 20, 640, { font = F.small, color = C.dim, align = "center" })
+	elseif h.turn == "her" then
+		ui.text("She'll reply when she replies. Spend a slot and check back.", 40, py + 6, 640, { font = F.small, color = C.dim, align = "center", fit = true })
+		ui.button("Back to Life", 210, py + 42, 300, 50, function() app.go("life") end, { style = "secondary", font = F.small })
+	end
+	app.show_toasts()
+end
+
+------------------------------------------------------------------ her notes: everyone you've met
+local ORDER = { exclusive = 1, dating = 2, matched = 3, gone = 4, pool = 5 }
+app.screens.people = function()
+	local st = sim.state()
+	ui.background()
+	app.header()
+	ui.text("Her notes", 32, 180, 400, { font = F.title })
+	app.help_button("notes")
+	local list = {}
+	for _, w in ipairs(W.list) do
+		local h = love.h(w.id)
+		if h.stage ~= "pool" or h.exch > 0 or h.dates > 0 then table.insert(list, w) end
+	end
+	table.sort(list, function(a, b) return ORDER[love.h(a.id).stage] < ORDER[love.h(b.id).stage] end)
+	if #list == 0 then
+		ui.card(24, 280, 672, 200)
+		ui.text("Nobody yet", 60, 320, 600, { font = F.head, align = "center" })
+		ui.text("Women you match with get a page here: your read on her, what she wants, the photos she's shared.", 60, 380, 600, { font = F.small, align = "center", color = C.dim })
+	else
+		local y0 = ui.scroll_begin("people", 0, 250, 720, 920)
+		local y = y0 + 4
+		for i, w in ipairs(list) do
+			local c, r = (i - 1) % 3, math.floor((i - 1) / 3)
+			local x, yy = 24 + c * 228, y + r * 292
+			local h = love.h(w.id)
+			ui.button("", x, yy, 216, 280, function() app.go("her", { id = w.id, back = "people" }) end, { style = "card", name = "her " .. w.first })
+			app.face(w.id, x + 20, yy + 16, 176, { circle = false, bg = C.card2 })
+			ui.text(w.first, x + 10, yy + 200, 196, { font = F.bold, align = "center", fit = true })
+			ui.text(love.STAGE_NAME[h.stage], x + 10, yy + 238, 196, { font = F.tiny, align = "center", color = h.stage == "gone" and C.faint or C.love, fit = true })
+		end
+		ui.scroll_end(math.ceil(#list / 3) * 292 + 10)
+	end
+	app.tabbar("people")
+	app.show_toasts()
+end
+
+------------------------------------------------------------------ her page
+local function feel(h)
+	local a = math.max(h.affection, h.interest * 0.7)
+	if h.stage == "gone" then return "Gone", C.faint end
+	if a >= 85 then return "Smitten", C.love elseif a >= 65 then return "Into you", C.love
+	elseif a >= 45 then return "Warm", C.good elseif a >= 25 then return "Lukewarm", C.warn end
+	return "Cold", C.bad
+end
+
+app.screens.her = function(args)
+	local id = args.id
+	local st = sim.state()
+	local w, h = W.by_id[id], love.h(id)
+	ui.background()
+	ui.button("Back", 24, 24, 130, 60, function() app.go(args.back or "people", { id = id }) end, { style = "secondary", font = F.small })
+	ui.text(w.first .. " " .. w.last, 170, 32, 520, { font = F.head, fit = true })
+	local y0 = ui.scroll_begin("her_" .. id, 0, 100, 720, 1170)
+	local y = y0 + 6
+	-- photos: six public, four private
+	local slots = {}
+	for _, s in ipairs(love.PUBLIC) do table.insert(slots, s) end
+	for _, s in ipairs(love.LOCKED) do table.insert(slots, s) end
+	for i, s in ipairs(slots) do
+		local c, r = (i - 1) % 5, math.floor((i - 1) / 5)
+		local x, yy = 24 + c * 136, y + r * 168
+		if love.can_see(id, s) then
+			app.photo(id, s, x, yy, 128, 160, { no_label = true })
+			ui.hit(x, yy, 128, 160, function() app.go("viewer", { id = id, slot = s, back = "her", args = args }) end, "photo " .. s)
+		else
+			ui.panel("card", x, yy, 128, 160, C.card2)
+			ui.icon("lock", x + 64, yy + 64, 40, C.faint)
+			ui.text(st.janta and w.group ~= "A" and h.unlocked[s] and "Hidden" or "Private", x, yy + 106, 128, { font = F.tiny, align = "center", color = C.faint })
+		end
+	end
+	y = y + 2 * 168 + 10
+	-- where things stand
+	local fname, fcol = feel(h)
+	ui.card(24, y, 672, 200)
+	local yy = y + 18
+	yy = app.kv("Age", tostring(love.age(w)), yy, nil, 48, 624)
+	yy = app.kv("Where you are", love.STAGE_NAME[h.stage], yy, C.violet, 48, 624)
+	yy = app.kv("How she feels", fname, yy, fcol, 48, 624)
+	yy = app.kv("Dates", tostring(h.dates), yy, nil, 48, 624)
+	y = y + 216
+	if h.why then
+		ui.card(24, y, 672, 80, C.card2)
+		ui.text(h.why, 48, y + 24, 624, { font = F.small, color = C.dim, fit = true })
+		y = y + 96
+	end
+	-- actions
+	if h.stage ~= "gone" and h.stage ~= "pool" then
+		ui.button("Chat", 24, y, 214, 70, function() app.go("chat", { id = id }) end, { style = "secondary", icon = "chat", font = F.small })
+		ui.button("Plan a date", 252, y, 214, 70, function() app.go("date_pick", { id = id }) end, { style = "primary", font = F.small, enabled = love.can_date(id) })
+		ui.button("Profile", 480, y, 216, 70, function() app.go("profile", { id = id, from = "her" }) end, { style = "secondary", font = F.small })
+		y = y + 84
+		if love.can_ask_exclusive(id) then
+			ui.button("Ask to be exclusive", 24, y, 672, 70, function()
+				local ok, line = love.ask_exclusive(id)
+				app.save()
+				app.popup({ title = ok and "Exclusive" or "Not quite", text = w.first .. ": \"" .. line .. "\"", photo = { id, "n1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
+			end, { style = "primary", icon = "ringgem" })
+			y = y + 84
+		end
+	end
+	-- your read on her
+	y = app.section("Your read on her", y + 6)
+	local shown = w.shows or w.traits
+	local said = {}
+	for _, t in ipairs(shown) do table.insert(said, L.TRAIT_WORD[t]) end
+	ui.text("Her profile comes across as: " .. table.concat(said, ", "), 32, y, 656, { font = F.small, color = C.dim })
+	y = y + 40
+	local read = love.read(id)
+	if #read == 0 then
+		ui.text("Nothing yet. Watch how she reacts to what you say.", 32, y, 656, { font = F.small, color = C.faint })
+		y = y + 40
+	else
+		for _, r in ipairs(read) do
+			local sure = r.n >= 2 and "sure" or "a hunch"
+			ui.panel("pill", 32, y, 300, 46, r.n >= 2 and vmath.vector4(1, 0.3, 0.55, 0.25) or vmath.vector4(1, 1, 1, 0.08))
+			ui.text(L.TRAIT_WORD[r.t] .. " · " .. sure, 32, y + 10, 300, { font = F.small, align = "center" })
+			y = y + 54
+		end
+	end
+	if #h.notes > 0 then
+		y = y + 6
+		for _, n in ipairs(h.notes) do
+			local th = ui.text_height(n, 620, F.small)
+			ui.text("• " .. n, 40, y, 630, { font = F.small })
+			y = y + th + 10
+		end
+	end
+	y = y + 10
+	y = app.section("What she wants", y)
+	local want = h.want_known and L.WANT_SLIP[w.wants] or ("She says: " .. LOOK_NAME[w.says] .. ". You don't know yet if that's true.")
+	ui.text(want, 32, y, 656, { font = F.small, color = h.want_known and C.text or C.dim })
+	y = y + ui.text_height(want, 656, F.small) + 20
+	if h.venues and next(h.venues) then
+		y = app.section("Date spots", y)
+		for _, v in ipairs(L.VENUES) do
+			local r = h.venues[v.id]
+			if r then
+				ui.text(v.name .. ": she " .. r .. " it", 32, y, 656, { font = F.small, color = r == "loved" and C.good or (r == "hated" and C.bad or C.dim) })
+				y = y + 36
+			end
+		end
+	end
+	ui.scroll_end(y - y0 + 20)
+end
+
+------------------------------------------------------------------ planning a date
+app.screens.date_pick = function(args)
+	local id = args.id
+	local st = sim.state()
+	local w, h = W.by_id[id], love.h(id)
+	ui.background()
+	ui.button("Back", 24, 24, 130, 60, function() app.go("chat", { id = id }) end, { style = "secondary", font = F.small })
+	ui.text("A date with " .. w.first, 170, 30, 520, { font = F.head, fit = true })
+	ui.text(sim.slots_left() .. " slots left this season · " .. sim.money(st.player.money), 170, 70, 520, { font = F.small, color = C.dim })
+	local y = 130
+	for _, v in ipairs(L.VENUES) do
+		local can = st.player.money >= v.cost and sim.can_act(v.slots)
+		ui.button("", 24, y, 672, 150, function()
+			local date, why = love.start_date(id, v.id)
+			if not date then app.msg(why, "bad") return end
+			app.go("date", { date = date })
+		end, { style = "card", enabled = can, name = "venue " .. v.id })
+		ui.icon(v.icon, 80, y + 75, 56, can and C.love or C.faint)
+		ui.text(v.name, 140, y + 20, 360, { font = F.bold })
+		ui.text(v.line, 140, y + 58, 520, { font = F.small, color = C.dim })
+		ui.text(sim.money(v.cost) .. " · " .. v.slots .. (v.slots == 1 and " slot" or " slots"), 140, y + 98, 400, { font = F.tiny, color = C.faint })
+		local known = h.venues and h.venues[v.id]
+		if known then ui.text("She " .. known .. " it", 500, y + 98, 170, { font = F.tiny, align = "right", color = known == "loved" and C.good or (known == "hated" and C.bad or C.dim) }) end
+		y = y + 160
+	end
+end
+
+------------------------------------------------------------------ the date itself
+app.screens.date = function(args)
+	local date = args.date
+	local w = W.by_id[date.id]
+	ui.background()
+	app.photo(date.id, "n1", 0, 0, 720, 580, { no_label = true })
+	ui.img(ui.ui_tex("fade"), 0, 300, 720, 290, vmath.vector4(0.06, 0.03, 0.06, 1))
+	ui.text(date.venue.name .. " with " .. w.first, 32, 420, 656, { font = F.title, fit = true })
+	ui.text("Moment " .. math.min(date.step, 3) .. " of 3", 32, 490, 656, { font = F.small, color = C.dim })
+	local beat = L.BEATS[date.beats[date.step]]
+	ui.card(24, 600, 672, 130)
+	ui.text(beat[1], 52, 630, 616, { font = F.head })
+	local y = 760
+	for _, o in ipairs(beat[2]) do
+		ui.button(o[1], 24, y, 672, 100, function()
+			local d = love.date_pick(date, o[2])
+			if d >= 3 then ui.sfx("good") elseif d <= -2 then ui.sfx("bad") else ui.sfx("tap") end
+			if date.step > 3 then
+				local r = love.finish_date(date)
+				app.save()
+				app.go("her", { id = date.id, back = "chat" })
+				local text = r.text
+				if r.night then text = text .. "\n\n" .. r.night end
+				if r.unlock or r.unlock2 or r.unlock3 then text = text .. "\n\nShe shared a private photo with you." end
+				if r.ended then text = text .. "\n\n" .. r.ended end
+				local mood = (r.res == "great" or r.res == "good") and "love" or (r.res == "bad" and "bad" or nil)
+				local title = ({ great = "A great date", good = "A good date", meh = "An okay date", bad = "A bad date" })[r.res]
+				app.popup({ title = title, text = text, photo = { date.id, "n1" }, mood = mood, buttons = { { "OK" } } })
+				app.after()
+			else
+				app.refresh()
+			end
+		end, { style = "card", font = F.body, tint = C.card3 })
+		y = y + 112
+	end
+end
+
+------------------------------------------------------------------ full-screen photos
+app.screens.viewer = function(args)
+	local id, slot = args.id, args.slot
+	local zoom = args.zoom or 1
+	args.ox, args.oy = args.ox or 0, args.oy or 0
+	ui.box(-200, -400, 1120, 2080, vmath.vector4(0, 0, 0, 1))
+	local fid = love.photo_id(id, slot)
+	local t = ui.photo_tex(fid)
+	local node
+	if t then
+		local iw, ih = ui.tex_dims(t)
+		local sc = math.min(720 / iw, 1280 / ih) * zoom
+		local dw, dh = iw * sc, ih * sc
+		-- keep the photo covering the screen when zoomed
+		local mx, my = math.max(0, (dw - 720) / 2), math.max(0, (dh - 1280) / 2)
+		args.ox = math.max(-mx, math.min(mx, args.ox)); args.oy = math.max(-my, math.min(my, args.oy))
+		node = ui.img(t, 360 - dw / 2 + args.ox, 640 - dh / 2 + args.oy, dw, dh)
+	else
+		app.photo(id, slot, 0, 240, 720, 800)
+	end
+	local base = node and gui.get_position(node)
+	ui.swiper(0, 0, 720, 1280, function(dx, dy)
+		if node and zoom > 1 then gui.set_position(node, vmath.vector3(base.x + dx, base.y + dy, 0)) end
+	end, function(dx, dy)
+		if math.abs(dx) < 12 and math.abs(dy) < 12 then
+			args.zoom = zoom > 1 and 1 or 2.2
+			args.ox, args.oy = 0, 0
+		elseif zoom > 1 then
+			args.ox, args.oy = args.ox + dx, args.oy - dy
+		else
+			-- swipe sideways for the next photo she lets you see
+			local all = {}
+			for _, s in ipairs(love.PUBLIC) do table.insert(all, s) end
+			for _, s in ipairs(love.LOCKED) do if love.can_see(id, s) then table.insert(all, s) end end
+			local k = 1
+			for i, s in ipairs(all) do if s == slot then k = i end end
+			if dx < -80 then k = k % #all + 1 elseif dx > 80 then k = (k - 2) % #all + 1 end
+			args.slot = all[k]
+		end
+		app.refresh()
+	end)
+	ui.button("Close", 540, 40, 150, 64, function() app.go(args.back, args.args) end, { style = "secondary", font = F.small })
+	ui.text("Tap to zoom · swipe for the next photo", 0, 1210, 720, { font = F.tiny, align = "center", color = vmath.vector4(1, 1, 1, 0.6) })
+end

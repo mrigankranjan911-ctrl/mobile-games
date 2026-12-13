@@ -1,0 +1,274 @@
+-- Title, the creator (you, your background, your dating profile), help, settings, the ending.
+local ui = require("game.ui")
+local app = require("game.app")
+local sim = require("game.sim")
+local love = require("game.love")
+local D = require("game.data")
+local P = require("game.prompts")
+local W = require("game.women")
+local C, F = ui.COL, ui.FONT
+
+------------------------------------------------------------------ title
+app.screens.title = function()
+	ui.background()
+	ui.img(ui.ui_tex("glow"), 40, 100, 640, 640, vmath.vector4(1, 0.25, 0.5, 0.45))
+	local logo = ui.panel("btn_grad", 285, 280, 150, 150, C.white)
+	ui.icon("chat", 360, 352, 92, C.white)
+	ui.squash(logo)
+	local t = ui.text("Left on Read", 0, 470, 720, { font = F.title, align = "center" })
+	gui.set_scale(t, vmath.vector3(1.4, 1.4, 1))
+	ui.text("Swipe. Text. Date. Survive Delhi.", 0, 566, 720, { font = F.body, align = "center", color = C.dim })
+	local y = 690
+	if app.has_save() then
+		ui.button("Continue", 160, y, 400, 90, function() app.load(); app.go("life") end, { style = "primary", font = F.head })
+		y = y + 110
+	end
+	ui.button("New life", 160, y, 400, 84, function()
+		if app.has_save() then
+			app.popup({ title = "Start over?", text = "Your current life will be replaced.", buttons = {
+				{ "Start a new life", function() app.go("create") end, style = "danger" }, { "Keep playing" } } })
+		else app.go("create") end
+	end, { style = app.has_save() and "secondary" or "primary", font = F.head })
+	y = y + 104
+	ui.button("How to play", 160, y, 400, 76, function() app.go("help", { back = "title" }) end, { style = "card", icon = "help" })
+	y = y + 92
+	ui.button("Settings", 160, y, 400, 76, function() app.go("settings", { back = "title" }) end, { style = "card", icon = "gear" })
+	ui.text("v" .. D.VERSION .. " · adults only", 0, 1220, 720, { font = F.tiny, align = "center", color = C.faint })
+end
+
+------------------------------------------------------------------ help
+app.screens.help = function(args)
+	ui.background()
+	ui.text("How to play", 32, 40, 560, { font = F.title })
+	ui.button("Back", 560, 40, 130, 64, function() app.go(args.back or "life") end, { style = "secondary", font = F.small })
+	local y0 = ui.scroll_begin("help", 0, 130, 720, 1120)
+	local y = y0 + 10
+	for _, h in ipairs(app.HELP) do
+		local th = ui.text_height(h[2], 610, F.small)
+		ui.card(24, y, 672, th + 90)
+		ui.text(h[1], 50, y + 20, 620, { font = F.bold, color = C.love })
+		ui.text(h[2], 50, y + 62, 620, { font = F.small })
+		y = y + th + 108
+	end
+	ui.scroll_end(y - y0 + 40)
+end
+
+------------------------------------------------------------------ settings
+app.screens.settings = function(args)
+	ui.background()
+	ui.text("Settings", 32, 40, 560, { font = F.title })
+	ui.button("Back", 560, 40, 130, 64, function() app.go(args.back or "me") end, { style = "secondary", font = F.small })
+	local y = 160
+	local function toggle(label, on, flip)
+		ui.card(24, y, 672, 96)
+		ui.text(label, 54, y + 30, 440, { font = F.bold })
+		ui.button(on and "On" or "Off", 520, y + 16, 150, 64, function() flip(); app.refresh() end, { style = on and "good" or "secondary" })
+		y = y + 112
+	end
+	toggle("Music", ui.settings.music, function()
+		ui.settings.music = not ui.settings.music; app.save_settings()
+		msg.post("main:/audio#music", ui.settings.music and "play_sound" or "stop_sound")
+	end)
+	toggle("Sound effects", ui.settings.sfx, function() ui.settings.sfx = not ui.settings.sfx; app.save_settings() end)
+	toggle("Vibration", ui.settings.vibrate, function()
+		ui.settings.vibrate = not ui.settings.vibrate; app.save_settings()
+		if ui.settings.vibrate then ui.vibrate(60) end
+	end)
+	local st = sim.state()
+	if st and st.player then
+		ui.card(24, y, 672, 150)
+		ui.text("Chaos", 54, y + 20, 300, { font = F.bold })
+		ui.text("How often life gets in the way: ghosting, busy months.", 54, y + 56, 610, { font = F.tiny, color = C.dim })
+		for i, name in ipairs(D.CHAOS) do
+			ui.button(name, 54 + (i - 1) * 205, y + 88, 195, 50, function() st.chaos = i; app.save(); app.refresh() end,
+				{ style = st.chaos == i and "gold" or "secondary", font = F.small })
+		end
+		y = y + 166
+		toggle("Janta version (public cut)", st.janta, function() st.janta = not st.janta; love.build_deck(); app.save() end)
+		ui.text("Hides private photos, married women and nights together.", 48, y - 8, 620, { font = F.tiny, color = C.faint })
+		ui.button("Save and go to the title screen", 60, 1060, 600, 80, function() app.save(); app.go("title") end, { style = "secondary" })
+	end
+end
+
+------------------------------------------------------------------ the creator
+local cr
+local function reset()
+	cr = { step = 1, first = "", age = 25, year = 2021, vibe = 5, degree = 2, mba = 1, fn = 1, ind = 1, photos = {}, prompts = {}, looking = 2 }
+end
+
+local function chips(label, y, list, get, set, cols, h)
+	ui.text(label:upper(), 32, y, 600, { font = F.tiny, color = C.faint })
+	y = y + 30
+	cols = cols or #list
+	h = h or 62
+	local w = (656 - (cols - 1) * 8) / cols
+	for i, name in ipairs(list) do
+		local r, c = math.floor((i - 1) / cols), (i - 1) % cols
+		ui.button(name, 32 + c * (w + 8), y + r * (h + 8), w, h, function() set(i); app.refresh() end,
+			{ style = get() == i and "gold" or "card", font = F.tiny })
+	end
+	return y + math.ceil(#list / cols) * (h + 8) + 16
+end
+local function stepper(label, y, val, lo, hi, set)
+	ui.text(label:upper(), 32, y, 300, { font = F.tiny, color = C.faint })
+	ui.card(32, y + 30, 656, 76)
+	ui.button("-", 44, y + 40, 90, 56, function() set(math.max(lo, val - 1)); app.refresh() end, { style = "secondary", font = F.head, enabled = val > lo })
+	ui.text(tostring(val), 140, y + 52, 440, { font = F.head, align = "center" })
+	ui.button("+", 586, y + 40, 90, 56, function() set(math.min(hi, val + 1)); app.refresh() end, { style = "secondary", font = F.head, enabled = val < hi })
+	return y + 126
+end
+
+local function names(t) local o = {}; for i, x in ipairs(t) do o[i] = x.name or x end return o end
+
+app.screens.create = function()
+	if not cr then reset() end
+	ui.background()
+	local titles = { "You", "Your background", "Your dating profile" }
+	ui.text(titles[cr.step], 32, 36, 520, { font = F.title })
+	ui.text("Step " .. cr.step .. " of 3", 32, 98, 400, { font = F.small, color = C.dim })
+	ui.button("Back", 560, 40, 130, 60, function()
+		if cr.step > 1 then cr.step = cr.step - 1; app.refresh() else app.go("title") end
+	end, { style = "secondary", font = F.small })
+	local y = 150
+	if cr.step == 1 then
+		ui.text("YOUR FIRST NAME", 32, y, 300, { font = F.tiny, color = C.faint })
+		app.text_field("first", 32, y + 30, 656, 72, function() return cr.first end, function(v) cr.first = v end, 16)
+		if cr.first == "" and app.editing ~= "first" then ui.text("Tap to type (default: Arjun)", 52, y + 54, 600, { font = F.small, color = C.faint }) end
+		y = y + 124
+		y = stepper("Your age", y, cr.age, 21, 40, function(v) cr.age = v end)
+		y = stepper("The year it starts", y, cr.year, 2015, 2025, function(v) cr.year = v end)
+		y = chips("Your vibe", y, names(D.VIBES), function() return cr.vibe end, function(i) cr.vibe = i end, 3)
+		ui.text("Your vibe sets where your stats start. Everything can change.", 32, y, 656, { font = F.tiny, color = C.dim })
+	elseif cr.step == 2 then
+		y = chips("College", y, { "Regular college", "Good college", "Top college", "Foreign degree" }, function() return cr.degree end, function(i) cr.degree = i end, 2)
+		y = chips("MBA", y, names(D.MBAS), function() return cr.mba end, function(i)
+			if cr.age < (D.MBAS[i].min_age or 0) then app.msg("You need to be at least " .. D.MBAS[i].min_age .. " for that.") else cr.mba = i end
+		end, 3)
+		y = chips("What you do", y, D.FUNCTIONS, function() return cr.fn end, function(i) cr.fn = i end, 4)
+		y = chips("Industry", y, names(D.INDUSTRIES), function() return cr.ind end, function(i) cr.ind = i end, 3)
+		-- preview
+		local rung = math.max(1, math.min(7, 1 + math.floor((cr.age - 21) / 3) + (D.DEGREES[cr.degree].rung or 0) + (D.MBAS[cr.mba].rung or 0)))
+		local fn = D.FUNCTIONS[cr.fn]
+		local pay = D.PAY[rung] * 100000 * D.INDUSTRIES[cr.ind].pay * (D.MBAS[cr.mba].pay or 1)
+		ui.card(24, y, 672, 120)
+		ui.text("You start in Gurgaon as", 48, y + 18, 620, { font = F.small, color = C.dim })
+		ui.text(D.TITLES[fn][rung] .. " · " .. sim.money(pay) .. " a year", 48, y + 52, 620, { font = F.bold, color = C.gold, fit = true })
+	else
+		-- three photos
+		ui.text("PICK THREE PHOTOS (" .. #cr.photos .. "/3)", 32, y, 600, { font = F.tiny, color = C.faint })
+		y = y + 30
+		for i, ph in ipairs(D.PHOTOS) do
+			local r, c = math.floor((i - 1) / 4), (i - 1) % 4
+			local x, yy = 32 + c * 166, y + r * 166
+			local sel = false
+			for _, id in ipairs(cr.photos) do if id == ph.id then sel = true end end
+			app.my_photo(ph.id, x, yy, 158, 158, sel)
+			if sel then ui.panel("outline", x, yy, 158, 158, C.love) end
+			ui.hit(x, yy, 158, 158, function()
+				for k, id in ipairs(cr.photos) do if id == ph.id then table.remove(cr.photos, k); app.refresh() return end end
+				if #cr.photos < 3 then table.insert(cr.photos, ph.id) end
+				app.refresh()
+			end, "photo " .. ph.id)
+		end
+		y = y + 340
+		-- three prompts
+		ui.text("YOUR PROMPTS (" .. #cr.prompts .. "/3)", 32, y, 600, { font = F.tiny, color = C.faint })
+		y = y + 30
+		for i = 1, 3 do
+			local pr = cr.prompts[i]
+			ui.button("", 32, y, 656, 84, function() app.go("pick_prompt", { slot = i }) end, { style = "card", name = "prompt " .. i })
+			if pr then
+				ui.text(P.list[pr.q].q, 52, y + 10, 616, { font = F.tiny, color = C.love, fit = true })
+				ui.text(P.list[pr.q].a[pr.a][1], 52, y + 40, 616, { font = F.small, fit = true })
+			else
+				ui.text("+ Add a prompt", 52, y + 26, 616, { font = F.bold, color = C.dim })
+			end
+			y = y + 92
+		end
+		y = chips("Looking for", y + 6, { "Casual", "Long-term", "Marriage", "Friends first", "FWB", "Not sure" }, function() return cr.looking end, function(i) cr.looking = i end, 3, 54)
+	end
+	-- next / start
+	local ready = cr.step < 3 or (#cr.photos == 3 and #cr.prompts == 3)
+	ui.button(cr.step < 3 and "Next" or "Start my life", 60, 1150, 600, 90, function()
+		if cr.step < 3 then cr.step = cr.step + 1; app.refresh() return end
+		local first = cr.first ~= "" and cr.first or "Arjun"
+		sim.new_game({ first = first, age = cr.age, year = cr.year, fn = D.FUNCTIONS[cr.fn], ind = cr.ind, degree = cr.degree,
+			mba = cr.mba, vibe = cr.vibe, photos = cr.photos, prompts = cr.prompts, looking = cr.looking })
+		sim.state().pending_matches = sim.state().pending_matches or {}
+		cr = nil
+		app.save()
+		app.go("life")
+		app.popup({ title = "Welcome to Delhi", text = "New city, new flat, new job, and a dating app with fifty women on it. Your seasons have eight slots each. Spend them on work, yourself and the people you meet. Swiping and texting are free; time is not.",
+			mood = "good", buttons = { { "Let's go" } } })
+	end, { style = "primary", font = F.head, enabled = ready })
+end
+
+-- choose a prompt, then your answer
+app.screens.pick_prompt = function(args)
+	ui.background()
+	local q = args.q
+	ui.text(q and "Pick your answer" or "Pick a prompt", 32, 40, 520, { font = F.title })
+	ui.button("Back", 560, 40, 130, 64, function()
+		if q then app.go("pick_prompt", { slot = args.slot }) else app.go("create") end
+	end, { style = "secondary", font = F.small })
+	local y0 = ui.scroll_begin(q and "pick_a" or "pick_q", 0, 130, 720, 1130)
+	local y = y0 + 6
+	if not q then
+		for i, pr in ipairs(P.list) do
+			ui.button(pr.q, 32, y, 656, 76, function() app.go("pick_prompt", { slot = args.slot, q = i }) end, { style = "card", font = F.bold, align = "left" })
+			y = y + 84
+		end
+	else
+		ui.text(P.list[q].q, 32, y, 656, { font = F.head, color = C.love })
+		y = y + 60
+		for i, a in ipairs(P.list[q].a) do
+			local th = ui.text_height(a[1], 600, F.body)
+			ui.button("", 32, y, 656, th + 36, function()
+				cr.prompts[args.slot] = { q = q, a = i }
+				-- no gaps
+				local packed = {}
+				for k = 1, 3 do if cr.prompts[k] then table.insert(packed, cr.prompts[k]) end end
+				cr.prompts = packed
+				app.go("create")
+			end, { style = "card", name = "answer " .. i })
+			ui.text(a[1], 56, y + 18, 600, { font = F.body })
+			y = y + th + 46
+		end
+	end
+	ui.scroll_end(y - y0 + 20)
+end
+
+------------------------------------------------------------------ the ending
+app.screens.ending = function()
+	local st = sim.state()
+	local p = st.player
+	ui.background()
+	ui.text("Your story", 0, 80, 720, { font = F.title, align = "center" })
+	local excl, dating, loved, nights = nil, 0, 0, 0
+	for _, w in ipairs(W.list) do
+		local h = love.h(w.id)
+		if h.stage == "exclusive" then excl = w end
+		if h.stage == "dating" then dating = dating + 1 end
+		if h.dates > 0 then loved = loved + 1 end
+		if h.intimate then nights = nights + 1 end
+	end
+	local verdict
+	if excl and dating == 0 then verdict = "You ended it with " .. excl.first .. " beside you. Steady, chosen, yours."
+	elseif excl then verdict = "You ended it with " .. excl.first .. ", and a few secrets she may never know about."
+	elseif dating >= 2 then verdict = "The city's most eligible bachelor. Plenty of company, nobody to come home to."
+	elseif p.stress >= 75 then verdict = "Burnt out and alone. The job took everything."
+	else verdict = "A quiet ending. The app is still on your phone." end
+	ui.card(24, 180, 672, 520)
+	ui.text(verdict, 56, 210, 608, { font = F.head })
+	local y = 380
+	y = app.kv("Age", tostring(p.age), y, nil, 56, 608)
+	y = app.kv("Career", sim.title(), y, nil, 56, 608)
+	y = app.kv("Money", sim.money(p.money), y, C.money, 56, 608)
+	y = app.kv("Women you dated", tostring(loved), y, C.love, 56, 608)
+	y = app.kv("Reputation", tostring(math.floor(p.stats.rep)), y, nil, 56, 608)
+	ui.button("Keep playing", 60, 960, 600, 84, function()
+		if st.over then st.over = false; st.endless = true end
+		app.go("life")
+	end, { style = "primary" })
+	ui.button("Title screen", 60, 1060, 600, 84, function() app.save(); app.go("title") end, { style = "secondary" })
+end

@@ -11,3 +11,4 @@ Every push to `main` builds Android APKs via GitHub Actions and publishes them t
 | Crown & Hearth: fantasy life sim, from commoner to landholder (prototype) | `games/crown-hearth` |
 | Advantage: tennis career life sim (0.1: match engine prototype, Godot) | `games/advantage` |
 | Rainmaker: business career sim, from fresher to founder (0.1: core loop) | `games/rainmaker` |
+| Left on Read: dating-life sim in Delhi (0.1: core loop) | `games/left-on-read` |
