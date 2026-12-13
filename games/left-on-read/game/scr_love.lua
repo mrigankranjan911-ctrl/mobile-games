@@ -106,9 +106,16 @@ app.screens.profile = function(args)
 	local y0 = ui.scroll_begin("profile_" .. id, 0, 100, 720, bottom)
 	local y = y0 + 6
 	local function photo(slot)
-		app.photo(id, slot, 24, y, 672, 800)
-		ui.hit(24, y, 672, 800, function() app.go("viewer", { id = id, slot = slot, back = "profile", args = args }) end, "photo " .. slot)
-		y = y + 816
+		-- the photo at its own shape (landscape shots aren't cropped to a tall card)
+		local t = ui.photo_tex(love.photo_id(id, slot))
+		local ph = 800
+		if t then
+			local iw, ih = ui.tex_dims(t)
+			if iw and ih then ph = math.max(380, math.min(900, math.floor(672 * ih / iw))) end
+		end
+		app.photo(id, slot, 24, y, 672, ph)
+		ui.hit(24, y, 672, ph, function() app.go("viewer", { id = id, slot = slot, back = "profile", args = args }) end, "photo " .. slot)
+		y = y + ph + 16
 	end
 	local function prompt(i)
 		local pr = h.profile.prompts[i]

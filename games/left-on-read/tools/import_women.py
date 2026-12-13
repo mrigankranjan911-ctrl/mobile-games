@@ -1,7 +1,7 @@
 """Bring ChatGPT's photos into the game.
 Usage: python3 tools/import_women.py <zip or folder> [...]
 Finds files named like w07_b3.png (any case, png/jpg/webp, anywhere inside), and writes
-assets/women/w07_b3.jpg with the long edge at most 1152 px (enough for 2x zoom on a phone, small enough
+assets/women/w07_b3.jpg with the long edge at most 1024 px (enough for 2x zoom on a phone, small enough
 to keep 500 photos near 50 MB). Prints what's still missing."""
 import io, os, re, sys, zipfile
 from PIL import Image
@@ -10,7 +10,7 @@ ROOT = os.path.join(os.path.dirname(__file__), "..")
 OUT = os.path.join(ROOT, "assets", "women")
 SLOTS = ["n1", "n2", "n3", "b1", "b2", "b3", "l1", "l2", "l3", "l4"]
 PAT = re.compile(r"(w\d{2})[_-]?(n[1-3]|b[1-3]|l[1-4])\.(png|jpe?g|webp)$", re.I)
-LONG = 1152
+LONG = 1024
 
 
 def save(name, data):
@@ -19,7 +19,7 @@ def save(name, data):
     k = min(1.0, LONG / max(w, h))
     if k < 1:
         im = im.resize((round(w * k), round(h * k)), Image.LANCZOS)
-    im.save(os.path.join(OUT, name + ".jpg"), quality=80, optimize=False, progressive=False)
+    im.save(os.path.join(OUT, name + ".jpg"), quality=74, optimize=False, progressive=False)
 
 
 def main(paths):

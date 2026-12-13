@@ -1,0 +1,30 @@
+-- Screens that show her photos, for a woman whose photos are in: swipe card, profile, her page, viewer, chat list.
+-- Usage: lua5.1 tests/photos.lua <game dir> <out dir> [woman id]
+local dir, outdir, wid = arg[1] or ".", arg[2] or "/tmp/shots", arg[3] or "w18"
+package.path = dir .. "/?.lua;" .. dir .. "/tests/?.lua;" .. package.path
+local G = require("gui_stub")
+G.dir = dir
+local ui = require("game.ui")
+local app = require("game.app")
+require("game.scr_main"); require("game.scr_life"); require("game.scr_love")
+local sim = require("game.sim")
+local love = require("game.love")
+ui.init()
+sim.new_game({ first = "Arjun", age = 28, year = 2021, height = 71, school = 2, field = 1, fn = "Marketing", ind = 1, degree = 2, mba = 1,
+	ambition = "top", hobbies = { "reading" }, vibe = 5, photos = { "cool", "dog", "travel" }, prompts = { { q = 1, a = 1 }, { q = 2, a = 1 }, { q = 3, a = 1 } }, looking = 2 })
+local st = sim.state()
+st.pending_matches = {}
+st.seen_help = { app = true, chats = true }
+local n = 0
+local function shot(name) n = n + 1; G.dump(string.format("%s/p%02d_%s.json", outdir, n, name), ui.root) end
+table.insert(st.deck, 1, wid)
+app.go("swipe"); shot("card")
+app.go("profile", { id = wid, from = "swipe" }); shot("profile")
+local h = love.h(wid)
+h.stage = "dating"; h.unlocked = { l1 = true, l2 = true, l3 = true, l4 = true }; h.dates = 3; h.affection = 70
+h.msgs = { { f = "her", t = "Hi!" } }; h.turn = "me"; h.hook = { topic = "work", text = "Hi!" }
+app.go("her", { id = wid }); shot("her")
+app.go("viewer", { id = wid, slot = "b1", back = "her", args = { id = wid } }); shot("viewer")
+app.go("chats"); shot("chats")
+app.go("people"); shot("people")
+print("photos ok")

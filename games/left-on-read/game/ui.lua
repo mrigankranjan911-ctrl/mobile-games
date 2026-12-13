@@ -391,11 +391,13 @@ local function evict_bytes(need)
 		end
 	end
 end
+local no_file = {}
 function M.texture(id, path)
 	frame_used[id] = true
 	if textures[id] then return id end
+	if no_file[path] then return nil end
 	local ok, data = pcall(sys.load_resource, path)
-	if not ok or not data then return nil end
+	if not ok or not data then no_file[path] = true return nil end
 	local img = image.load(data, { premultiply_alpha = true })
 	if not img then return nil end
 	evict(SOFT_CAP, false)

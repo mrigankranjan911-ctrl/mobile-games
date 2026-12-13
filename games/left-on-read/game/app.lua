@@ -215,6 +215,13 @@ function M.photo(id, slot, x, y, w, h, opts)
 	opts = opts or {}
 	local fid = love.photo_id(id, slot)
 	local t = ui.photo_tex(fid)
+	-- a public photo that hasn't arrived yet: show another of her public photos rather than a blank
+	if not t and slot:sub(1, 1) ~= "l" and not opts.exact then
+		for _, alt in ipairs({ "n1", "n3", "b1", "n2", "b3", "b2" }) do
+			t = ui.photo_tex(love.photo_id(id, alt))
+			if t then break end
+		end
+	end
 	if t then
 		ui.cover(t, x, y, w, h, nil, opts.zoom, opts.fx, opts.fy)
 		return true
