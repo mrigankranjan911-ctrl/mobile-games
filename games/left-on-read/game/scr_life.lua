@@ -190,11 +190,24 @@ app.screens.filter = function()
 	end
 	stepper("Youngest", p.fmin, 18, p.fmax, function(v) p.fmin = v end)
 	stepper("Oldest", p.fmax, p.fmin, 60, function(v) p.fmax = v end)
-	if not st.janta then
-		ui.card(32, y, 656, 96)
-		ui.text("Show married women", 60, y + 30, 420, { font = F.bold })
-		ui.button(p.married_ok and "On" or "Off", 520, y + 16, 150, 64, function() p.married_ok = not p.married_ok; app.refresh() end, { style = p.married_ok and "good" or "secondary" })
-		y = y + 116
+	love.filter_ok(W.list[1])        -- makes sure the filter tables exist
+	local function boxes(label, keys, names, t, cols)
+		ui.text(label:upper(), 32, y, 600, { font = F.tiny, color = C.faint })
+		y = y + 30
+		local bw = math.floor((656 - (cols - 1) * 8) / cols)
+		for i, k in ipairs(keys) do
+			local c, r = (i - 1) % cols, math.floor((i - 1) / cols)
+			local on = t[k] ~= false
+			ui.button(names[i], 32 + c * (bw + 8), y + r * 64, bw, 56, function() t[k] = not on; app.refresh() end, { style = on and "good" or "secondary", font = F.small })
+		end
+		y = y + math.ceil(#keys / cols) * 64 + 16
 	end
+	if st.janta then
+		boxes("Her status", { "single", "divorced", "separated" }, { "Single", "Divorced", "Separated" }, p.fstatus, 3)
+	else
+		boxes("Her status", { "single", "married", "divorced", "separated" }, { "Single", "Married", "Divorced", "Separated" }, p.fstatus, 4)
+	end
+	boxes("Looking for", { "casual", "long", "marriage", "friends", "fwb", "unsure", "discreet" },
+		{ "Casual", "Long-term", "Marriage", "Friends first", "Friends w/ benefits", "Not sure yet", "Discreet" }, p.flook, 2)
 	ui.text("Changes apply to the cards you haven't seen yet this season.", 32, y + 10, 656, { font = F.small, color = C.dim })
 end

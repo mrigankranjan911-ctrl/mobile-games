@@ -44,7 +44,7 @@ def finish(tile):
 
 
 def save(name, im):
-    cv2.imwrite(os.path.join(OUT, name + ".jpg"), im, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    cv2.imwrite(os.path.join(OUT, name + ".jpg"), im, [cv2.IMWRITE_JPEG_QUALITY, 82])
 
 
 def best_cut(profile, centre, span):
@@ -126,7 +126,7 @@ def contact(wids):
         row = np.hstack(cells)
         cv2.putText(row, wid, (6, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
         rows.append(row)
-    cv2.imwrite("/tmp/lor_import_check.jpg", np.vstack(rows), [cv2.IMWRITE_JPEG_QUALITY, 80])
+    cv2.imwrite("/tmp/lor_import_check.jpg", np.vstack(rows), [cv2.IMWRITE_JPEG_QUALITY, 82])
 
 
 def main(paths):

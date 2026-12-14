@@ -200,7 +200,7 @@ function M.build_deck(s)
 		local h = s.her[w.id]
 		local age = w.age + (s.year - s.start_year)
 		if h.stage == "pool" and (h.back or 0) <= sid and M.visible(w)
-			and age >= p.fmin and age <= p.fmax and (p.married_ok or w.status ~= "married") then
+			and age >= p.fmin and age <= p.fmax and M.filter_ok(w) then
 			table.insert(cands, w.id)
 		end
 	end
@@ -512,6 +512,22 @@ function M.unmatch(w, why)
 end
 
 ------------------------------------------------------------------ dates
+-- the app filter (0.5.2): her status and what she says she's looking for
+function M.filter_ok(w)
+	local p = st().player
+	p.fstatus = p.fstatus or { single = true, married = p.married_ok or false, divorced = true, separated = true }
+	p.flook = p.flook or {}
+	if p.fstatus[w.status] == false then return false end
+	if p.flook[w.says] == false then return false end
+	return true
+end
+-- how far she is, like any dating app shows; drifts a little each season
+function M.km(id)
+	local h = M.h(id)
+	if not h.km then h.km = math.random(1, 24) end
+	return h.km
+end
+
 function M.can_date(id)
 	local h = M.h(id)
 	if not h then return false end
@@ -1309,6 +1325,7 @@ function M.season_start(s)
 			M.notify(w, "Say hello to your baby.")
 		end
 	end
+	for _, w in ipairs(W.list) do local h = s.her[w.id]; if h.km then h.km = clamp(h.km + math.random(-2, 2), 1, 30) end end
 	M.her_asks(s)
 	M.build_deck(s)
 end
