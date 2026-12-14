@@ -227,8 +227,8 @@ app.screens.chat = function(args)
 	ui.text(love.stage_name(h), 250, 58, 300, { font = F.tiny, color = C.violet })
 	ui.button("Her notes", 540, 24, 156, 60, function() app.go("her", { id = id, back = "chat" }) end, { style = "card", font = F.small })
 	ui.box(-200, 118, 1120, 1, vmath.vector4(1, 1, 1, 0.07))
-	if h.ask and love.together(id) then
-		ui.button(w.first .. " asked you something. Answer on her notes.", 24, 132, 672, 60, function() app.go("her", { id = id, back = "chat" }) end, { style = "primary", font = F.small })
+	if love.waiting(id) then
+		ui.button(w.first .. (h.inv and not h.ask and " messaged you. Answer on her notes." or " asked you something. Answer on her notes."), 24, 132, 672, 60, function() app.go("her", { id = id, back = "chat" }) end, { style = "primary", font = F.small })
 	end
 	-- what you can do now
 	local opts, actions = {}, {}
@@ -251,7 +251,7 @@ app.screens.chat = function(args)
 	for i = #h.msgs, 1, -1 do
 		local m = h.msgs[i]
 		local th = ui.text_height(m.t, 470, F.small) + 26
-		if y - th < ((h.ask and love.together(id)) and 204 or 140) then break end
+		if y - th < (love.waiting(id) and 204 or 140) then break end
 		y = y - th - 12
 		bubble(m.t, m.f == "me", y)
 		shown = shown + 1
@@ -387,8 +387,58 @@ app.screens.her = function(args)
 		ui.button("Profile", 480, y, 216, 70, function() app.go("profile", { id = id, from = "her" }) end, { style = "secondary", font = F.small })
 		y = y + 84
 	end
+	local function result(ok, txt, unlock, title)
+		app.save()
+		local t = txt or ""
+		if unlock then t = t .. "\n\nShe shared a private photo with you." end
+		app.popup({ title = title, text = t, photo = { id, "n1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
+		app.after()
+	end
+	local function ask_card(head, line, btns)
+		local th = ui.text_height(line, 620, F.body)
+		local bh = #btns > 2 and (#btns * 66) or 66
+		ui.card(24, y, 672, th + 70 + bh, C.card3)
+		ui.text(head, 48, y + 16, 600, { font = F.tiny, color = C.love })
+		ui.text(line, 48, y + 46, 620, { font = F.body })
+		local by = y + th + 60
+		for i, b in ipairs(btns) do
+			if #btns > 2 then
+				ui.button(b[1], 48, by + (i - 1) * 66, 624, 56, b[2], { style = i == 1 and "primary" or "secondary", font = F.small, fit = true })
+			else
+				ui.button(b[1], 48 + (i - 1) * 324, by, 300, 56, b[2], { style = i == 1 and "primary" or "secondary", font = F.small })
+			end
+		end
+		y = y + th + 86 + bh
+	end
+	-- she's pregnant
+	if h.ask == "preg" then
+		local btns = {}
+		for _, a in ipairs(L.PREG_ANSWERS) do
+			table.insert(btns, { a[2], function()
+				local ok, txt = love.preg_decide(id, a[1])
+				result(ok, txt, nil, w.first)
+			end })
+		end
+		ask_card(w.first .. " has news", L.HER_ASK.preg, btns)
+	end
+	-- she's reached out
+	if h.inv and love.together(id) then
+		local k = h.inv.k
+		local yes = ({ come = "Go over", gift = "Pick a gift", talk = "Call her", date = "Plan it" })[k]
+		local no = ({ come = "Not tonight", gift = "Ignore it", talk = "Not tonight", date = "Not this week" })[k]
+		ask_card(w.first .. " messaged:", h.inv.t, {
+			{ yes, function()
+				if k == "come" then
+					app.protect_then(id, function(pr) local ok, t, u = love.answer_invite(id, true, pr); result(ok, t, u, ok and "Tonight" or "Not tonight") end)
+				elseif k == "gift" then love.answer_invite(id, true); app.go("gift", { id = id })
+				elseif k == "date" then love.answer_invite(id, true); app.go("date_pick", { id = id, back = "her" })
+				else local ok, t = love.answer_invite(id, true); result(ok, t, nil, "A long talk") end
+			end },
+			{ no, function() local ok, t = love.answer_invite(id, false); result(ok, t, nil, w.first) end },
+		})
+	end
 	-- she's asked you something
-	if h.ask and love.together(id) then
+	if h.ask and h.ask ~= "preg" and love.together(id) then
 		local line = L.HER_ASK[h.ask]
 		local th = ui.text_height(line, 600, F.body)
 		ui.card(24, y, 672, th + 130, C.card3)
@@ -410,19 +460,14 @@ app.screens.her = function(args)
 	end
 	-- together: what you can do once you're seeing each other
 	if love.together(id) then
-		y = app.section("Together · " .. sim.evenings_left() .. " free evenings", y + 6)
-		local function result(ok, txt, unlock, title)
-			app.save()
-			local t = txt
-			if unlock then t = t .. "\n\nShe shared a private photo with you." end
-			app.popup({ title = title, text = t, photo = { id, "n1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
-			app.after()
-		end
+		y = app.section("Together · " .. sim.evening_note(), y + 6)
 		local acts = {
-			{ "Invite her over", "flame", function() local ok, t, u = love.hookup(id); result(ok, t, u, ok and "Tonight" or "Not tonight") end, not st.janta },
+			{ "Invite her over", "flame", function()
+				app.protect_then(id, function(pr) local ok, t, u = love.hookup(id, pr); result(ok, t, u, ok and "Tonight" or "Not tonight") end)
+			end, not st.janta },
 			{ "Give a gift", "star", function() app.go("gift", { id = id }) end, true },
-			{ "A long talk", "chat", function() local ok, t = love.deep_talk(id); result(ok, t, nil, "A long talk") end, sim.can_evening(1) },
-			{ "Meet her friends", "user", function() local ok, t = love.meet_friends(id); result(ok, t, nil, "Her friends") end, sim.can_evening(1) and h.dates >= 2 },
+			{ "A long talk", "chat", function() local ok, t = love.deep_talk(id); result(ok, t, nil, "A long talk") end, true },
+			{ "Meet her friends", "user", function() local ok, t = love.meet_friends(id); result(ok, t, nil, "Her friends") end, h.dates >= 2 },
 			{ "Meet her family", "home", function() local ok, t = love.meet_family(id); result(ok, t, nil, "Her family") end, h.stage == "exclusive" },
 			{ "What are we?", "ringgem", function() app.go("define", { id = id }) end, true },
 		}
@@ -433,8 +478,9 @@ app.screens.her = function(args)
 			ui.button(a[1], 24 + c * 340, y + r * 84, 332, 72, a[3], { style = "card", icon = a[2], font = F.small })
 		end
 		y = y + math.ceil(#shown / 2) * 84 + 6
-		ui.text("Invites, talks and meeting her people use an evening. Gifts don't.", 32, y, 656, { font = F.tiny, color = C.faint })
-		y = y + 40
+		local note = "No limit on evenings. The first " .. D.EVENINGS .. " a season are easy; every late night after that adds stress and hurts your work. Gifts cost only money."
+		ui.text(note, 32, y, 656, { font = F.tiny, color = C.faint })
+		y = y + ui.text_height(note, 656, F.tiny) + 16
 	end
 	-- your read on her
 	y = app.section("Your read on her", y + 6)
@@ -487,12 +533,12 @@ app.screens.date_pick = function(args)
 	local st = sim.state()
 	local w, h = W.by_id[id], love.h(id)
 	ui.background()
-	ui.button("Back", 24, 24, 130, 60, function() app.go("chat", { id = id }) end, { style = "secondary", font = F.small })
+	ui.button("Back", 24, 24, 130, 60, function() app.go(args.back or "chat", { id = id }) end, { style = "secondary", font = F.small })
 	ui.text("A date with " .. w.first, 170, 30, 520, { font = F.head, fit = true })
-	ui.text(sim.evenings_left() .. " free evenings this season · " .. sim.money(st.player.money), 170, 70, 520, { font = F.small, color = C.dim })
+	ui.text(sim.evening_note() .. " · " .. sim.money(st.player.money), 170, 70, 520, { font = F.small, color = C.dim, fit = true })
 	local y = 130
 	for _, v in ipairs(L.VENUES) do
-		local can = st.player.money >= v.cost and sim.can_evening(v.slots)
+		local can = st.player.money >= v.cost
 		ui.button("", 24, y, 672, 150, function()
 			local date, why = love.start_date(id, v.id)
 			if not date then app.msg(why, "bad") return end
@@ -503,7 +549,8 @@ app.screens.date_pick = function(args)
 		ui.text(v.line, 140, y + 58, 520, { font = F.small, color = C.dim })
 		ui.text(sim.money(v.cost) .. " · " .. v.slots .. (v.slots == 1 and " evening" or " evenings"), 140, y + 98, 400, { font = F.tiny, color = C.faint })
 		local known = h.venues and h.venues[v.id]
-		if known then ui.text("She " .. known .. " it", 500, y + 98, 170, { font = F.tiny, align = "right", color = known == "loved" and C.good or (known == "hated" and C.bad or C.dim) }) end
+		if h.want_venue == v.id then ui.text("She asked for this", 460, y + 20, 210, { font = F.tiny, align = "right", color = C.love })
+		elseif known then ui.text("She " .. known .. " it", 500, y + 98, 170, { font = F.tiny, align = "right", color = known == "loved" and C.good or (known == "hated" and C.bad or C.dim) }) end
 		y = y + 160
 	end
 end
@@ -598,7 +645,7 @@ app.screens.gift = function(args)
 	ui.background()
 	ui.button("Back", 24, 24, 130, 60, function() app.go("her", { id = id }) end, { style = "secondary", font = F.small })
 	ui.text("A gift for " .. w.first, 170, 30, 520, { font = F.head, fit = true })
-	ui.text("You have " .. sim.money(st.player.money) .. ". Gifts don't use an evening.", 170, 70, 520, { font = F.small, color = C.dim, fit = true })
+	ui.text("You have " .. sim.money(st.player.money) .. ". Gifts cost only money.", 170, 70, 520, { font = F.small, color = C.dim, fit = true })
 	local y = 130
 	for _, g in ipairs(L.GIFTS) do
 		local can = st.player.money >= g.cost
@@ -613,7 +660,7 @@ app.screens.gift = function(args)
 		ui.text(sim.money(g.cost), 140, y + 62, 520, { font = F.small, color = can and C.gold or C.faint })
 		y = y + 120
 	end
-	ui.text("Every woman likes different things. The same gift twice in a season means less.", 32, y + 10, 656, { font = F.tiny, color = C.faint })
+	ui.text("Every woman likes different things. Each extra gift in a season means less, and the same one twice means half.", 32, y + 10, 656, { font = F.tiny, color = C.faint })
 end
 
 ------------------------------------------------------------------ what are we?

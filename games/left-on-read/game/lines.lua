@@ -423,7 +423,72 @@ M.HER_ASK = {
 	livein = "\"I'm at yours every night anyway. Should we just move in together?\"",
 	propose = "\"My parents keep asking what your intentions are. So… what are they?\"",
 	gift = "\"My birthday's coming up. Just saying.\"",
+	preg = "\"I need to tell you something, and I need you to not freak out. I'm pregnant. It's yours.\"",
 }
 M.BREAKUP = { hurt = "She went very quiet. Then she blocked you.", fine = "\"Yeah. I felt it too. Take care.\"", angry = "She threw her drink at you. Fair enough." }
+
+------------------------------------------------------------------ 0.4.0: no cap on evenings, and the risks that come with it
+M.INSIST = { "\"Not without protection. Non-negotiable.\"", "She handed you a condom without a word. Fair.", "\"Protection, or you're sleeping on the couch.\"" }
+M.COME_YES = { "You were at her door in twenty minutes.", "She opened the door before you knocked.", "\"Took you long enough.\" She pulled you inside." }
+M.USED = { "\"Do we ever actually go out anymore? Or am I just your late-night thing?\"", "She went quiet afterwards. \"Is this all we are?\"" }
+M.GIFT_TOO_MANY = { "\"Another one? You don't have to keep buying me things.\"", "\"Okay, stop. I like you, not your credit card.\"" }
+M.GIFT_SPOILT = { "\"Oh. Cute.\" She's had better, and she let you know it.", "She posted the last one. Not this one." }
+M.TALK_TOO_MUCH = { "She yawned. \"Can we not talk about feelings tonight? Let's just do something.\"", "\"Babe. We talk every night. Let's go out.\"" }
+M.TALK_AGAIN = { "Hours of talking about nothing and everything. Easy.", "You talked till 2am. Nothing new, just good.", "She fell asleep on the phone. You stayed on." }
+
+-- she reaches out: come over, a gift hint, a long talk, a date (%s is the place)
+M.INVITE = {
+	come = {
+		SEDUCTIVE = { "You up? Come over.", "I'm wearing the thing you like. Just saying.", "Door's open. Don't make me wait." },
+		WILD = { "Bored. Come over. Now.", "Can't sleep. You know the fix.", "My flatmate's away. Get here." },
+		BOLD = { "Come over tonight. That's not a question.", "I want you here. Twenty minutes?" },
+		_ = { "Hey. Come over?", "Miss you. Come over tonight?", "Wine's open. Want to share it?" },
+	},
+	gift = {
+		SEDUCTIVE = { "Saw the prettiest earrings at Khan Market today. Just saying.", "My perfume ran out. Tragic, I know." },
+		DRIVEN = { "Got the promotion news soon. A girl likes to celebrate.", "My bag finally gave up. RIP." },
+		_ = { "My birthday's coming up. Just saying.", "Walked past the cutest little shop today. Thought of you. And them." },
+	},
+	talk = {
+		SHY = { "Rough day. Can you call me tonight? Like, a proper call.", "Can we just talk tonight? I don't want to be alone with my head." },
+		SWEET = { "Long day. I just want to hear your voice. Call me?", "Can we talk tonight? Properly. I miss you." },
+		NERDY = { "Read something that broke my brain. Need to talk it through. Tonight?", "Call me? I've been thinking about us. In a good way." },
+		HOMELY = { "Mummy called again about marriage. Can we talk tonight?", "Come by tonight? I made too much food and I want to talk." },
+		_ = { "Call me tonight? I've got a lot on my mind.", "Can we talk? Not text. Talk." },
+	},
+	date = {
+		WITTY = { "I'm taking you out. Correction: you're taking me out. %s?", "Plan for the week: %s. You, me. Non-negotiable." },
+		WILD = { "Let's do something. %s. Pick me up?", "I'm bored of Delhi. %s?" },
+		BOLD = { "This week: %s. I've decided.", "You're taking me for %s. When?" },
+		_ = { "Can we do %s this week?", "I'd love %s with you. When are you free?" },
+	},
+}
+M.VENUE_ASK = { movies = "a late movie", cheap = "street food", fine = "a fancy dinner", drive = "a long drive", picnic = "a picnic", getaway = "a weekend in the hills" }
+M.INVITE_NO = {
+	come = { "\"Fine. Your loss.\"", "\"Wow. Okay.\"", "\"Noted.\" She left you on read." },
+	gift = { "She dropped the subject. She didn't forget it.", "\"Okay, okay. It was a hint, not a demand.\"" },
+	talk = { "\"Okay. Never mind.\" She didn't text again that night.", "\"It's fine. I'll figure it out.\"" },
+	date = { "\"Some other time, then.\"", "\"You're always busy.\"" },
+}
+
+-- pregnancy: what she decides, and how your answer landed
+M.PREG = {
+	married = "\"I'm keeping it. And I'm staying with my husband. This is where we end.\"",
+	keep_in = "She cried, then laughed, then cried again. You're having a baby.",
+	keep_support = "\"I'm keeping it. Thank you for letting it be my call.\" You're going to be a father.",
+	keep_support_hurt = "\"I'm keeping it.\" A pause. \"'Whatever I decide'? I wanted to hear 'we'.\" You're going to be a father.",
+	keep_no = "\"Then I'll do it without you.\" She's keeping the baby. You'll pay support.",
+	keep_silent = "You never answered. She took that as your answer. She's keeping the baby, without you. You'll pay support.",
+	keep_gone = "She's pregnant, and it's yours. She's keeping it. You'll pay support.",
+	not_in = "She decided not to continue the pregnancy. It was her call. \"Knowing you'd have stayed means a lot.\"",
+	not_support = "She decided not to continue the pregnancy. \"Thank you for leaving it to me.\" She held on to you a little longer than usual.",
+	not_no = "She'd already decided not to continue the pregnancy. Your \"not ready\" still stung.",
+	not_gone = "She was pregnant. She decided not to continue. She just thought you should know.",
+}
+M.PREG_ANSWERS = {
+	{ "in", "I'm in. We do this together." },
+	{ "support", "It's your call. I'll support whatever you decide." },
+	{ "no", "I'm not ready for this." },
+}
 
 return M

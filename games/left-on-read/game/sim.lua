@@ -112,7 +112,7 @@ function M.new_game(o)
 	rung = clamp(rung, 1, 7)
 	st = {
 		version = 1, seed = seed,
-		start_year = o.year, year = o.year, season = 1, slot = 1, tick = 0, slots_this = D.SLOTS, evenings = D.EVENINGS,
+		start_year = o.year, year = o.year, season = 1, slot = 1, tick = 0, slots_this = D.SLOTS, ev_used = 0,
 		player = {
 			first = o.first, age = o.age, fn = o.fn, ind = o.ind, rung = rung, perf = 0, ratings = {}, tenure = 0, warnings = 0,
 			degree = o.degree, mba = o.mba, vibe = o.vibe, stats = s, stress = 25,
@@ -133,7 +133,7 @@ function M.migrate()
 	st.toasts = st.toasts or {}
 	st.feed = st.feed or {}
 	st.seen_help = st.seen_help or {}
-	st.evenings = st.evenings or D.EVENINGS
+	if not st.ev_used then st.ev_used = math.max(0, D.EVENINGS - (st.evenings or D.EVENINGS)) end
 	local p = st.player
 	if p then
 		p.height = p.height or 69
@@ -141,6 +141,7 @@ function M.migrate()
 		p.field = p.field or 1
 		p.ambition = p.ambition or "top"
 		p.hobbies = p.hobbies or {}
+		p.kids = p.kids or {}
 	end
 end
 
@@ -176,10 +177,29 @@ function M.spend(n)
 end
 
 function M.can_act(n) return not st.over and M.slots_left() >= (n or 1) end
--- evenings: for dates and her, apart from the day's slots
-function M.evenings_left() return st.evenings or D.EVENINGS end
-function M.can_evening(n) return not st.over and M.evenings_left() >= (n or 1) end
-function M.spend_evening(n) st.evenings = math.max(0, M.evenings_left() - (n or 1)) end
+-- evenings: for dates and her, apart from the day's slots. There's no cap (0.4.0): the first
+-- four a season are easy; every one after that is a late night that costs sleep, stress and work.
+function M.evenings_used() return st.ev_used or 0 end
+function M.easy_left() return math.max(0, D.EVENINGS - M.evenings_used()) end
+function M.can_evening() return not st.over end
+function M.spend_evening(n)
+	local p = st.player
+	for _ = 1, (n or 1) do
+		st.ev_used = M.evenings_used() + 1
+		local k = st.ev_used - D.EVENINGS
+		if k > 0 then
+			M.gain("stress", 3 + k)                  -- each late night is harder than the last
+			p.perf = p.perf - 0.4                     -- you're useless at work the next day
+			if k >= 6 then M.gain("health", -1) end
+		end
+	end
+end
+-- what the next evening will cost you, for the screens
+function M.evening_note()
+	local left = M.easy_left()
+	if left > 0 then return left .. (left == 1 and " easy evening left" or " easy evenings left") end
+	return M.evenings_used() .. " evenings out · next one: +" .. (4 + M.evenings_used() - D.EVENINGS) .. " stress"
+end
 
 function M.do_action(id)
 	local a = D.ACTION[id]
@@ -244,6 +264,9 @@ function M.end_season()
 	M.gain("health", -1)
 	if p.age >= 35 then M.gain("looks", -1) end
 	M.gain("fame", -1)
+	-- late nights
+	local late = M.evenings_used() - D.EVENINGS
+	if late > 0 then table.insert(report, late .. (late == 1 and " late night" or " late nights") .. " this season. Work and sleep paid for it.") end
 	-- dating: time she wanted, her life, the app
 	if M.on_season then for _, line in ipairs(M.on_season(st) or {}) do table.insert(report, line) end end
 	-- appraisal at the end of the year
@@ -268,7 +291,12 @@ function M.end_season()
 	end
 	st.slot = 1
 	st.slots_this = slots
-	st.evenings = D.EVENINGS
+	st.ev_used = 0
+	-- debt hurts
+	if p.money < 0 then
+		M.gain("stress", 8); M.gain("rep", -2)
+		table.insert(report, "You're in debt (" .. M.money(p.money) .. "). It's weighing on you.")
+	end
 	if M.on_new_season then M.on_new_season(st) end
 	st.season_report = { title = D.SEASONS[st.season].name .. " " .. st.year, lines = report }
 	if p.age >= D.END_AGE and not st.endless then st.over = true end

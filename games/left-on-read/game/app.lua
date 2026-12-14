@@ -288,7 +288,7 @@ function M.header()
 		else ui.panel("bar", x, 104, sw, 10, used and vmath.vector4(1, 1, 1, 0.08) or vmath.vector4(1, 1, 1, 0.32)) end
 	end
 	local left = sim.slots_left()
-	ui.text(left .. " of " .. n .. " slots left · " .. sim.evenings_left() .. " free evenings", 28, 120, 372, { font = F.tiny, color = C.faint, fit = true })
+	ui.text(left .. " of " .. n .. " slots left · " .. sim.evening_note(), 28, 120, 372, { font = F.tiny, color = C.faint, fit = true })
 	-- money and stress
 	ui.text(sim.money(p.money), 410, 16, 168, { font = F.head, color = p.money < 0 and C.bad or C.money, align = "right", fit = true })
 	local sname, sk = sim.stress_state()
@@ -369,6 +369,13 @@ function M.tabbar(active)
 end
 
 -- after any action: the season report, then matches and toasts
+-- before a night in: with or without protection
+function M.protect_then(id, fn)
+	M.popup({ title = "Protection?", photo = { id, "n1" },
+		text = "Without it there's a real chance she gets pregnant. Some women won't go without it.",
+		buttons = { { "With protection", function() fn(true) end }, { "Without", function() fn(false) end, style = "secondary" }, { "Cancel", nil, style = "secondary" } } })
+end
+
 function M.after()
 	local st = sim.state()
 	M.save()
@@ -415,7 +422,9 @@ end
 
 M.HELP = {
 	{ "Your goal", "Live your twenties and thirties in Delhi. Build a career, look after yourself, and find what you want from love: a string of flings, something steady, or the one. The game ends at 50, or whenever you choose to end your story." },
-	{ "Time", "A year has six seasons. Each season has eight day slots and four free evenings. Working, the gym, reading or a night out with friends take a slot; dates and nights with her take an evening (a weekend getaway takes two). Swiping and texting are free. Unused evenings don't carry over. When the slots run out, the season ends: you're paid, rent goes out, and your work is rated." },
+	{ "Time", "A year has six seasons. Each season has eight day slots. Working, the gym, reading or a night out with friends take a slot. Evenings are for her: dates, nights in, long talks and meeting her people. There's no limit on evenings, but only the first four a season are easy; every late night after that adds stress and hurts your work. Swiping and texting are free. When the slots run out, the season ends: you're paid, rent goes out, and your work is rated." },
+	{ "Risks", "Nights without protection can mean a pregnancy, and what happens next is her call as much as yours. Gifts drain your account and mean less the more you give. A woman who wants something real won't stay happy with nights and no dates. Debt and children both cost you every season." },
+	{ "She reaches out", "Once she's comfortable, she starts things herself: come over, a hint about a gift, a long talk, a date somewhere she likes. It depends on who she is. Answer on her notes. Saying no costs a little; ignoring her costs more." },
 	{ "Stress", "Work, chasing promotions, chasing media and juggling women raise stress. Netflix, reading, the gym, good dates and nights together bring it down. Above 70, dates go worse, work slows and your health slips. Above 90 you burn out and lose slots." },
 	{ "Work", "Earn work points each season (Work: 1, Hustle late: 2). Five or more is a strong season. Strong years and a good mind, charm and looks get you promoted at the end of the year (Wedding season)." },
 	{ "The app", "You get eight swipes a season. Her profile shows her age, work, three prompts, three photos and what she says she wants. About a third of profiles lie: a bold profile can hide a sweet, shy woman, and the other way round. Photos don't lie, and every lying profile keeps one honest answer. Tap a card to see her whole profile." },
@@ -423,7 +432,7 @@ M.HELP = {
 	{ "Chatting", "Reply in one of five tones: warm, witty, flirty, curious or direct. Each woman likes some tones and dislikes others. Her replies take time (slots), depending on how interested she is and how busy she is. Leave her waiting too long and she goes cold. After a few good exchanges you can ask her out, or she'll ask you." },
 	{ "Her notes", "Every strong reaction teaches you something about who she really is. Her notes page keeps your read on her, what she lets slip about what she wants, and the date spots she loved or hated." },
 	{ "Dates", "Pick a venue: movies, cheap eats, fine dining, a long drive, a picnic or a weekend getaway. Then handle a few moments. How it goes depends on her, the venue, your choices, your looks and charm, and your stress. When she's ready is her own clock, not her type." },
-	{ "Relationships", "Talking, dating, exclusive. Women you're dating want a date every season; exclusive partners want two. See more than one woman while you're exclusive and she may find out: she might leave quietly, call you out online, tell the others, or stay because she's in too deep. Women have their own lives: they get busy, move cities, or meet someone else." },
+	{ "Relationships", "Talking, dating, exclusive. Women you're dating want an evening every season; exclusive partners want two. See more than one woman while you're exclusive and she may find out: she might leave quietly, call you out online, tell the others, or stay because she's in too deep. Women have their own lives: they get busy, move cities, or meet someone else." },
 	{ "Photos", "Each woman has six public photos and four private ones. The private ones unlock as things grow between you. Tap any photo to view it full screen; tap again to zoom, and drag to look around." },
 }
 

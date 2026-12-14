@@ -37,6 +37,22 @@ ok, t = love.deep_talk(wid); print("talk", ok, t)
 ok, t = love.gift(wid, "flowers"); print("gift", ok, t)
 ok, t = love.answer_ask(wid, true); print("ask", ok, t, love.stage_name(h))
 ok, t = love.define(wid, "livein"); print("livein", ok, t, love.stage_name(h))
+-- 0.4.0: she reaches out; her news; the protection choice
+ui.vscrolls["her_" .. wid].off = 0
+h.ask = nil
+h.inv = { k = "come", from = sim.sidx() }; h.inv.t = love.invite_line(love.w(wid), h.inv)
+app.go("her", { id = wid }); shot("her_invite")
+app.go("chat", { id = wid }); shot("chat_invite")
+h.inv = nil; h.ask = "preg"
+app.go("her", { id = wid }); shot("her_preg")
+h.ask = nil
+app.go("her", { id = wid }); app.protect_then(wid, function() end); shot("protect")
+app.close_popup()
+h.inv = { k = "date", from = sim.sidx(), v = "drive" }; h.inv.t = love.invite_line(love.w(wid), h.inv)
+print("date invite", h.inv.t)
+love.answer_invite(wid, true)
+app.go("date_pick", { id = wid, back = "her" }); shot("date_pick")
+ok, t = love.preg_decide(wid, "in"); print("preg in", ok, t, love.stage_name(h))
 app.go("viewer", { id = wid, slot = "b1", back = "her", args = { id = wid } }); shot("viewer")
 app.go("chats"); shot("chats")
 app.go("people"); shot("people")

@@ -529,14 +529,16 @@ function M.start_date(id, vid)
 	for _, x in ipairs(L.VENUES) do if x.id == vid then v = x end end
 	local p = s.player
 	if p.money < v.cost then return nil, "You can't afford that." end
-	if not sim.can_evening(v.slots) then return nil, "No free evenings left this season." end
 	p.money = p.money - v.cost
+	local bonus = 0
+	if h.want_venue == vid then bonus = 3 end         -- the place she asked for
+	h.want_venue = nil
 	local beats = {}
 	local idx = {}
 	for i = 1, #L.BEATS - 1 do idx[i] = i end
 	sim.shuffle(idx)
 	beats = { idx[1], idx[2], #L.BEATS }      -- two moments, then the doorstep
-	return { id = id, venue = v, beats = beats, step = 1, score = M.venue_taste(w, vid) * 1.2, picks = {} }
+	return { id = id, venue = v, beats = beats, step = 1, score = M.venue_taste(w, vid) * 1.2 + bonus, picks = {} }
 end
 
 function M.date_pick(date, tone)
@@ -562,6 +564,7 @@ function M.finish_date(date)
 	sim.gain("stress", ({ great = -8, good = -5, meh = 0, bad = 4 })[res])
 	h.dates = h.dates + 1
 	h.dates_season = (h.dates_season or 0) + 1
+	h.real_s = (h.real_s or 0) + 1
 	-- her venue: your notes learn what she thought of it
 	local vt = M.venue_taste(w, date.venue.id)
 	h.venues = h.venues or {}
@@ -637,6 +640,11 @@ function M.ask_exclusive(id)
 end
 
 ------------------------------------------------------------------ part 3: together
+-- she's waiting on an answer from you
+function M.waiting(id)
+	local h = M.h(id)
+	return h and (h.ask == "preg" or ((h.ask or h.inv) and M.together(id)))
+end
 function M.together(id)
 	local h = M.h(id)
 	return h and (h.stage == "dating" or h.stage == "exclusive")
@@ -645,36 +653,84 @@ local function voice(w) return w.traits[1] end
 local function with_her(h) h.dates_season = (h.dates_season or 0) + 1 end
 local function light(w) return LIGHT[w.wants] or w.wants == "unsure" end
 
--- invite her over. Asking costs nothing; a yes takes an evening
-function M.hookup(id)
+-- protection (0.4.0): who insists on it, and the odds without it
+local function insists(w, h)
+	local r = M.rel(h)
+	if r == "livein" or r == "engaged" or r == "married" then return false end
+	if W.has(w, "WILD") or W.has(w, "SEDUCTIVE") then return false end
+	if W.has(w, "SHY") or W.has(w, "HOMELY") or W.has(w, "NERDY") or W.has(w, "DRIVEN") or SERIOUS[w.wants] then
+		return not (h.affection >= 90 and chance(0.3))
+	end
+	return chance(0.4)
+end
+function M.preg_odds(w, protect)
+	if protect then return 0.003 end
+	local a = M.age(w)
+	return a <= 30 and 0.04 or (a <= 35 and 0.03 or (a <= 40 and 0.02 or 0.008))
+end
+
+local function tail(extra) return #extra > 0 and ("\n\n" .. table.concat(extra, "\n\n")) or "" end
+
+-- a night together: each one this season means a little less than the last
+local function night(w, h, protect)
+	local s = st()
+	h.nights = (h.nights or 0) + 1
+	h.nights_s = (h.nights_s or 0) + 1
+	sim.spend_evening(1); with_her(h)
+	local k = 1 / (1 + 0.5 * (h.nights_s - 1))
+	sim.gain("stress", -math.floor(12 * k + 0.5))
+	h.affection = clamp(h.affection + math.floor((light(w) and 6 or 3) * k + 0.5), 0, 100)
+	if not protect and (W.has(w, "WILD") or W.has(w, "SEDUCTIVE")) then h.affection = clamp(h.affection + 1, 0, 100) end
+	local extra = {}
+	-- a woman who wants something real, getting nights and never dates
+	if SERIOUS[w.wants] and not COMMITTED[M.rel(h)] and h.nights_s >= 3 and (h.real_s or 0) == 0 then
+		h.affection = clamp(h.affection - 8, 0, 100)
+		table.insert(extra, pick(L.USED))
+		note(h, "She's starting to feel like a booty call.")
+	end
+	if not h.preg and not s.janta and chance(M.preg_odds(w, protect)) then
+		h.preg = { tell = sim.sidx() + 1 }
+	end
+	return extra
+end
+
+-- invite her over. Asking costs nothing; a yes takes an evening. invited: she asked you
+function M.hookup(id, protect, invited)
 	local s, w, h = st(), W.by_id[id], M.h(id)
 	if s.janta then return false, "Not in this version." end
-	if not sim.can_evening(1) then return false, "No free evenings left this season." end
+	if protect == nil then protect = true end
+	local yes, first
 	if not h.intimate then
-		if h.dates >= h.ready_after and h.affection >= 45 then
-			h.intimate = true
-			h.nights = (h.nights or 0) + 1
-			sim.spend_evening(1); with_her(h)
-			sim.gain("stress", -15)
-			h.affection = clamp(h.affection + 6, 0, 100)
-			local un = not h.unlocked.l2
-			h.unlocked.l2 = true
-			return true, pick(L.HOOK_YES[voice(w)]) .. "\n\n" .. pick(L.NIGHT), un and "l2"
+		yes = invited or (h.dates >= h.ready_after and h.affection >= 45)
+		first = yes
+		if not yes then
+			local early = h.dates < 2 and (W.has(w, "SHY") or W.has(w, "HOMELY") or W.has(w, "SWEET"))
+			h.affection = clamp(h.affection - (early and 8 or 3), 0, 100)
+			return false, pick(L.HOOK_NO[voice(w)])
 		end
-		local early = h.dates < 2 and (W.has(w, "SHY") or W.has(w, "HOMELY") or W.has(w, "SWEET"))
-		h.affection = clamp(h.affection - (early and 8 or 3), 0, 100)
-		return false, pick(L.HOOK_NO[voice(w)])
+	else
+		local p = h.affection / 100 + 0.25 + (light(w) and 0.2 or 0) + ((M.rel(h) == "fwb" or M.rel(h) == "casual") and 0.15 or 0)
+		if h.busy then p = p - 0.25 end
+		if (h.nights_s or 0) >= 3 then p = p - 0.08 * ((h.nights_s or 0) - 2) end      -- even she needs a night off
+		yes = invited or chance(clamp(p, 0.1, 0.95))
+		if not yes then return false, pick(L.HOOK_NO[voice(w)]) end
 	end
-	local p = h.affection / 100 + 0.25 + (light(w) and 0.2 or 0) + ((M.rel(h) == "fwb" or M.rel(h) == "casual") and 0.15 or 0)
-	if h.busy then p = p - 0.25 end
-	if chance(clamp(p, 0.1, 0.95)) then
-		h.nights = (h.nights or 0) + 1
-		sim.spend_evening(1); with_her(h)
-		sim.gain("stress", -12)
-		h.affection = clamp(h.affection + (light(w) and 6 or 3), 0, 100)
-		return true, pick(L.HOOK_YES[voice(w)]) .. "\n\n" .. pick(L.HOOK_AFTER)
+	local pre = ""
+	if not protect and insists(w, h) then
+		protect = true
+		h.affection = clamp(h.affection - 2, 0, 100)
+		pre = pick(L.INSIST) .. "\n\n"
 	end
-	return false, pick(L.HOOK_NO[voice(w)])
+	if first then h.intimate = true end
+	local extra = night(w, h, protect)
+	if invited then h.affection = clamp(h.affection + 3, 0, 100) end
+	local open = invited and pick(L.COME_YES) or pick(L.HOOK_YES[voice(w)])
+	if first then
+		local un = not h.unlocked.l2
+		h.unlocked.l2 = true
+		return true, pre .. open .. "\n\n" .. pick(L.NIGHT) .. tail(extra), un and "l2"
+	end
+	return true, pre .. open .. "\n\n" .. pick(L.HOOK_AFTER) .. tail(extra)
 end
 
 function M.gift(id, gid)
@@ -690,18 +746,35 @@ function M.gift(id, gid)
 	local key = s.year * 10 + s.season
 	if h.gifts[gid] == key then d = math.floor(d / 2) end         -- the same gift twice in a season
 	h.gifts[gid] = key
+	-- the third gift this season lands softer than the first
+	if h.gift_key ~= key then h.gift_key, h.gift_n = key, 0 end
+	h.gift_n = h.gift_n + 1
+	if h.gift_n > 1 then d = math.floor(d / (1 + 0.5 * (h.gift_n - 1))) end
+	-- a sugar type gets used to it: small gifts stop counting
+	if w.sugar then
+		if g.cost * 12 < (h.spoilt or 0) then d = d - 5 end
+		h.spoilt = (h.spoilt or 0) + g.cost
+	end
+	if h.hinted then d = d + 3; h.hinted = nil end
 	h.affection = clamp(h.affection + d, 0, 100)
 	if h.ask == "gift" then h.ask = nil end
-	if d >= 10 then return true, pick(L.GIFT_LOVED) elseif d >= 4 then return true, pick(L.GIFT_FINE) end
-	return true, pick(L.GIFT_MEH)
+	local tailline = (h.gift_n >= 3 and not w.sugar) and ("\n\n" .. pick(L.GIFT_TOO_MANY)) or ""
+	if d >= 10 then return true, pick(L.GIFT_LOVED) .. tailline elseif d >= 4 then return true, pick(L.GIFT_FINE) .. tailline end
+	if w.sugar then return true, pick(L.GIFT_SPOILT) end
+	return true, pick(L.GIFT_MEH) .. tailline
 end
 
 -- a long talk: you learn something real about her
 function M.deep_talk(id)
 	local s, w, h = st(), W.by_id[id], M.h(id)
-	if not sim.can_evening(1) then return false, "No free evenings left this season." end
 	sim.spend_evening(1); with_her(h)
-	h.affection = clamp(h.affection + 5, 0, 100)
+	h.talk_s = (h.talk_s or 0) + 1
+	-- some women only want so many heart-to-hearts in a season
+	if h.talk_s >= 4 and (W.has(w, "WILD") or W.has(w, "BOLD")) then
+		h.affection = clamp(h.affection - 2, 0, 100)
+		return false, pick(L.TALK_TOO_MUCH)
+	end
+	h.affection = clamp(h.affection + (h.talk_s <= 2 and 5 or 2), 0, 100)
 	sim.gain("stress", -4)
 	if not h.want_known then
 		h.want_known = true
@@ -718,15 +791,19 @@ function M.deep_talk(id)
 	h.story = h.story or {}
 	local t = w.traits[(#h.story % 2) + 1]
 	local line = L.DEEP[t][(#h.story >= 2 and 2 or 1)]
-	if not h.story[line] then h.story[line] = true; table.insert(h.story, line); note(h, line) end
-	return true, line
+	if not h.story[line] then h.story[line] = true; table.insert(h.story, line); note(h, line); return true, line end
+	return true, pick(L.TALK_AGAIN)
 end
 
 function M.meet_friends(id)
 	local s, w, h = st(), W.by_id[id], M.h(id)
-	if not sim.can_evening(1) then return false, "No free evenings left this season." end
 	sim.spend_evening(1); with_her(h)
 	h.met_friends = true
+	if h.friends_s then
+		h.affection = clamp(h.affection + 1, 0, 100)
+		return true, "Another night out with her friends. Fun, but nothing new."
+	end
+	h.friends_s = true
 	local p = s.player
 	if (p.stats.charisma + p.stats.looks) / 2 + rnd(-20, 20) >= 52 then
 		h.affection = clamp(h.affection + 7, 0, 100)
@@ -737,13 +814,165 @@ function M.meet_friends(id)
 	return false, pick(L.FRIENDS_BAD)
 end
 
+------------------------------------------------------------------ she reaches out (0.4.0)
+-- once she's comfortable, she starts things: come over, a hint for a gift, a long talk, a date
+local INV_W = {
+	come = { SEDUCTIVE = 0.10, WILD = 0.10, BOLD = 0.07, WITTY = 0.03, _ = 0.02 },
+	gift = { SEDUCTIVE = 0.03, DRIVEN = 0.02, _ = 0.0 },
+	talk = { SHY = 0.06, SWEET = 0.06, NERDY = 0.05, HOMELY = 0.05, _ = 0.015 },
+	date = { WITTY = 0.05, WILD = 0.05, BOLD = 0.05, DRIVEN = 0.03, _ = 0.02 },
+}
+local function inv_weight(w, h, k)
+	local t = INV_W[k]
+	local p = 0
+	for _, tr in ipairs(w.traits) do p = math.max(p, t[tr] or t._) end
+	if k == "come" then
+		if not h.intimate or st().janta then return 0 end
+		local r = M.rel(h)
+		if r == "fwb" or r == "casual" then p = p + 0.06 end
+	elseif k == "gift" and w.sugar then
+		p = p + 0.08 + math.min(0.08, (h.spoilt or 0) / 2000000)     -- the more you spoil her, the more she hints
+	end
+	return p * clamp(h.affection / 75, 0.5, 1.4)
+end
+
+function M.invite_line(w, inv)
+	local set = L.INVITE[inv.k][voice(w)] or L.INVITE[inv.k]._
+	local line = pick(set)
+	if inv.v then
+		for _, v in ipairs(L.VENUES) do if v.id == inv.v then line = line:gsub("%%s", L.VENUE_ASK[v.id]) end end
+	end
+	return line
+end
+
+function M.invites(s)
+	for _, w in ipairs(W.list) do
+		local h = s.her[w.id]
+		if (h.stage == "dating" or h.stage == "exclusive") and not h.inv and not h.ask and not h.busy
+			and h.affection >= 55 and h.dates >= 2 and (h.inv_n or 0) < 3 then
+			for _, k in ipairs(sim.shuffle({ "come", "gift", "talk", "date" })) do
+				if chance(inv_weight(w, h, k)) then
+					local inv = { k = k, from = sim.sidx() }
+					if k == "date" then
+						local best, bv = nil, -99
+						for _, v in ipairs(L.VENUES) do
+							local t = M.venue_taste(w, v.id) + math.random()
+							if t > bv then best, bv = v.id, t end
+						end
+						inv.v = best
+					end
+					inv.t = M.invite_line(w, inv)
+					h.inv = inv
+					h.inv_n = (h.inv_n or 0) + 1
+					M.notify(w, inv.t)
+					break
+				end
+			end
+		end
+	end
+end
+
+-- your answer. For a gift or a date, the screen takes you on to pick one
+function M.answer_invite(id, yes, protect)
+	local w, h = W.by_id[id], M.h(id)
+	local inv = h.inv
+	h.inv = nil
+	if not inv then return false, "" end
+	if not yes then
+		local by = 3
+		if inv.k == "talk" and (W.has(w, "SHY") or W.has(w, "SWEET")) then by = 5 end
+		if inv.k == "come" and W.has(w, "SEDUCTIVE") then by = 4 end
+		h.affection = clamp(h.affection - by, 0, 100)
+		return false, pick(L.INVITE_NO[inv.k])
+	end
+	if inv.k == "come" then return M.hookup(id, protect, true)
+	elseif inv.k == "talk" then
+		local ok, t = M.deep_talk(id)
+		if ok then h.affection = clamp(h.affection + 3, 0, 100) end
+		return ok, t
+	elseif inv.k == "gift" then h.hinted = true; return true
+	elseif inv.k == "date" then
+		h.affection = clamp(h.affection + 2, 0, 100)
+		h.want_venue = inv.v
+		return true
+	end
+end
+
+------------------------------------------------------------------ pregnancy (0.4.0)
+local function add_kid(w, born, home)
+	local p = st().player
+	p.kids = p.kids or {}
+	table.insert(p.kids, { mom = w.id, born = born, home = home })
+end
+
+-- what she decides, and what your answer did. ans: "in", "support", "no", "silent", or nil if she's gone
+function M.preg_decide(id, ans)
+	local w, h = W.by_id[id], M.h(id)
+	h.preg = nil
+	if h.ask == "preg" then h.ask = nil end
+	sim.gain("stress", 10)
+	if w.status == "married" then
+		h.stage = "gone"
+		h.why = "She's pregnant, and she's staying with her husband. She ended things."
+		h.back = sim.sidx() + 18
+		sim.log(w.first .. ": " .. h.why)
+		return false, L.PREG.married
+	end
+	local keep = (SERIOUS[w.wants] or W.has(w, "HOMELY")) and 0.9 or (light(w) and 0.35 or 0.55)
+	if ans == "in" then keep = keep + 0.15 end
+	local born = sim.sidx() + 4
+	if chance(keep) then
+		if ans == "in" then
+			h.affection = clamp(h.affection + 12, 0, 100)
+			add_kid(w, born, true)
+			sim.log(w.first .. " is pregnant. You're in it together.")
+			if M.rel(h) ~= "married" then
+				h.stage = "exclusive"; h.rel = "engaged"; h.unlocked.l4 = true
+				return true, L.PREG.keep_in .. " The wedding is this Wedding season."
+			end
+			return true, L.PREG.keep_in
+		elseif ans == "support" then
+			h.affection = clamp(h.affection + (SERIOUS[w.wants] and -8 or 3), 0, 100)
+			add_kid(w, born, COMMITTED[M.rel(h)] or false)
+			sim.log(w.first .. " is having your baby.")
+			return true, SERIOUS[w.wants] and L.PREG.keep_support_hurt or L.PREG.keep_support
+		end
+		-- no, silence, or she'd already gone: she does it without you, and you pay
+		add_kid(w, born, false)
+		local line = ans == nil and L.PREG.keep_gone or (ans == "silent" and L.PREG.keep_silent or L.PREG.keep_no)
+		if h.stage ~= "gone" then
+			h.stage = "gone"; h.why = "She's having your baby, without you."
+			h.back = sim.sidx() + 18
+		end
+		sim.gain("rep", -6)
+		if W.has(w, "BOLD") or W.has(w, "WILD") then
+			sim.gain("rep", -6); sim.gain("fame", 1)
+			line = line .. " She didn't keep quiet about it, either."
+		end
+		sim.log(w.first .. " is having your baby. You'll pay support.")
+		return false, line
+	end
+	-- her decision not to continue
+	if ans == "in" then h.affection = clamp(h.affection + 3, 0, 100); return true, L.PREG.not_in
+	elseif ans == "support" then h.affection = clamp(h.affection + 6, 0, 100); return true, L.PREG.not_support
+	elseif ans == nil then return true, L.PREG.not_gone end
+	h.affection = clamp(h.affection - 8, 0, 100)
+	return false, L.PREG.not_no
+end
+
+M.CHILD_HOME, M.CHILD_SUPPORT = 50000, 30000
+function M.kids_born()
+	local n = 0
+	for _, k in ipairs(st().player.kids or {}) do if k.born <= sim.sidx() then n = n + 1 end end
+	return n
+end
+
 function M.meet_family(id)
 	local s, w, h = st(), W.by_id[id], M.h(id)
 	if h.affection < 70 or h.stage ~= "exclusive" then
 		h.affection = clamp(h.affection - 2, 0, 100)
 		return false, L.FAMILY_EARLY
 	end
-	if not sim.can_evening(1) then return false, "No free evenings left this season." end
 	sim.spend_evening(1); with_her(h)
 	h.met_family = true
 	local p = s.player
@@ -786,7 +1015,7 @@ end
 
 function M.define(id, what)
 	local s, w, h = st(), W.by_id[id], M.h(id)
-	if h.ask then h.ask = nil end
+	if h.ask and h.ask ~= "preg" then h.ask = nil end
 	if what == "casual" then
 		if SERIOUS[w.wants] and h.affection >= 50 then hurt(w, h, 12, "She wanted more than casual. She left."); return false, L.DEFINE.casual_hurt end
 		h.rel = "casual"; h.stage = "dating"
@@ -886,7 +1115,10 @@ function M.her_asks(s)
 			-- you never answered
 			local was = h.ask
 			h.ask = nil
-			if was ~= "gift" then hurt(w, h, 12, "She asked where it was going and you never answered. She left.") end
+			if was == "preg" then
+				local _, line = M.preg_decide(w.id, "silent")
+				M.notify(w, line)
+			elseif was ~= "gift" then hurt(w, h, 12, "She asked where it was going and you never answered. She left.") end
 		end
 		if not h.ask and (h.stage == "dating" or h.stage == "exclusive") then
 			local r = M.rel(h)
@@ -894,7 +1126,7 @@ function M.her_asks(s)
 			if (r == "dating" or r == "casual") and SERIOUS[w.wants] and h.dates >= 4 and h.affection >= 60 and chance(0.35 * chaos) then want = "exclusive"
 			elseif r == "exclusive" and SERIOUS[w.wants] and h.dates >= 8 and h.affection >= 85 and chance(0.25 * chaos) then want = "livein"
 			elseif r == "livein" and (w.wants == "marriage" or W.has(w, "HOMELY")) and h.affection >= 88 and chance(0.25 * chaos) then want = "propose"
-			elseif w.sugar and chance(0.3 * chaos) then want = "gift" end
+			end
 			if want then
 				h.ask, h.ask_from = want, sim.sidx()
 				M.notify(w, L.HER_ASK[want])
@@ -929,6 +1161,26 @@ function M.season_end(s)
 			end
 			h.dates_season = 0
 		end
+		if h.inv then
+			h.affection = clamp(h.affection - 5, 0, 100)
+			table.insert(out, w.first .. " messaged you and never heard back.")
+			h.inv = nil
+		end
+		h.nights_s, h.talk_s, h.friends_s, h.real_s, h.inv_n = 0, 0, nil, 0, 0
+	end
+	-- children
+	local p, cost = s.player, 0
+	for _, k in ipairs(p.kids or {}) do
+		if k.born <= sim.sidx() then
+			local hm = s.her[k.mom]
+			local r = M.rel(hm)
+			local home = hm.stage == "exclusive" and (r == "married" or r == "livein" or r == "engaged")
+			cost = cost + (home and M.CHILD_HOME or M.CHILD_SUPPORT)
+		end
+	end
+	if cost > 0 then
+		p.money = p.money - cost
+		table.insert(out, "Your " .. (M.kids_born() == 1 and "child" or "children") .. ": " .. sim.money(cost) .. " this season.")
 	end
 	if n > 2 then
 		sim.gain("stress", (n - 2) * 3)
@@ -1025,6 +1277,29 @@ function M.season_start(s)
 			h.back = sim.sidx() + rnd(2, 4)    -- took a break from the app
 		end
 	end
+	for _, w in ipairs(W.list) do
+		local h = s.her[w.id]
+		if h.preg and not h.preg.told and h.preg.tell <= sim.sidx() then
+			h.preg.told = true
+			if (h.stage == "dating" or h.stage == "exclusive") and h.ask ~= "preg" then
+				h.ask, h.ask_from = "preg", sim.sidx()
+				h.inv = nil
+				M.notify(w, L.HER_ASK.preg)
+			else
+				local _, line = M.preg_decide(w.id, nil)
+				M.notify(w, line)
+				sim.toast(w.first .. " has news. Check her notes.", "love")
+			end
+		end
+	end
+	for _, k in ipairs(s.player.kids or {}) do
+		if k.born == sim.sidx() then
+			local w = W.by_id[k.mom]
+			sim.toast("A baby! " .. w.first .. " gave birth.", "love")
+			sim.log("Your baby was born. " .. w.first .. " is the mother.")
+			M.notify(w, "Say hello to your baby.")
+		end
+	end
 	M.her_asks(s)
 	M.build_deck(s)
 end
@@ -1069,7 +1344,7 @@ end
 
 -- hook into the clock
 sim.on_new = function(s) s.pending_matches = {}; M.init_women(s) end
-sim.on_tick = function(s) M.tick(s) end
+sim.on_tick = function(s) M.tick(s); M.invites(s) end
 sim.on_season = function(s) return M.season_end(s) end
 sim.on_new_season = function(s) M.season_start(s) end
 

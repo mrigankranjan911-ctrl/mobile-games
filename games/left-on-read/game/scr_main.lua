@@ -318,6 +318,7 @@ app.screens.ending = function()
 	elseif dating >= 2 then verdict = "The city's most eligible bachelor. Plenty of company, nobody to come home to."
 	elseif p.stress >= 75 then verdict = "Burnt out and alone. The job took everything."
 	else verdict = "A quiet ending. The app is still on your phone." end
+	if love.kids_born() > 0 and not wife then verdict = verdict .. " And " .. (love.kids_born() == 1 and "a child" or "children") .. " who call you Papa." end
 	ui.card(24, 180, 672, 520)
 	ui.text(verdict, 56, 210, 608, { font = F.head })
 	local y = 380
@@ -326,6 +327,7 @@ app.screens.ending = function()
 	y = app.kv("Money", sim.money(p.money), y, C.money, 56, 608)
 	y = app.kv("Women you dated", tostring(loved), y, C.love, 56, 608)
 	y = app.kv("Reputation", tostring(math.floor(p.stats.rep)), y, nil, 56, 608)
+	if love.kids_born() > 0 then y = app.kv("Children", tostring(love.kids_born()), y, C.love, 56, 608) end
 	ui.button("Keep playing", 60, 960, 600, 84, function()
 		if st.over then st.over = false; st.endless = true end
 		app.go("life")
