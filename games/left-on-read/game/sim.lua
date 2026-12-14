@@ -177,28 +177,14 @@ function M.spend(n)
 end
 
 function M.can_act(n) return not st.over and M.slots_left() >= (n or 1) end
--- evenings: for dates and her, apart from the day's slots. There's no cap (0.4.0): the first
--- four a season are easy; every one after that is a late night that costs sleep, stress and work.
+-- evenings: for dates and her, apart from the day's slots. No cap and, for now, no cost of
+-- their own (0.4.1, owner's call): the risks are in what you do with them.
 function M.evenings_used() return st.ev_used or 0 end
-function M.easy_left() return math.max(0, D.EVENINGS - M.evenings_used()) end
 function M.can_evening() return not st.over end
-function M.spend_evening(n)
-	local p = st.player
-	for _ = 1, (n or 1) do
-		st.ev_used = M.evenings_used() + 1
-		local k = st.ev_used - D.EVENINGS
-		if k > 0 then
-			M.gain("stress", 3 + k)                  -- each late night is harder than the last
-			p.perf = p.perf - 0.4                     -- you're useless at work the next day
-			if k >= 6 then M.gain("health", -1) end
-		end
-	end
-end
--- what the next evening will cost you, for the screens
+function M.spend_evening(n) st.ev_used = M.evenings_used() + (n or 1) end
 function M.evening_note()
-	local left = M.easy_left()
-	if left > 0 then return left .. (left == 1 and " easy evening left" or " easy evenings left") end
-	return M.evenings_used() .. " evenings out · next one: +" .. (4 + M.evenings_used() - D.EVENINGS) .. " stress"
+	local n = M.evenings_used()
+	return n .. (n == 1 and " evening out" or " evenings out")
 end
 
 function M.do_action(id)
@@ -264,9 +250,6 @@ function M.end_season()
 	M.gain("health", -1)
 	if p.age >= 35 then M.gain("looks", -1) end
 	M.gain("fame", -1)
-	-- late nights
-	local late = M.evenings_used() - D.EVENINGS
-	if late > 0 then table.insert(report, late .. (late == 1 and " late night" or " late nights") .. " this season. Work and sleep paid for it.") end
 	-- dating: time she wanted, her life, the app
 	if M.on_season then for _, line in ipairs(M.on_season(st) or {}) do table.insert(report, line) end end
 	-- appraisal at the end of the year

@@ -29,7 +29,7 @@ app.screens.life = function()
 	local r = sim.rating(p.perf)
 	ui.card(24, y, 672, 86)
 	ui.text("Work this season", 48, y + 14, 360, { font = F.small, color = C.dim })
-	ui.text(sim.RATING_NAME[r] .. " (" .. string.format("%g", p.perf) .. " points)", 48, y + 46, 400, { font = F.bold, color = r >= 4 and C.good or (r <= 2 and C.warn or C.text), fit = true })
+	ui.text(sim.RATING_NAME[r] .. " (" .. string.format("%g", math.floor(p.perf * 10 + 0.5) / 10) .. " points)", 48, y + 46, 400, { font = F.bold, color = r >= 4 and C.good or (r <= 2 and C.warn or C.text), fit = true })
 	ui.text("5+ is a strong season", 440, y + 46, 230, { font = F.tiny, color = C.faint, align = "right" })
 	y = y + 102
 	-- the eight things you can do

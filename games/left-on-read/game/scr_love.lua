@@ -478,7 +478,7 @@ app.screens.her = function(args)
 			ui.button(a[1], 24 + c * 340, y + r * 84, 332, 72, a[3], { style = "card", icon = a[2], font = F.small })
 		end
 		y = y + math.ceil(#shown / 2) * 84 + 6
-		local note = "No limit on evenings. The first " .. D.EVENINGS .. " a season are easy; every late night after that adds stress and hurts your work. Gifts cost only money."
+		local note = "No limit on evenings. Gifts cost only money."
 		ui.text(note, 32, y, 656, { font = F.tiny, color = C.faint })
 		y = y + ui.text_height(note, 656, F.tiny) + 16
 	end
