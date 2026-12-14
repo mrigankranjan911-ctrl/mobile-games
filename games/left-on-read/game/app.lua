@@ -216,8 +216,8 @@ function M.photo(id, slot, x, y, w, h, opts)
 	local fid = love.photo_id(id, slot)
 	local t = ui.photo_tex(fid)
 	-- a public photo that hasn't arrived yet: show another of her public photos rather than a blank
-	if not t and slot:sub(1, 1) ~= "l" and not opts.exact then
-		for _, alt in ipairs({ "n1", "n3", "b1", "n2", "b3", "b2" }) do
+	if not t and not love.UNLOCK[slot] and not opts.exact then
+		for _, alt in ipairs({ "p1", "p2", "p3" }) do
 			t = ui.photo_tex(love.photo_id(id, alt))
 			if t then break end
 		end
@@ -245,7 +245,7 @@ end
 -- a round face (her first photo, or another slot)
 function M.face(id, x, y, size, opts)
 	opts = opts or {}
-	M.photo(id, opts.slot or "n1", x, y, size, size, { no_label = true, fy = 0.3 })
+	M.photo(id, opts.slot or "p1", x, y, size, size, { no_label = true, fy = 0.3 })
 	local m = ui.box(x - 1, y - 1, size + 2, size + 2, opts.bg or C.card)
 	local mt = ui.ui_tex(opts.circle == false and "pmask" or "pmask_circle")
 	if mt then
@@ -371,13 +371,21 @@ end
 -- after any action: the season report, then matches and toasts
 -- before a night in: with or without protection
 function M.protect_then(id, fn)
-	M.popup({ title = "Protection?", photo = { id, "n1" },
+	M.popup({ title = "Protection?", photo = { id, "p1" },
 		text = "Without it there's a real chance she gets pregnant. Some women won't go without it.",
 		buttons = { { "With protection", function() fn(true) end }, { "Without", function() fn(false) end, style = "secondary" }, { "Cancel", nil, style = "secondary" } } })
 end
 
 function M.after()
 	local st = sim.state()
+	-- private photos she's just sent you
+	local fresh = love.fresh_unlocks()
+	if st.quiet_unlocks then st.quiet_unlocks = nil; fresh = {} end
+	for _, u in ipairs(fresh) do
+		local w = W.by_id[u.id]
+		M.popup({ title = w.first .. " sent you a photo", text = "Just for you. (" .. love.UNLOCK[u.slot][3] .. ")", photo = { u.id, u.slot }, mood = "love",
+			buttons = { { "See it", function() M.go("viewer", { id = u.id, slot = u.slot, back = "her", args = { id = u.id } }) end }, { "Later", nil, style = "secondary" } } })
+	end
 	M.save()
 	if st.over then M.go("ending") return end
 	if st.season_report then
@@ -433,7 +441,7 @@ M.HELP = {
 	{ "Her notes", "Every strong reaction teaches you something about who she really is. Her notes page keeps your read on her, what she lets slip about what she wants, and the date spots she loved or hated." },
 	{ "Dates", "Pick a venue: movies, cheap eats, fine dining, a long drive, a picnic or a weekend getaway. Then handle a few moments. How it goes depends on her, the venue, your choices, your looks and charm, and your stress. When she's ready is her own clock, not her type." },
 	{ "Relationships", "Talking, dating, exclusive. Women you're dating want an evening every season; exclusive partners want two. See more than one woman while you're exclusive and she may find out: she might leave quietly, call you out online, tell the others, or stay because she's in too deep. Women have their own lives: they get busy, move cities, or meet someone else." },
-	{ "Photos", "Each woman has six public photos and four private ones. The private ones unlock as things grow between you. Tap any photo to view it full screen; tap again to zoom, and drag to look around." },
+	{ "Photos", "Each woman has three profile photos and five private ones she sends you as things grow: after your first good date, your first night, when you make it official, your fifth good date and your fifth night. Her photos say something about her, but not always the truth. Tap any photo to view it full screen; tap again to zoom, and drag to look around." },
 }
 
 return M

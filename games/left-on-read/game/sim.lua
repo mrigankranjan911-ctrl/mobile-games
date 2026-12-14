@@ -143,6 +143,17 @@ function M.migrate()
 		p.hobbies = p.hobbies or {}
 		p.kids = p.kids or {}
 	end
+	-- 0.5.0: eight photos, three public and five earned
+	if not st.v05 and st.her then
+		st.v05 = true
+		for _, h in pairs(st.her) do
+			if h.profile then h.profile.photos = { "p1", "p2", "p3" } end
+			if h.intimate and not h.nights then h.nights = 1 end
+			if (h.stage == "dating" or h.stage == "exclusive") and (h.rel or h.stage == "exclusive") then h.named = true end
+			h.seen_u = nil
+		end
+		st.quiet_unlocks = true      -- photos already earned arrive without a popup each
+	end
 end
 
 ------------------------------------------------------------------ stats

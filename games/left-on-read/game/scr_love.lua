@@ -22,7 +22,7 @@ end
 local function show_matches()
 	for _, id in ipairs(love.take_matches()) do
 		local w = W.by_id[id]
-		app.popup({ title = "It's a match!", photo = { id, "n1" }, mood = "match",
+		app.popup({ title = "It's a match!", photo = { id, "p1" }, mood = "match",
 			text = "You and " .. w.first .. " liked each other." .. (love.h(id).turn == "her" and " She might message first." or " Say hi before she forgets you."),
 			buttons = { { "Send a message", function() app.go("chat", { id = id }) end }, { "Keep swiping" } } })
 	end
@@ -349,23 +349,24 @@ app.screens.her = function(args)
 	ui.text(w.first .. " " .. w.last, 170, 32, 520, { font = F.head, fit = true })
 	local y0 = ui.vscroll_begin("her_" .. id, 0, 100, 720, 1180)
 	local y = y0 + 6
-	-- photos: six public, four private
+	-- photos: three on her profile, five she sends you
 	local slots = {}
 	for _, s in ipairs(love.PUBLIC) do table.insert(slots, s) end
 	for _, s in ipairs(love.LOCKED) do table.insert(slots, s) end
 	for i, s in ipairs(slots) do
-		local c, r = (i - 1) % 5, math.floor((i - 1) / 5)
-		local x, yy = 24 + c * 136, y + r * 168
+		local c, r = (i - 1) % 4, math.floor((i - 1) / 4)
+		local x, yy = 24 + c * 170, y + r * 218
 		if love.can_see(id, s) then
-			app.photo(id, s, x, yy, 128, 160, { no_label = true })
-			ui.hit(x, yy, 128, 160, function() app.go("viewer", { id = id, slot = s, back = "her", args = args }) end, "photo " .. s)
+			app.photo(id, s, x, yy, 162, 210, { no_label = true, fy = 0.25 })
+			ui.hit(x, yy, 162, 210, function() app.go("viewer", { id = id, slot = s, back = "her", args = args }) end, "photo " .. s)
 		else
-			ui.panel("card", x, yy, 128, 160, C.card2)
-			ui.icon("lock", x + 64, yy + 64, 40, C.faint)
-			ui.text(st.janta and w.group ~= "A" and h.unlocked[s] and "Hidden" or "Private", x, yy + 106, 128, { font = F.tiny, align = "center", color = C.faint })
+			ui.panel("card", x, yy, 162, 210, C.card2)
+			ui.icon("lock", x + 81, yy + 76, 40, C.faint)
+			local earned = love.earned(h, s)
+			ui.text(st.janta and w.group ~= "A" and earned and "Hidden" or love.UNLOCK[s][3], x + 8, yy + 128, 146, { font = F.tiny, align = "center", color = C.faint })
 		end
 	end
-	y = y + 2 * 168 + 10
+	y = y + 2 * 218 + 10
 	-- where things stand
 	local fname, fcol = feel(h)
 	ui.card(24, y, 672, 200)
@@ -390,8 +391,7 @@ app.screens.her = function(args)
 	local function result(ok, txt, unlock, title)
 		app.save()
 		local t = txt or ""
-		if unlock then t = t .. "\n\nShe shared a private photo with you." end
-		app.popup({ title = title, text = t, photo = { id, "n1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
+		app.popup({ title = title, text = t, photo = { id, "p1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
 		app.after()
 	end
 	local function ask_card(head, line, btns)
@@ -449,12 +449,12 @@ app.screens.her = function(args)
 			if h.ask == "gift" then love.answer_ask(id, true); app.go("gift", { id = id }) return end
 			local ok, txt = love.answer_ask(id, true)
 			app.save()
-			app.popup({ title = ok and "Yes" or "Not quite", text = txt, photo = { id, "n1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
+			app.popup({ title = ok and "Yes" or "Not quite", text = txt, photo = { id, "p1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
 		end, { style = "primary", font = F.small })
 		ui.button(h.ask == "gift" and "Not now" or "Not yet", 372, y + th + 60, 300, 56, function()
 			local ok, txt = love.answer_ask(id, false)
 			app.save()
-			app.popup({ title = w.first, text = txt, photo = { id, "n1" }, mood = "bad", buttons = { { "OK" } } })
+			app.popup({ title = w.first, text = txt, photo = { id, "p1" }, mood = "bad", buttons = { { "OK" } } })
 		end, { style = "secondary", font = F.small })
 		y = y + th + 146
 	end
@@ -560,7 +560,7 @@ app.screens.date = function(args)
 	local date = args.date
 	local w = W.by_id[date.id]
 	ui.background()
-	app.photo(date.id, "n1", 0, 0, 720, 580, { no_label = true })
+	app.photo(date.id, "p1", 0, 0, 720, 580, { no_label = true })
 	ui.img(ui.ui_tex("fade"), 0, 300, 720, 290, vmath.vector4(0.06, 0.03, 0.06, 1))
 	ui.text(date.venue.name .. " with " .. w.first, 32, 420, 656, { font = F.title, fit = true })
 	ui.text("Moment " .. math.min(date.step, 3) .. " of 3", 32, 490, 656, { font = F.small, color = C.dim })
@@ -578,11 +578,10 @@ app.screens.date = function(args)
 				app.go("her", { id = date.id, back = "chat" })
 				local text = r.text
 				if r.night then text = text .. "\n\n" .. r.night end
-				if r.unlock or r.unlock2 or r.unlock3 then text = text .. "\n\nShe shared a private photo with you." end
 				if r.ended then text = text .. "\n\n" .. r.ended end
 				local mood = (r.res == "great" or r.res == "good") and "love" or (r.res == "bad" and "bad" or nil)
 				local title = ({ great = "A great date", good = "A good date", meh = "An okay date", bad = "A bad date" })[r.res]
-				app.popup({ title = title, text = text, photo = { date.id, "n1" }, mood = mood, buttons = { { "OK" } } })
+				app.popup({ title = title, text = text, photo = { date.id, "p1" }, mood = mood, buttons = { { "OK" } } })
 				app.after()
 			else
 				app.refresh()
@@ -653,7 +652,7 @@ app.screens.gift = function(args)
 			local ok, txt = love.gift(id, g.id)
 			app.save()
 			app.go("her", { id = id })
-			app.popup({ title = g.name, text = txt, photo = { id, "n1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
+			app.popup({ title = g.name, text = txt, photo = { id, "p1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
 		end, { style = "card", enabled = can, name = "gift " .. g.id })
 		ui.icon("star", 80, y + 55, 44, can and C.love or C.faint)
 		ui.text(g.name, 140, y + 20, 520, { font = F.bold })
@@ -681,7 +680,7 @@ app.screens.define = function(args)
 				local ok, txt = love.define(id, o[1])
 				app.save()
 				app.go("her", { id = id })
-				app.popup({ title = o[2], text = txt, photo = { id, "n1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
+				app.popup({ title = o[2], text = txt, photo = { id, "p1" }, mood = ok and "love" or "bad", buttons = { { "OK" } } })
 			end
 			if o[1] == "end" or o[1] == "propose" then
 				app.popup({ title = o[2] .. "?", text = o[1] == "end" and ("End things with " .. w.first .. "?") or ("Propose to " .. w.first .. "? The ring costs " .. sim.money(200000) .. "."),

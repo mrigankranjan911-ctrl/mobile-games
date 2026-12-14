@@ -60,15 +60,7 @@ local function make_profile(w, used)
 	return out
 end
 
-local BOLDISH = { BOLD = true, SEDUCTIVE = true, WILD = true }
-local function public_photos(w)
-	local shown = w.shows or w.traits
-	local bold = 0
-	for _, t in ipairs(shown) do if BOLDISH[t] then bold = bold + 1 end end
-	if bold >= 2 then return { "b1", "b3", "n1" }
-	elseif bold == 1 then return { "n1", "b1", "n2" } end
-	return { "n1", "n2", "n3" }
-end
+local function public_photos() return { "p1", "p2", "p3" } end
 
 function M.init_women(s)
 	s.her = {}
@@ -584,7 +576,7 @@ function M.finish_date(date)
 	if res == "great" or res == "good" then
 		h.good = h.good + 1
 		h.bad_run = 0
-		if not h.unlocked.l1 then h.unlocked.l1 = true; out.unlock = "l1" end
+	
 	else
 		h.bad_run = (h.bad_run or 0) + 1
 	end
@@ -601,10 +593,10 @@ function M.finish_date(date)
 			h.intimate = true
 			out.night = pick(L.NIGHT)
 			sim.gain("stress", -15)
-			if not h.unlocked.l2 then h.unlocked.l2 = true; out.unlock2 = "l2" end
+
 		end
 	end
-	if h.good >= 4 and not h.unlocked.l3 then h.unlocked.l3 = true; out.unlock3 = "l3" end
+
 	-- two bad dates in a row and she's done
 	if h.bad_run >= 2 then
 		h.stage = "gone"
@@ -639,7 +631,7 @@ function M.ask_exclusive(id)
 	if ok then
 		h.stage = "exclusive"
 		h.rel = "exclusive"
-		h.unlocked.l4 = true
+		h.named = true
 		sim.log("You and " .. w.first .. " are exclusive.")
 		sim.gain("stress", -5)
 		return true, "Yes. Just us."
@@ -737,9 +729,7 @@ function M.hookup(id, protect, invited)
 	if invited then h.affection = clamp(h.affection + 3, 0, 100) end
 	local open = invited and pick(L.COME_YES) or pick(L.HOOK_YES[voice(w)])
 	if first then
-		local un = not h.unlocked.l2
-		h.unlocked.l2 = true
-		return true, pre .. open .. "\n\n" .. pick(L.NIGHT) .. tail(extra), un and "l2"
+		return true, pre .. open .. "\n\n" .. pick(L.NIGHT) .. tail(extra)
 	end
 	return true, pre .. open .. "\n\n" .. pick(L.HOOK_AFTER) .. tail(extra)
 end
@@ -938,7 +928,7 @@ function M.preg_decide(id, ans)
 			add_kid(w, born, true)
 			sim.log(w.first .. " is pregnant. You're in it together.")
 			if M.rel(h) ~= "married" then
-				h.stage = "exclusive"; h.rel = "engaged"; h.unlocked.l4 = true
+				h.stage = "exclusive"; h.rel = "engaged"; h.named = true
 				return true, L.PREG.keep_in .. " The wedding is this Wedding season."
 			end
 			return true, L.PREG.keep_in
@@ -1025,6 +1015,12 @@ local function hurt(w, h, by, why)
 end
 
 function M.define(id, what)
+	local ok, t = M.define_inner(id, what)
+	local h = M.h(id)
+	if ok and what ~= "end" and (h.stage == "dating" or h.stage == "exclusive") then h.named = true end
+	return ok, t
+end
+function M.define_inner(id, what)
 	local s, w, h = st(), W.by_id[id], M.h(id)
 	if h.ask and h.ask ~= "preg" then h.ask = nil end
 	if what == "casual" then
@@ -1084,7 +1080,7 @@ function M.answer_ask(id, yes)
 	end
 	if yes then
 		if a == "exclusive" then
-			h.stage = "exclusive"; h.rel = "exclusive"; h.unlocked.l4 = true
+			h.stage = "exclusive"; h.rel = "exclusive"; h.named = true
 			sim.log("You and " .. w.first .. " are exclusive.")
 			return true, "\"Good. Just us, then.\""
 		elseif a == "livein" then
@@ -1326,15 +1322,40 @@ function M.read(id)
 end
 
 -- her photos: slot code -> file id, and whether you can see it
-M.PUBLIC = { "n1", "n2", "n3", "b1", "b2", "b3" }
-M.LOCKED = { "l1", "l2", "l3", "l4" }
+M.PUBLIC = { "p1", "p2", "p3" }
+M.LOCKED = { "u1", "u2", "u3", "u4", "u5" }
+-- what earns each private photo (0.5.0): good dates, nights together, naming what you are
+M.UNLOCK = { u1 = { "good", 1, "First good date" }, u2 = { "nights", 1, "First night" }, u3 = { "named", 1, "Make it official" },
+	u4 = { "good", 5, "5 good dates" }, u5 = { "nights", 5, "5 nights" } }
 function M.photo_id(id, slot) return id .. "_" .. slot end
+local function earned(h, slot)
+	local u = M.UNLOCK[slot]
+	if not u then return true end
+	local n = u[1] == "good" and (h.good or 0) or (u[1] == "nights" and (h.nights or 0) or (h.named and 1 or 0))
+	return n >= u[2]
+end
+M.earned = earned
 function M.can_see(id, slot)
-	if slot:sub(1, 1) ~= "l" then return true end
+	if not M.UNLOCK[slot] then return true end
 	local w, h = W.by_id[id], M.h(id)
-	if not h.unlocked[slot] then return false end
+	if not earned(h, slot) then return false end
 	if st().janta and w.group ~= "A" then return false end
 	return true
+end
+-- private photos she's sent since you last looked (for the "she sent you a photo" moment)
+function M.fresh_unlocks()
+	local out = {}
+	for _, w in ipairs(W.list) do
+		local h = st().her[w.id]
+		h.seen_u = h.seen_u or {}
+		for _, slot in ipairs(M.LOCKED) do
+			if not h.seen_u[slot] and M.can_see(w.id, slot) then
+				h.seen_u[slot] = true
+				table.insert(out, { id = w.id, slot = slot })
+			end
+		end
+	end
+	return out
 end
 
 function M.active()

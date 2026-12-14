@@ -21,7 +21,7 @@ table.insert(st.deck, 1, wid)
 app.go("swipe"); shot("card")
 app.go("profile", { id = wid, from = "swipe" }); shot("profile")
 local h = love.h(wid)
-h.stage = "dating"; h.unlocked = { l1 = true, l2 = true, l3 = true, l4 = true }; h.dates = 3; h.affection = 70
+h.stage = "dating"; h.good, h.nights, h.named = 5, 5, true; h.dates = 3; h.affection = 70
 h.msgs = { { f = "her", t = "Hi!" } }; h.turn = "me"; h.hook = { topic = "work", text = "Hi!" }
 app.go("her", { id = wid }); shot("her")
 -- part 3: her ask, together, gifts, defining it
@@ -53,7 +53,13 @@ print("date invite", h.inv.t)
 love.answer_invite(wid, true)
 app.go("date_pick", { id = wid, back = "her" }); shot("date_pick")
 ok, t = love.preg_decide(wid, "in"); print("preg in", ok, t, love.stage_name(h))
-app.go("viewer", { id = wid, slot = "b1", back = "her", args = { id = wid } }); shot("viewer")
+app.go("viewer", { id = wid, slot = "u1", back = "her", args = { id = wid } }); shot("viewer")
 app.go("chats"); shot("chats")
 app.go("people"); shot("people")
+-- 0.5.0: earned photos, partly locked, and the moment she sends one
+h.good, h.nights, h.named, h.seen_u = 1, 0, false, { u1 = true }
+ui.vscrolls["her_" .. wid].off = 0
+app.go("her", { id = wid }); shot("her_locked")
+h.nights = 1
+app.after(); shot("sent_photo")
 print("photos ok")
