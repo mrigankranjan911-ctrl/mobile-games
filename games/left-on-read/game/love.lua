@@ -174,9 +174,20 @@ function M.attraction(w)
 	a = a + look_fit(MY_LOOK[p.looking] or "unsure", w.says)
 	-- age
 	local age = p.age
-	if age < h.lo then a = a - 12 - (h.lo - age) * 4 end
+	if age < h.lo then
+		local pen = 12 + (h.lo - age) * 4
+		-- a sugar type forgives youth if the money or the fame is big enough (0.4.2)
+		if w.sugar then
+			local make_up = clamp((p.money - 2000000) / 5000000, 0, 1) * 20 + clamp((p.stats.fame - 40) / 40, 0, 1) * 8
+			pen = math.max(0, pen - make_up)
+		end
+		a = a - pen
+	end
 	if age > h.hi then a = a - 12 - (age - h.hi) * 4 end
-	if w.sugar and age >= M.age(w) + 8 and p.money > 1500000 then a = a + 10 end
+	if w.sugar and p.money > 1500000 then
+		if age >= M.age(w) + 8 then a = a + 10
+		elseif p.money > 5000000 then a = a + 5 end      -- young, but loaded
+	end
 	-- too much for her: she wants something lasting and thinks you'll never settle
 	local over = score - h.bar
 	if over > 25 and SERIOUS[w.wants] and not (W.has(w, "BOLD") or W.has(w, "SEDUCTIVE")) then
