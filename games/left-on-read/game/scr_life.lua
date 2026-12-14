@@ -94,14 +94,16 @@ app.screens.me = function()
 	ui.text(tostring(math.floor(p.stress)), 620, yy, 60, { font = F.num, align = "right" })
 	y = y + 346
 	y = app.section("Career", y)
-	ui.card(24, y, 672, 196)
+	ui.card(24, y, 672, 236)
 	local cy = y + 18
 	cy = app.kv("Job", sim.title(), cy)
 	cy = app.kv("Industry", D.INDUSTRIES[p.ind].name, cy)
 	cy = app.kv("Pay", sim.money(sim.pay()) .. " a year", cy, C.money)
 	cy = app.kv("Rent and living", sim.money(sim.living_cost()) .. " a season", cy)
+	local love = require("game.love")
+	cy = app.kv("Children", tostring(love.kids_born()) .. (#(p.kids or {}) > love.kids_born() and " (one on the way)" or ""), cy)
 	ui.text("Promotions are decided at the end of each year.", 48, cy + 2, 620, { font = F.tiny, color = C.faint })
-	y = y + 212
+	y = y + 252
 	-- your story
 	y = app.section("Your story", y)
 	local bio = sim.bio()
@@ -140,7 +142,7 @@ app.screens.me = function()
 	for _, pr in ipairs(p.prompts or {}) do
 		ui.card(24, y, 672, 96)
 		ui.text(P.list[pr.q].q, 48, y + 14, 624, { font = F.tiny, color = C.love, fit = true })
-		ui.text(P.list[pr.q].a[pr.a][1], 48, y + 46, 624, { font = F.small, fit = true })
+		ui.text(P.his(P.list[pr.q].a[pr.a][1]), 48, y + 46, 624, { font = F.small, fit = true })
 		y = y + 106
 	end
 	ui.text("Looking for: " .. ({ "Casual", "Long-term", "Marriage", "Friends first", "FWB", "Not sure" })[p.looking], 32, y, 600, { font = F.small, color = C.dim })

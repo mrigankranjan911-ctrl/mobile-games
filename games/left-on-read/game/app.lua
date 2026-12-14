@@ -276,7 +276,7 @@ function M.header()
 	local p = st.player
 	ui.box(-200, -300, 1120, 450, C.glass)
 	ui.box(-200, 150, 1120, 1, vmath.vector4(1, 1, 1, 0.07))
-	ui.text(D.SEASONS[st.season].name .. " " .. st.year, 28, 16, 380, { font = F.head, fit = true })
+	ui.text(D.SEASONS[st.season].name .. " " .. st.year .. " · " .. D.SEASONS[st.season].months, 28, 16, 380, { font = F.head, fit = true })
 	ui.text("Age " .. p.age .. " · " .. sim.title(), 28, 60, 400, { font = F.small, color = C.dim, fit = true })
 	-- the season's slots
 	local n = st.slots_this

@@ -1,7 +1,7 @@
 -- Fixed tables: seasons, actions, careers, education, profile photos.
 local M = {}
 
-M.VERSION = "0.5.0"
+M.VERSION = "0.5.1"
 M.JANTA = false        -- the public cut: no lingerie photos, no married women, no hookups
 
 M.SLOTS = 8
@@ -11,6 +11,28 @@ M.SEASONS = {
 	{ name = "Monsoon", months = "Jul-Aug" }, { name = "Festive", months = "Sep-Oct" }, { name = "Wedding season", months = "Nov-Dec" },
 }
 M.SWIPES = 8
+
+-- who you are (0.5.1): pick four. Each changes one rule of the game
+M.TRAITS = {
+	{ id = "workaholic", name = "Workaholic", d = "Hustling late doesn't cost health; work is less stressful." },
+	{ id = "gogetter", name = "Go-getter", d = "Every work slot counts for more." },
+	{ id = "gymrat", name = "Gym rat", d = "The gym gives half as much again, stress relief too." },
+	{ id = "bookworm", name = "Bookworm", d = "Reading gives half as much again, stress relief too." },
+	{ id = "charismatic", name = "Charismatic", d = "More fame from nights out and the media; chasing media is stress-free." },
+	{ id = "zen", name = "Zen", d = "Stress builds a fifth slower." },
+	{ id = "frugal", name = "Frugal", d = "Living costs a fifth less." },
+	{ id = "photogenic", name = "Photogenic", d = "More women swipe right." },
+	{ id = "smooth", name = "Smooth talker", d = "Every message lands a little better." },
+	{ id = "charmer", name = "Charmer", d = "Easier to get her to say yes to a date." },
+	{ id = "intuitive", name = "Intuitive", d = "You read women twice as fast." },
+	{ id = "romantic", name = "Romantic", d = "Dates go better." },
+	{ id = "adventurer", name = "Adventurer", d = "Long drives, picnics and getaways go even better." },
+	{ id = "generous", name = "Generous", d = "Gifts mean more to her." },
+	{ id = "casanova", name = "Casanova", d = "Half the chance of getting caught cheating." },
+	{ id = "lucky", name = "Lucky", d = "Half the chance of an unplanned pregnancy." },
+}
+M.TRAIT = {}
+for _, t in ipairs(M.TRAITS) do M.TRAIT[t.id] = t end
 M.END_AGE = 50
 
 M.STATS = { "health", "looks", "intel", "charisma", "rep", "fame" }

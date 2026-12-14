@@ -191,4 +191,18 @@ function M.has(ans, tags)
 	return false
 end
 
+-- the same answer on a man's profile (0.5.1)
+local HIS = {
+	["Men who roll up their sleeves before they cook."] = "Women who steal food off my plate.",
+	["A man who calls his mother every day."] = "A woman who calls her mother every day.",
+	["You can handle a woman who says what she means."] = "I say what I mean. Hope you can handle it.",
+	["I've skinny-dipped in Goa, I've never had a second date, I'm a good girl."] = "I've skinny-dipped in Goa, I've never had a second date, I'm a good boy.",
+	["Knows what he's doing."] = "Knows what she's doing.",
+	["\"Too stubborn for her own good.\" Correct."] = "\"Too stubborn for his own good.\" Correct.",
+	["Flirting is a sport and most men are on the bench."] = "Flirting is a sport and most guys are on the bench.",
+	["Men can't multitask."] = "I can't multitask. I've made peace with it.",
+	["The first move is the man's job."] = "The first move is my job.",
+}
+function M.his(text) return HIS[text] or text end
+
 return M

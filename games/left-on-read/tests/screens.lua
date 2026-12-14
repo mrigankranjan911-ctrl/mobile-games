@@ -55,6 +55,7 @@ tap("New life"); shot("create1"); no_overlap("create1")
 tap("Next"); shot("create2"); no_overlap("create2")
 tap("Next"); shot("create3"); no_overlap("create3")
 tap("Next"); tap("Cricket"); tap("Reading"); tap("Trekking"); shot("create4"); no_overlap("create4")
+tap("Next"); tap("Gym rat"); tap("Intuitive"); tap("Charmer"); tap("Casanova"); shot("create_traits"); no_overlap("create_traits")
 tap("Next"); tap("photo cool"); tap("photo dog"); tap("photo travel"); shot("create5"); no_overlap("create5")
 tap("Next")
 for i = 1, 3 do

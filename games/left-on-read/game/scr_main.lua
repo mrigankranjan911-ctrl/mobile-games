@@ -93,7 +93,7 @@ end
 ------------------------------------------------------------------ the creator
 local cr
 local function reset()
-	cr = { step = 1, first = "", age = 25, height = 70, year = 2021, vibe = 5, school = 2, field = 1, degree = 2, mba = 1,
+	cr = { traits = {}, step = 1, first = "", age = 25, height = 70, year = 2021, vibe = 5, school = 2, field = 1, degree = 2, mba = 1,
 		fn = 4, ind = 1, ambition = 1, hobbies = {}, photos = {}, prompts = {}, looking = 2 }
 end
 
@@ -122,14 +122,15 @@ end
 local function names(t) local o = {}; for i, x in ipairs(t) do o[i] = x.name or x end return o end
 local function is(v) return function(i) return v == i end end
 local TIERS = { "Regular college", "Good college", "Top college", "Foreign degree" }
-local STEPS = { "You", "Growing up", "Work and ambition", "Your hobbies", "Your photos", "Your dating profile" }
+local STEPS = { "You", "Growing up", "Work and ambition", "Your hobbies", "Your traits", "Your photos", "Your dating profile" }
 local function start_rung()
 	return math.max(1, math.min(7, 1 + math.floor((cr.age - 21) / 3) + (D.DEGREES[cr.degree].rung or 0) + (D.MBAS[cr.mba].rung or 0)))
 end
 local function ok_step()
 	if cr.step == 4 then return #cr.hobbies >= 1 end
-	if cr.step == 5 then return #cr.photos == 3 end
-	if cr.step == 6 then return #cr.prompts == 3 end
+	if cr.step == 6 then return #cr.photos == 3 end
+	if cr.step == 5 then return #cr.traits == 4 end
+	if cr.step == 7 then return #cr.prompts == 3 end
 	return true
 end
 
@@ -174,6 +175,16 @@ app.screens.create = function()
 		ui.text(amb.line .. " " .. amb.tip, 32, y, 656, { font = F.small, color = C.dim })
 		y = y + ui.text_height(amb.line .. " " .. amb.tip, 656, F.small) + 16
 		local rung = start_rung()
+		if cr.age > 27 then
+			local top = math.min(9, rung + 2)
+			cr.rung = math.max(1, math.min(cr.rung or rung, top))
+			local list = {}
+			for r = 1, top do table.insert(list, { name = D.TITLES[D.FUNCTIONS[cr.fn]][r] }) end
+			y = chips("Your designation", y, names(list), is(cr.rung), function(i) cr.rung = i end, 3, 52)
+			rung = cr.rung
+		else
+			cr.rung = nil
+		end
 		local pay = D.PAY[rung] * 100000 * D.INDUSTRIES[cr.ind].pay * (D.MBAS[cr.mba].pay or 1)
 		ui.card(24, y, 672, 116)
 		ui.text("You start in Gurgaon as", 48, y + 16, 620, { font = F.small, color = C.dim })
@@ -191,6 +202,21 @@ app.screens.create = function()
 			if #cr.hobbies < 3 then table.insert(cr.hobbies, id) end
 		end, 2, 64)
 	elseif cr.step == 5 then
+		ui.text("Pick four. Each one changes how the game plays for you.", 32, y, 656, { font = F.small, color = C.dim })
+		y = y + 44
+		y = chips("Traits (" .. #cr.traits .. "/4)", y, names(D.TRAITS), function(i)
+			for _, t in ipairs(cr.traits) do if t == D.TRAITS[i].id then return true end end
+			return false
+		end, function(i)
+			local id = D.TRAITS[i].id
+			for k, t in ipairs(cr.traits) do if t == id then table.remove(cr.traits, k) return end end
+			if #cr.traits < 4 then table.insert(cr.traits, id) end
+		end, 2, 56)
+		for _, t in ipairs(cr.traits) do
+			ui.text(D.TRAIT[t].name .. ": " .. D.TRAIT[t].d, 32, y, 656, { font = F.tiny, color = C.dim, fit = true })
+			y = y + 30
+		end
+	elseif cr.step == 6 then
 		-- your own photo
 		ui.card(24, y, 672, 150)
 		app.me_ring(44, y + 21, 108)
@@ -233,7 +259,7 @@ app.screens.create = function()
 			ui.button("", 32, y, 656, 96, function() app.go("pick_prompt", { slot = i }) end, { style = "card", name = "prompt " .. i })
 			if pr then
 				ui.text(P.list[pr.q].q, 52, y + 12, 616, { font = F.tiny, color = C.love, fit = true })
-				ui.text(P.list[pr.q].a[pr.a][1], 52, y + 44, 616, { font = F.small, fit = true })
+				ui.text(P.his(P.list[pr.q].a[pr.a][1]), 52, y + 44, 616, { font = F.small, fit = true })
 			else
 				ui.text("+ Add a prompt", 52, y + 32, 616, { font = F.bold, color = C.dim })
 			end
@@ -248,7 +274,7 @@ app.screens.create = function()
 		local first = cr.first ~= "" and cr.first or "Arjun"
 		sim.new_game({ first = first, age = cr.age, year = cr.year, height = cr.height, school = cr.school, field = cr.field,
 			fn = D.FUNCTIONS[cr.fn], ind = cr.ind, degree = cr.degree, mba = cr.mba, ambition = D.AMBITIONS[cr.ambition].id,
-			hobbies = cr.hobbies, vibe = cr.vibe, photos = cr.photos, prompts = cr.prompts, looking = cr.looking })
+			hobbies = cr.hobbies, traits = cr.traits, rung = cr.rung, vibe = cr.vibe, photos = cr.photos, prompts = cr.prompts, looking = cr.looking })
 		sim.state().pending_matches = sim.state().pending_matches or {}
 		cr = nil
 		app.save()
@@ -279,7 +305,7 @@ app.screens.pick_prompt = function(args)
 		ui.text(P.list[q].q, 32, y, 656, { font = F.head, color = C.love })
 		y = y + 60
 		for i, a in ipairs(P.list[q].a) do
-			local th = ui.text_height(a[1], 600, F.body)
+			local th = ui.text_height(P.his(a[1]), 600, F.body)
 			ui.button("", 32, y, 656, th + 36, function()
 				cr.prompts[args.slot] = { q = q, a = i }
 				-- no gaps
@@ -288,7 +314,7 @@ app.screens.pick_prompt = function(args)
 				cr.prompts = packed
 				app.go("create")
 			end, { style = "card", name = "answer " .. i })
-			ui.text(a[1], 56, y + 18, 600, { font = F.body })
+			ui.text(P.his(a[1]), 56, y + 18, 600, { font = F.body })
 			y = y + th + 46
 		end
 	end

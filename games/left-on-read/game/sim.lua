@@ -51,6 +51,12 @@ function M.pay(p)
 end
 function M.age() return st.player.age end
 function M.sidx() return (st.year - st.start_year) * 6 + st.season end
+function M.trait(id)
+	local p = st and st.player
+	if not p or not p.traits then return false end
+	for _, t in ipairs(p.traits) do if t == id then return true end end
+	return false
+end
 function M.when() return D.SEASONS[st.season].name .. " " .. st.year end
 
 ------------------------------------------------------------------ who you are
@@ -108,15 +114,15 @@ function M.new_game(o)
 	for k, v in pairs(D.FIELDS[o.field].s) do add[k] = (add[k] or 0) + v end
 	for _, hid in ipairs(o.hobbies) do for k, v in pairs(D.HOBBY[hid].s) do add[k] = (add[k] or 0) + v end end
 	for k, v in pairs(add) do s[k] = clamp(s[k] + v, 0, 100) end
-	local rung = 1 + math.floor((o.age - 21) / 3) + (deg.rung or 0) + (mba.rung or 0)
-	rung = clamp(rung, 1, 7)
+	local rung = o.rung or (1 + math.floor((o.age - 21) / 3) + (deg.rung or 0) + (mba.rung or 0))
+	rung = clamp(rung, 1, 9)
 	st = {
 		version = 1, seed = seed,
 		start_year = o.year, year = o.year, season = 1, slot = 1, tick = 0, slots_this = D.SLOTS, ev_used = 0,
 		player = {
 			first = o.first, age = o.age, fn = o.fn, ind = o.ind, rung = rung, perf = 0, ratings = {}, tenure = 0, warnings = 0,
 			degree = o.degree, mba = o.mba, vibe = o.vibe, stats = s, stress = 25,
-			height = o.height, school = o.school, field = o.field, ambition = o.ambition, hobbies = o.hobbies,
+			height = o.height, school = o.school, field = o.field, ambition = o.ambition, hobbies = o.hobbies, traits = o.traits or {},
 			money = 100000 + (o.age - 21) * 150000, photos = o.photos, prompts = o.prompts, looking = o.looking,
 			edu = deg.edu + mba.edu + D.SCHOOLS[o.school].edu, fmin = math.max(18, o.age - 8), fmax = o.age + 6, married_ok = false,
 		},
@@ -160,7 +166,10 @@ end
 -- gains shrink as a stat gets high; losses don't
 function M.gain(stat, v)
 	local p = st.player
-	if stat == "stress" then p.stress = clamp(p.stress + v, 0, 100) return end
+	if stat == "stress" then
+		if v > 0 and M.trait("zen") then v = v * 0.8 end
+		p.stress = clamp(p.stress + v, 0, 100) return
+	end
 	local cur = p.stats[stat]
 	if v > 0 and stat == "fame" and p.ambition == "famous" then v = v * 1.5 end
 	if v > 0 then v = v * math.max(0.15, 1 - cur / 115) end
@@ -204,15 +213,22 @@ function M.do_action(id)
 	if not M.can_act(1) then return false, "No time left this season." end
 	if a.money and p.money + a.money < 0 then return false, "You can't afford that." end
 	if a.perf then
-		local k = p.stress >= 70 and 0.5 or 1
+		local k = (p.stress >= 70 and 0.5 or 1) * (M.trait("gogetter") and 1.25 or 1)
 		p.perf = p.perf + a.perf * k
 	end
 	if a.stress then
 		local sv = a.stress
+		if (id == "gym" and M.trait("gymrat")) or (id == "read" and M.trait("bookworm")) then sv = sv * 1.5 end
+		if id == "network" and M.trait("charismatic") then sv = 0 end
+		if id == "work" and M.trait("workaholic") then sv = sv - 1 end
 		if sv < 0 and p.ambition == "live" and (id == "friends" or id == "netflix" or id == "hobby") then sv = sv * 1.3 end
 		M.gain("stress", sv)
 	end
-	for k, v in pairs(a.g or {}) do M.gain(k, v) end
+	for k, v in pairs(a.g or {}) do
+		if (id == "gym" and M.trait("gymrat")) or (id == "read" and M.trait("bookworm")) then v = v * 1.5 end
+		if k == "fame" and (id == "friends" or id == "network") and M.trait("charismatic") then v = v * 1.5 end
+		if not (id == "hustle" and k == "health" and M.trait("workaholic")) then M.gain(k, v) end
+	end
 	-- your hobbies: a little of what each one gives
 	if id == "hobby" then
 		for _, hid in ipairs(p.hobbies or {}) do
@@ -233,7 +249,7 @@ M.RATING_NAME = { "Poor", "Below par", "Meets expectations", "Exceeds", "Outstan
 
 function M.living_cost()
 	local p = st.player
-	return 2 * (15000 + p.rung * 7000)
+	return math.floor(2 * (15000 + p.rung * 7000) * (M.trait("frugal") and 0.8 or 1))
 end
 
 function M.end_season()

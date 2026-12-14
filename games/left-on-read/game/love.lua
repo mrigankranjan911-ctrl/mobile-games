@@ -135,7 +135,7 @@ function M.attraction(w)
 	local h = M.h(w.id)
 	local p = st().player
 	local score = M.score(w)
-	local a = score - h.bar + h.chem
+	local a = score - h.bar + h.chem + (sim.trait("photogenic") and 4 or 0)
 	-- your photos
 	for _, ph in ipairs(p.photos or {}) do
 		local d = D.PHOTO[ph]
@@ -353,18 +353,18 @@ function M.reply(id, tone)
 	say(h, "me", text)
 	h.last_topic = h.hook and h.hook.topic or "open"
 	local p = s.player
-	local d = M.taste(w, tone) * 2 + (p.stats.charisma - 50) / 10 + rnd(-3, 3)
+	local d = M.taste(w, tone) * 2 + (p.stats.charisma - 50) / 10 + rnd(-3, 3) + (sim.trait("smooth") and 2 or 0)
 	if h.last_tone == tone then d = d - 3 end             -- the same note twice is boring
 	if p.stress >= 70 then d = d - 2 end
 	h.last_tone = tone
 	h.interest = clamp(h.interest + d, 0, 100)
 	h.exch = h.exch + 1
 	-- your notes learn from big reactions
-	if math.abs(d) >= 5 then
+	if math.abs(d) >= (sim.trait("intuitive") and 3 or 5) then
 		local sign = d > 0 and 1 or -1
 		local t = strongest(w, tone, sign)
 		if t then
-			h.ev[t] = (h.ev[t] or 0) + 1
+			h.ev[t] = (h.ev[t] or 0) + (sim.trait("intuitive") and 2 or 1)
 			note(h, L.CLUE[t][sign > 0 and "pos" or "neg"])
 		end
 	end
@@ -413,7 +413,7 @@ local function deliver(w, h)
 		return
 	end
 	if nx.kind == "answer" then
-		if h.interest + rnd(-10, 10) >= 52 then
+		if h.interest + rnd(-10, 10) >= (sim.trait("charmer") and 44 or 52) then
 			say(h, "her", pick(L.YES))
 			h.yes = true
 			h.turn = "me"
@@ -443,7 +443,7 @@ local function deliver(w, h)
 		note(h, L.WANT_SLIP[w.wants])
 	end
 	-- she asks you out
-	if not h.yes and h.exch >= 4 and h.interest >= 65 and (W.has(w, "BOLD") or W.has(w, "SEDUCTIVE") or W.has(w, "DRIVEN") or W.has(w, "WILD")) and chance(0.5) then
+	if not h.yes and h.exch >= 4 and h.interest >= (sim.trait("charmer") and 58 or 65) and (W.has(w, "BOLD") or W.has(w, "SEDUCTIVE") or W.has(w, "DRIVEN") or W.has(w, "WILD")) and chance(0.5) then
 		say(h, "her", pick(L.SHE_ASKS))
 		h.yes = true
 		h.turn = "me"
@@ -541,7 +541,7 @@ function M.start_date(id, vid)
 	for i = 1, #L.BEATS - 1 do idx[i] = i end
 	sim.shuffle(idx)
 	beats = { idx[1], idx[2], #L.BEATS }      -- two moments, then the doorstep
-	return { id = id, venue = v, beats = beats, step = 1, score = M.venue_taste(w, vid) * 1.2 + bonus, picks = {} }
+	return { id = id, venue = v, beats = beats, step = 1, score = M.venue_taste(w, vid) * 1.2 + bonus + (sim.trait("romantic") and 2 or 0) + ((sim.trait("adventurer") and (vid == "drive" or vid == "picnic" or vid == "getaway")) and 2 or 0), picks = {} }
 end
 
 function M.date_pick(date, tone)
@@ -667,9 +667,10 @@ local function insists(w, h)
 	return chance(0.4)
 end
 function M.preg_odds(w, protect)
-	if protect then return 0.003 end
+	local k = sim.trait("lucky") and 0.5 or 1
+	if protect then return 0.003 * k end
 	local a = M.age(w)
-	return a <= 30 and 0.04 or (a <= 35 and 0.03 or (a <= 40 and 0.02 or 0.008))
+	return k * (a <= 30 and 0.04 or (a <= 35 and 0.03 or (a <= 40 and 0.02 or 0.008)))
 end
 
 local function tail(extra) return #extra > 0 and ("\n\n" .. table.concat(extra, "\n\n")) or "" end
@@ -757,6 +758,7 @@ function M.gift(id, gid)
 		h.spoilt = (h.spoilt or 0) + g.cost
 	end
 	if h.hinted then d = d + 3; h.hinted = nil end
+	if sim.trait("generous") then d = d + 3 end
 	h.affection = clamp(h.affection + d, 0, 100)
 	if h.ask == "gift" then h.ask = nil end
 	local tailline = (h.gift_n >= 3 and not w.sugar) and ("\n\n" .. pick(L.GIFT_TOO_MANY)) or ""
@@ -1207,7 +1209,7 @@ function M.caught(s)
 		if h.stage == "dating" or h.stage == "exclusive" then table.insert(seeing, w) end
 	end
 	if #seeing < 2 then return out end
-	local chaos = ({ 0.6, 1, 1.5 })[s.chaos or 2]
+	local chaos = ({ 0.6, 1, 1.5 })[s.chaos or 2] * (sim.trait("casanova") and 0.5 or 1)
 	for _, w in ipairs(seeing) do
 		local h = s.her[w.id]
 		local close = (M.rel(h) == "livein" or M.rel(h) == "married") and 2 or 1
