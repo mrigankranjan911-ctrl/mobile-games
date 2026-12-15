@@ -1,7 +1,7 @@
 -- Fixed tables: seasons, actions, careers, education, profile photos.
 local M = {}
 
-M.VERSION = "0.6.2"
+M.VERSION = "0.6.3"
 M.JANTA = false        -- the public cut: no lingerie photos, no married women, no hookups
 
 M.SLOTS = 8
@@ -14,7 +14,7 @@ M.SWIPES = 8
 
 -- who you are (0.5.1): pick four. Each changes one rule of the game
 M.TRAITS = {
-	{ id = "workaholic", name = "Workaholic", d = "Hustling late doesn't cost health; work is less stressful." },
+	{ id = "workaholic", name = "Workaholic", d = "Hustling late doesn't cost health, and you get promoted faster." },
 	{ id = "gogetter", name = "Go-getter", d = "Every work slot counts for more." },
 	{ id = "gymrat", name = "Gym rat", d = "The gym gives half as much again, stress relief too." },
 	{ id = "bookworm", name = "Bookworm", d = "Reading gives half as much again, stress relief too." },

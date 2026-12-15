@@ -220,8 +220,6 @@ function M.do_action(id)
 		local sv = a.stress
 		if (id == "gym" and M.trait("gymrat")) or (id == "read" and M.trait("bookworm")) then sv = sv * 1.5 end
 		if id == "network" and M.trait("charismatic") then sv = 0 end
-		if id == "work" and M.trait("workaholic") then sv = sv - 1 end
-		if id == "hustle" and M.trait("workaholic") then sv = sv - 3 end
 		if sv < 0 and p.ambition == "live" and (id == "friends" or id == "netflix" or id == "hobby") then sv = sv * 1.3 end
 		M.gain("stress", sv)
 	end
@@ -319,9 +317,9 @@ function M.appraisal()
 	local sum, n = 0, 0
 	for _, r in ipairs(p.ratings) do sum = sum + r; n = n + 1 end
 	local avg = n > 0 and sum / n or 3
-	if avg >= 3.6 and p.tenure >= 5 and p.rung < 10 then
+	if avg >= (M.trait("workaholic") and 3.3 or 3.6) and p.tenure >= 5 and p.rung < 10 then
 		local s = p.stats
-		local pchance = 0.3 + (avg - 3.6) * 0.45 + (p.ambition == "top" and 0.08 or 0) + (s.intel + s.charisma + s.looks - 150) / 400 + (s.rep - 50) / 300
+		local pchance = 0.3 + (avg - 3.6) * 0.45 + (p.ambition == "top" and 0.08 or 0) + (M.trait("workaholic") and 0.12 or 0) + (s.intel + s.charisma + s.looks - 150) / 400 + (s.rep - 50) / 300
 		if math.random() < clamp(pchance, 0.1, 0.9) then
 			p.rung = p.rung + 1
 			p.tenure = 0
