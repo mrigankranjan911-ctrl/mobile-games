@@ -56,6 +56,8 @@ app.screens.swipe = function()
 	app.photo(id, h.profile.photos[1], cx, cy, cw, chh, { fy = 0.35 })
 	-- darken the foot so the name reads
 	ui.img(ui.ui_tex("fade"), cx, cy + chh - 360, cw, 360, vmath.vector4(1, 1, 1, 0.92))
+	local badge = love.badge(id)
+	if badge then ui.text(badge, cx + 30, cy + chh - 222, cw - 60, { font = F.small, color = C.love, fit = true }) end
 	ui.text(w.first .. ", " .. love.age(w), cx + 30, cy + chh - 180, cw - 60, { font = F.title, fit = true })
 	ui.text(w.work .. " · " .. D.height(w.height) .. " · " .. love.km(id) .. " km away", cx + 30, cy + chh - 114, cw - 60, { font = F.bold, fit = true })
 	ui.text("Looking for: " .. LOOK_NAME[w.says] .. (STATUS[w.status] and (" · " .. STATUS[w.status]) or ""), cx + 30, cy + chh - 74, cw - 60, { font = F.small, color = C.dim, fit = true })
@@ -133,6 +135,7 @@ app.screens.profile = function(args)
 	local yy = y + 18
 	yy = app.kv("Height", D.height(w.height), yy, nil, 48, 624)
 	yy = app.kv("Distance", love.km(id) .. " km away", yy, nil, 48, 624)
+	if w.kid then yy = app.kv("Kids", w.kid, yy, nil, 48, 624) end
 	yy = app.kv("Work", w.work, yy, nil, 48, 624)
 	yy = app.kv("Education", w.edu, yy, nil, 48, 624)
 	yy = app.kv("Looking for", LOOK_NAME[w.says], yy, C.love, 48, 624)
@@ -397,7 +400,7 @@ app.screens.her = function(args)
 	end
 	local function ask_card(head, line, btns)
 		local th = ui.text_height(line, 620, F.body)
-		local bh = #btns > 2 and (#btns * 66) or 66
+		local bh = #btns == 0 and 0 or (#btns > 2 and (#btns * 66) or 66)
 		ui.card(24, y, 672, th + 70 + bh, C.card3)
 		ui.text(head, 48, y + 16, 600, { font = F.tiny, color = C.love })
 		ui.text(line, 48, y + 46, 620, { font = F.body })
@@ -422,6 +425,19 @@ app.screens.her = function(args)
 		end
 		ask_card(w.first .. " has news", L.HER_ASK.preg, btns)
 	end
+	-- her life asked you something
+	local ab = love.arc_q(id)
+	if ab then
+		local btns = {}
+		for i, o in ipairs(ab.ask.opts) do
+			table.insert(btns, { o[1], function() local ok, txt = love.arc_answer(id, i); result(ok, txt, nil, w.first) end })
+		end
+		ask_card(w.first .. " needs an answer", ab.ask.q, btns)
+	end
+	-- long distance
+	if h.away then
+		ask_card("Long distance", "You're still together. Dates and nights wait till she's home.", {})
+	end
 	-- she's reached out
 	if h.inv and love.together(id) then
 		local k = h.inv.k
@@ -439,7 +455,7 @@ app.screens.her = function(args)
 		})
 	end
 	-- she's asked you something
-	if h.ask and h.ask ~= "preg" and love.together(id) then
+	if h.ask and h.ask ~= "preg" and h.ask ~= "arc" and love.together(id) then
 		local line = L.HER_ASK[h.ask]
 		local th = ui.text_height(line, 600, F.body)
 		ui.card(24, y, 672, th + 130, C.card3)

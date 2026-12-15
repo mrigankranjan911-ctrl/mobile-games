@@ -1,4 +1,4 @@
--- The 50 women (design doc section 13). Hidden: traits (who she really is), wants (what she really wants).
+-- The 75 women (design doc section 13). Hidden: traits (who she really is), wants (what she really wants).
 -- Shown on her profile: shows (the traits she pretends to, if she lies), says (her "looking for").
 -- place / travel / food come from her art-pack card and feed her chat lines.
 -- looking keys: casual long marriage friends fwb unsure discreet
@@ -60,11 +60,41 @@ local W = {
 	{ "Jyoti", "Bakshi", 42, "Punjabi, Delhi", "Eye surgeon", "MBBS, MS Ophthalmology", { "DRIVEN", "SHY" }, nil, "discreet", "discreet", "married", "E", place = "her garden", travel = "Kashmir", food = "kahwa" },
 	{ "Payal", "Jaitly", 36, "Delhi", "Boutique owner", "Fashion diploma", { "SWEET", "HOMELY" }, nil, "marriage", "marriage", "single", "E", place = "her boutique", travel = "Kasauli", food = "aloo parathas, made at 2am" },
 	{ "Sarah", "Mitchell", 45, "American", "News bureau chief", "MA Journalism, Columbia", { "BOLD", "NERDY" }, nil, "casual", "casual", "single", "E", place = "a Hauz Khas bar", travel = "Kathmandu", food = "Old Delhi parathas" },
+	-- 0.6.0: 25 more, who join the app over time once their photos are in
+	-- Group A (18-21)
+	{ "Aarohi", "Bisht", 19, "Garhwali, Dehradun", "Contemporary dance student", "BA Dance (pursuing)", { "WILD", "SWEET" }, nil, "unsure", "unsure", "single", "A", place = "the dance studio", travel = "Rishikesh", food = "Maggi at 2am" },
+	{ "Fatima", "Qureshi", 20, "Old Delhi", "Pharmacy student", "B.Pharm (pursuing), Jamia", { "NERDY", "HOMELY" }, nil, "long", "long", "single", "A", place = "a Jamia Nagar cafe", travel = "Lucknow", food = "Karim's kebabs" },
+	{ "Ruhi", "Kalra", 21, "Punjabi, Delhi", "Psychology student", "BA Psychology (pursuing)", { "WITTY", "SHY" }, { "BOLD" }, "casual", "friends", "single", "A", place = "a Satya Niketan cafe", travel = "Kasauli", food = "momos with too much chutney" },
+	{ "Siami", "Pachuau", 20, "Mizo", "Music student, plays bass", "BA Music (pursuing)", { "BOLD", "WILD" }, nil, "casual", "casual", "single", "A", place = "a Hauz Khas gig", travel = "Aizawl", food = "bai and rice" },
+	{ "Jahnvi", "Saxena", 21, "UP, Delhi-raised", "Maths student, competitive chess player", "B.Sc Maths (pursuing)", { "DRIVEN", "NERDY" }, { "SWEET" }, "long", "unsure", "single", "A", place = "the chess club", travel = "Varanasi", food = "tea and biscuits, strategically" },
+	-- 22-30
+	{ "Tara", "Menon", 24, "Malayali, Delhi", "Stand-up comic", "BA English", { "WITTY", "WILD" }, nil, "casual", "casual", "single", "B", place = "an open mic in Hauz Khas", travel = "Gokarna", food = "beef fry, unapologetically" },
+	{ "Ayesha", "Rizvi", 26, "Hyderabadi", "Corporate lawyer", "BA LLB, NLSIU", { "DRIVEN", "SEDUCTIVE" }, { "SWEET" }, "long", "casual", "single", "C", place = "a Connaught Place bar", travel = "Istanbul", food = "haleem" },
+	{ "Preeti", "Rathore", 23, "Rajput, Jodhpur", "Air Force flight lieutenant", "B.Sc, Air Force Academy", { "BOLD", "HOMELY" }, nil, "marriage", "marriage", "single", "B", place = "the officers' mess", travel = "Leh", food = "dal baati" },
+	{ "Nisha", "Kulkarni", 27, "Marathi", "Data scientist", "M.Tech, IIT Bombay", { "NERDY", "SHY" }, { "WITTY" }, "unsure", "unsure", "single", "C", place = "a Gurgaon co-working space", travel = "Pune", food = "vada pav from home" },
+	{ "Bianca", "Fernandes", 25, "Goan", "Bartender and mixologist", "Hotel management diploma", { "SEDUCTIVE", "WILD" }, nil, "fwb", "fwb", "single", "B", place = "behind her bar", travel = "Goa", food = "xacuti" },
+	{ "Mansi", "Agarwal", 28, "Marwari, Delhi", "Runs her family's textile business", "B.Com, MBA (family business)", { "DRIVEN", "HOMELY" }, { "WILD" }, "casual", "marriage", "single", "C", place = "Chandni Chowk", travel = "Udaipur", food = "dal baati, with too much ghee" },
+	{ "Sapna", "Dahiya", 22, "Haryanvi", "Police sub-inspector", "BA, police academy", { "BOLD", "SWEET" }, nil, "long", "long", "single", "B", place = "the police station", travel = "Shimla", food = "chole bhature" },
+	{ "Elena", "Petrova", 29, "Russian", "Ballet teacher", "Vaganova Academy", { "SEDUCTIVE", "SHY" }, nil, "long", "long", "single", "C", place = "her ballet studio", travel = "Rishikesh", food = "the borscht she can't find here" },
+	{ "Shruti", "Iyengar", 30, "Tamil", "Edtech founder", "B.Tech, MBA", { "DRIVEN", "WITTY" }, nil, "casual", "casual", "divorced", "C", place = "her startup office in Okhla", travel = "Bali", food = "curd rice after every crisis" },
+	{ "Mahira", "Shaikh", 22, "Mumbai-born, Delhi", "Fashion stylist", "Diploma in styling", { "WILD", "SEDUCTIVE" }, { "NERDY" }, "casual", "sugar", "single", "B", sugar = true, place = "a Mehrauli boutique", travel = "Dubai", food = "acai bowls" },
+	-- 30+
+	{ "Rekha", "Bhatnagar", 34, "UP, Delhi", "Gynaecologist", "MBBS, MS", { "SWEET", "DRIVEN" }, nil, "marriage", "marriage", "divorced", "D", place = "her clinic", travel = "Coorg", food = "rajma, every Sunday" },
+	{ "Femke", "de Vries", 33, "Dutch", "Conservation architect", "MSc Architecture, Delft", { "WITTY", "BOLD" }, nil, "casual", "casual", "single", "D", place = "a restoration site at Sunder Nursery", travel = "Hampi", food = "stroopwafels, rationed" },
+	{ "Anita", "Rawal", 37, "Punjabi, Delhi", "Restaurateur, former cabin crew", "Hotel management", { "SEDUCTIVE", "WILD" }, nil, "discreet", "discreet", "married", "E", place = "her restaurant in GK", travel = "Phuket", food = "butter chicken, unrepentant" },
+	{ "Deepa", "Krishnan", 32, "Tamil", "IAS officer", "MA Economics, civil services", { "DRIVEN", "NERDY" }, nil, "long", "marriage", "single", "D", place = "Shastri Bhawan", travel = "Madurai", food = "her mother's sambar" },
+	{ "Zainab", "Mirza", 35, "Kashmiri", "Papier-mache artist, runs a gallery", "BFA", { "SHY", "SWEET" }, { "SEDUCTIVE" }, "long", "long", "separated", "D", place = "her gallery in Shahpur Jat", travel = "Gulmarg", food = "kahwa and harissa" },
+	{ "Kavita", "Joshi", 40, "Gujarati, Delhi", "Radio jockey", "BA Mass Communication", { "WITTY", "WILD" }, nil, "casual", "casual", "divorced", "E", place = "the radio studio", travel = "Kutch", food = "thepla at midnight" },
+	{ "Harleen", "Sandhu", 36, "Sikh, Canada-returned", "Real estate developer", "B.Com, Toronto", { "BOLD", "SEDUCTIVE" }, nil, "fwb", "fwb", "divorced", "E", place = "her farmhouse", travel = "Vancouver", food = "Amritsari kulcha" },
+	{ "Meenakshi", "Rao", 31, "Telugu", "Kuchipudi dancer and teacher", "MA Dance", { "SWEET", "HOMELY" }, { "WILD" }, "casual", "marriage", "single", "D", place = "her dance school", travel = "Hampi", food = "pesarattu" },
+	{ "Laila", "Haddad", 33, "Lebanese", "UN programme officer", "MA International Relations", { "NERDY", "BOLD" }, nil, "unsure", "unsure", "single", "D", place = "Lodhi Estate", travel = "Beirut", food = "fattoush, judging Delhi's" },
+	{ "Bhavna", "Mehra", 42, "Punjabi, Delhi", "School trustee", "BA, Lady Shri Ram College", { "SHY", "SEDUCTIVE" }, { "HOMELY" }, "long", "discreet", "married", "E", place = "Golf Links", travel = "London", food = "her own aloo paranthas" },
 }
 
 -- heights in inches: most 5'3"-5'7", a few petite, the leggy ones 5'8"+, two rare 5'11"
 local H = { 62, 68, 66, 61, 67, 62, 63, 64, 66, 64,   62, 65, 69, 63, 68, 63, 63, 71, 61, 65,
-	66, 65, 64, 66, 70, 64, 68, 61, 65, 67,   64, 68, 66, 65, 69, 62, 67, 64, 64, 65,   67, 63, 66, 62, 65, 68, 71, 64, 63, 70 }
+	66, 65, 64, 66, 70, 64, 68, 61, 65, 67,   64, 68, 66, 65, 69, 62, 67, 64, 64, 65,   67, 63, 66, 62, 65, 68, 71, 64, 63, 70,
+	64, 62, 65, 67, 63,   63, 66, 67, 62, 68, 64, 65, 66, 64, 69,   64, 70, 66, 63, 62, 65, 68, 64, 67, 63 }
 
 M.list = {}
 for i, w in ipairs(W) do
@@ -80,6 +110,9 @@ for _, w in ipairs(M.list) do M.by_id[w.id] = w end
 
 function M.name(w) return w.first end
 function M.full(w) return w.first .. " " .. w.last end
+-- women whose photos are in the game (tools/import_sheets.py keeps game/photo_index.lua up to date)
+local okp, PH = pcall(require, "game.photo_index")
+function M.has_photos(w) return (not okp) or PH[w.id] == true end
 function M.has(w, t) return w.traits[1] == t or w.traits[2] == t end
 
 return M

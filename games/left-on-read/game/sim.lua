@@ -159,7 +159,7 @@ function M.migrate()
 			h.seen_u = nil
 		end
 		st.quiet_unlocks = true      -- photos already earned arrive without a popup each
-	end
+	end	if M.on_load then M.on_load(st) end
 end
 
 ------------------------------------------------------------------ stats

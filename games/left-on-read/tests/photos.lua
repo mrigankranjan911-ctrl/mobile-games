@@ -62,4 +62,11 @@ ui.vscrolls["her_" .. wid].off = 0
 app.go("her", { id = wid }); shot("her_locked")
 h.nights = 1
 app.after(); shot("sent_photo")
+-- 0.6.0: her life asks you something; long distance
+local zs = sim.state().her.w13
+zs.stage, zs.ask, zs.arc_q, zs.ask_from = "dating", "arc", 2, sim.sidx()
+while app.popup_open and app.popup_open() do app.close_popup() end; app.close_popup(); app.close_popup(); ui.vscrolls["her_w13"] = { off = 520 }
+app.go("her", { id = "w13" }); shot("her_arc")
+zs.ask, zs.away, zs.why = nil, true, "Zoya's gone to the Netherlands on a scholarship."
+ui.vscrolls["her_w13"] = { off = 520 }; app.go("her", { id = "w13" }); shot("her_away")
 print("photos ok")

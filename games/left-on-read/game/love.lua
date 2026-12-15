@@ -23,9 +23,19 @@ local COMMITTED = { exclusive = true, livein = true, engaged = true, married = t
 M.COMMITTED = COMMITTED
 
 ------------------------------------------------------------------ her age, groups
-function M.age(w) return w.age + (st().year - st().start_year) end
+local ARC_IDS = require("game.arcs")
+function M.age(w)
+	local s = st()
+	if ARC_IDS[w.id] then return w.age + (s.year - s.start_year) end
+	local h = s.her and s.her[w.id]
+	if h and h.met_year then return w.age + (s.year - h.met_year) end
+	return w.age
+end
 function M.adult_photos_ok(w) return not st().janta and w.group ~= "A" end
 function M.visible(w)
+	if not W.has_photos(w) then return false end
+	local h = st().her and st().her[w.id]
+	if h and h.late and not (h.arrive and h.arrive <= sim.sidx()) then return false end
 	if st().janta and w.status == "married" then return false end
 	return true
 end
@@ -62,26 +72,14 @@ end
 
 local function public_photos() return { "p1", "p2", "p3" } end
 
+M.READY = READY
+M.make_profile = make_profile
 function M.init_women(s)
 	s.her = {}
+	s.arc0 = sim.sidx()
+	if M.restore_all then M.restore_all() end
 	local used = {}
-	for _, w in ipairs(W.list) do
-		local bar = 57 + rnd(-8, 8)
-		if W.has(w, "SEDUCTIVE") then bar = bar + 5 end
-		if W.has(w, "DRIVEN") then bar = bar + 4 end
-		if w.sugar then bar = bar + 6 end
-		if w.status == "married" then bar = bar - 4 end
-		local lo, hi = w.age - 5, w.age + 8
-		if w.group == "A" then lo = 18 end
-		if w.group == "E" and chance(0.5) then lo = w.age - 14 end        -- some like younger men
-		if w.sugar then lo, hi = w.age + 4, w.age + 30 end
-		s.her[w.id] = {
-			stage = "pool", interest = 0, affection = 0, exch = 0, dates = 0, good = 0, dates_season = 0,
-			ready_after = pick(READY), intimate = false, msgs = {}, notes = {}, ev = {}, unlocked = {},
-			bar = bar, lo = lo, hi = hi, chem = rnd(-6, 6), back = 0,
-			profile = { prompts = make_profile(w, used), photos = public_photos(w) },
-		}
-	end
+	for _, w in ipairs(W.list) do M.init_her(s, w, used) end
 	s.swipes = D.SWIPES + (s.player.ambition == "live" and 2 or 0)
 	s.deck = {}
 	M.build_deck(s)
@@ -225,6 +223,7 @@ function M.swipe(right)
 	local pr = 1 / (1 + math.exp(-a / 7))
 	if chance(pr) then
 		h.stage = "matched"
+		h.met_year = h.met_year or s.year
 		h.interest = clamp(45 + a * 0.6, 22, 75)
 		h.matched_tick = s.tick
 		h.msgs = {}
@@ -532,7 +531,7 @@ function M.can_date(id)
 	local h = M.h(id)
 	if not h then return false end
 	if h.stage == "matched" then return h.yes == true end
-	return h.stage == "dating" or h.stage == "exclusive"
+	return (h.stage == "dating" or h.stage == "exclusive") and not h.away
 end
 
 function M.venue_taste(w, vid)
@@ -662,11 +661,11 @@ end
 -- she's waiting on an answer from you
 function M.waiting(id)
 	local h = M.h(id)
-	return h and (h.ask == "preg" or ((h.ask or h.inv) and M.together(id)))
+	return h and (h.ask == "preg" or h.ask == "arc" or ((h.ask or h.inv) and M.together(id)))
 end
 function M.together(id)
 	local h = M.h(id)
-	return h and (h.stage == "dating" or h.stage == "exclusive")
+	return h and (h.stage == "dating" or h.stage == "exclusive") and not h.away
 end
 local function voice(w) return w.traits[1] end
 local function with_her(h) h.dates_season = (h.dates_season or 0) + 1 end
@@ -807,6 +806,8 @@ function M.deep_talk(id)
 			return true, "You see her more clearly now: " .. L.CLUE[t].pos:lower()
 		end
 	end
+	local al = M.arc_talk(w, h)
+	if al then return true, al end
 	h.story = h.story or {}
 	local t = w.traits[(#h.story % 2) + 1]
 	local line = L.DEEP[t][(#h.story >= 2 and 2 or 1)]
@@ -1140,7 +1141,11 @@ function M.her_asks(s)
 			-- you never answered
 			local was = h.ask
 			h.ask = nil
-			if was == "preg" then
+			if was == "arc" then
+				h.ask = "arc"
+				local _, line = M.arc_answer(w.id, 99)
+				M.notify(w, line)
+			elseif was == "preg" then
 				local _, line = M.preg_decide(w.id, "silent")
 				M.notify(w, line)
 			elseif was ~= "gift" then hurt(w, h, 12, "She asked where it was going and you never answered. She left.") end
@@ -1166,7 +1171,7 @@ function M.season_end(s)
 	local n = 0
 	for _, w in ipairs(W.list) do
 		local h = s.her[w.id]
-		if h.stage == "dating" or h.stage == "exclusive" then
+		if (h.stage == "dating" or h.stage == "exclusive") and not h.away then
 			n = n + 1
 			local need = NEED[M.rel(h)] or 1
 			local miss = need - (h.dates_season or 0)
@@ -1286,7 +1291,7 @@ function M.season_start(s)
 			end
 			if h.stage == "matched" and h.interest < 40 and chance(0.08 * chaos) then
 				M.unmatch(w, "She started seeing someone else and unmatched you.")
-			elseif h.stage == "dating" and chance(0.02 * chaos) then
+			elseif h.stage == "dating" and not M.ARCS[w.id] and chance(0.02 * chaos) then
 				h.stage = "gone"
 				h.why = "She got a job in Bangalore and moved."
 				h.back = sim.sidx() + 12
@@ -1298,7 +1303,7 @@ function M.season_start(s)
 			h.stage = "pool"
 			h.interest, h.affection, h.exch, h.dates, h.good = 0, 0, 0, 0, 0
 			h.msgs, h.turn, h.hook, h.yes, h.ghost = {}, nil, nil, false, false
-		elseif h.stage == "pool" and chance(0.04 * chaos) then
+		elseif h.stage == "pool" and not M.ARCS[w.id] and chance(0.04 * chaos) then
 			h.back = sim.sidx() + rnd(2, 4)    -- took a break from the app
 		end
 	end
@@ -1326,6 +1331,7 @@ function M.season_start(s)
 		end
 	end
 	for _, w in ipairs(W.list) do local h = s.her[w.id]; if h.km then h.km = clamp(h.km + math.random(-2, 2), 1, 30) end end
+	M.run_arcs(s)
 	M.her_asks(s)
 	M.build_deck(s)
 end
@@ -1395,7 +1401,256 @@ end
 
 -- hook into the clock
 sim.on_new = function(s) s.pending_matches = {}; M.init_women(s) end
+
+------------------------------------------------------------------ lives of their own (0.6.0)
+local ARCS = require("game.arcs")
+M.ARCS = ARCS
+local OVF = { "work", "edu", "status", "says", "wants", "kid" }
+
+-- her profile as her life has changed it (kept in the save, laid over the written data)
+local function apply_ov(w, h)
+	if not w._orig then
+		w._orig = {}
+		for _, k in ipairs(OVF) do w._orig[k] = w[k] or false end
+	end
+	for _, k in ipairs(OVF) do
+		local v = h.ov and h.ov[k]
+		if v ~= nil then w[k] = v else w[k] = w._orig[k] or nil end
+	end
+end
+function M.restore_all()
+	for _, w in ipairs(W.list) do
+		if w._orig then for _, k in ipairs(OVF) do w[k] = w._orig[k] or nil end end
+	end
+end
+local function change(w, h, c)
+	if not c then return end
+	h.ov = h.ov or {}
+	for k, v in pairs(c) do h.ov[k] = v end
+	apply_ov(w, h)
+end
+
+local function flag(w, h, name)
+	h.flags = h.flags or {}
+	if name == "cheated" then return h.why and h.why:find("cheat") ~= nil end
+	return h.flags[name] == true
+end
+
+-- set up one woman (new games, and women added after a save was made)
+function M.init_her(s, w, used)
+	local bar = 57 + rnd(-8, 8)
+	if W.has(w, "SEDUCTIVE") then bar = bar + 5 end
+	if W.has(w, "DRIVEN") then bar = bar + 4 end
+	if w.sugar then bar = bar + 6 end
+	if w.status == "married" then bar = bar - 4 end
+	local lo, hi = w.age - 5, w.age + 8
+	if w.group == "A" then lo = 18 end
+	if w.group == "E" and chance(0.5) then lo = w.age - 14 end        -- some like younger men
+	if w.sugar then lo, hi = w.age + 4, w.age + 30 end
+	s.her[w.id] = {
+		stage = "pool", interest = 0, affection = 0, exch = 0, dates = 0, good = 0, dates_season = 0,
+		ready_after = pick(M.READY), intimate = false, msgs = {}, notes = {}, ev = {}, unlocked = {},
+		bar = bar, lo = lo, hi = hi, chem = rnd(-6, 6), back = 0, flags = {},
+		profile = { prompts = M.make_profile(w, used or {}), photos = { "p1", "p2", "p3" } },
+	}
+	if w.n > 50 then s.her[w.id].late = true end        -- joined the cast later; arrives once her photos exist
+end
+
+-- after loading a save: new women, overrides, ages
+function M.on_load(s)
+	if not s.her then return end
+	M.restore_all()
+	s.arc0 = s.arc0 or sim.sidx()
+	for _, w in ipairs(W.list) do
+		if not s.her[w.id] then M.init_her(s, w) end
+		local h = s.her[w.id]
+		if h.met_year == nil and h.stage ~= "pool" then h.met_year = s.start_year end
+		if h.ov then apply_ov(w, h) end
+	end
+end
+
+-- she's long-distance: still yours, but not here
+function M.away(id) local h = M.h(id); return h and h.away end
+
+local function told(w, h, text)
+	if not text then return end
+	if h.met_year then
+		M.notify(w, text)
+		sim.log(text)
+	end
+end
+
+local function leave_app(w, h, why, change_c)
+	if change_c then change(w, h, change_c) end
+	h.stage = "gone"
+	h.why = why
+	h.back = 99999                -- her story brings her back, not the clock
+	h.flags.left = true
+	h.away = nil
+end
+
+-- what a beat does, with your answer if you gave one
+local function run(w, h, b, opt)
+	local o = opt and opt[2] or {}
+	local s = st()
+	local was_with = M.together(w.id) or h.away
+	if o.aff then h.affection = clamp(h.affection + o.aff, 0, 100) end
+	if o.money then s.player.money = s.player.money + o.money end
+	if o.flag then h.flags[o.flag] = true end
+	if o.rel and (h.stage == "dating" or h.stage == "exclusive") then
+		h.stage = "exclusive"; h.rel = o.rel; h.named = true
+		if o.rel == "engaged" then sim.log("Engaged to " .. w.first .. ".") end
+	end
+	-- the news itself (some news only comes true sometimes)
+	local news = b.news
+	if b.odds and not chance(b.odds) then news = b.fail
+	elseif b.effect then
+		local e = b.effect
+		if e.fame then sim.gain("fame", e.fame) end
+		if e.rep then sim.gain("rep", e.rep) end
+		if e.money then s.player.money = s.player.money + e.money end
+		if e.perf then s.player.perf = s.player.perf + e.perf end
+	end
+	if b.leave then
+		if o.stay then
+			-- she stays; nothing else changes
+		elseif was_with and (o.ld or not b.ask) then
+			h.away = true
+			h.flags.ld = true
+			h.why = b.leave.why
+		elseif was_with then
+			leave_app(w, h, b.leave.why, b.change)
+		else
+			leave_app(w, h, b.leave.why, b.change)
+		end
+	elseif b.change then
+		change(w, h, b.change)
+	end
+	if o.done and not b.leave and h.stage ~= "gone" then
+		h.stage = "gone"; h.why = "It's over between you."; h.back = sim.sidx() + rnd(6, 10)
+	end
+	if not b.ask then told(w, h, news) end
+	return o.line
+end
+
+-- her clock ticks: called at the start of each season
+function M.run_arcs(s)
+	local now = sim.sidx() - (s.arc0 or 0)
+	for id, arc in pairs(ARCS) do
+		local w, h = W.by_id[id], s.her[id]
+		if w and h and W.has_photos(w) then
+			h.flags = h.flags or {}
+			h.arc_done = h.arc_done or {}
+			-- long distance can break
+			if h.away and not (h.stage == "dating" or h.stage == "exclusive") then h.away = nil end
+			if h.away and chance(h.affection >= 75 and 0.03 or 0.08) then
+				told(w, h, "Long distance got too long. " .. w.first .. " ended it.")
+				leave_app(w, h, "Long distance got too long. She ended it.")
+			end
+			for i, b in ipairs(arc.beats) do
+				local key = tostring(i)
+				if not h.arc_done[key] and b.at <= now then
+					h.arc_done[key] = true
+					local ok = true
+					if b.need and not flag(w, h, b.need) then ok = false end
+					if b.never and flag(w, h, b.never) then ok = false end
+					local together = M.together(id) or h.away
+					if b.with == true and not together then ok = false end
+					if b.with == false and together then ok = false end
+					if b.back and not (h.flags.left or h.away) then ok = false end
+					if ok and b.ldtest then
+						if h.away and h.affection < b.ldtest then
+							told(w, h, b.news .. " She ended it with you.")
+							leave_app(w, h, "She met someone in Patiala.")
+						end
+						ok = false
+					end
+					if ok then
+						if b.back then
+							if h.away then
+								h.away = nil
+								change(w, h, b.ld_change or b.change)
+								M.notify(w, b.ld_news or ("I'm home. " .. b.back))
+								sim.log(w.first .. " is home.")
+							else
+								change(w, h, b.change)
+								h.stage = "pool"
+								h.interest, h.affection, h.exch, h.dates, h.good = 0, 0, 0, 0, 0
+								h.msgs, h.turn, h.hook, h.yes, h.ghost = {}, nil, nil, false, false
+								h.badge, h.badge_until = b.back, sim.sidx() + 4
+								h.rel, h.named, h.intimate, h.nights, h.inv, h.ask = nil, nil, false, 0, nil, nil
+								h.met_year = s.year          -- a new start; she ages with you again from here
+								told(w, h, b.news)
+								if h.flags.left and h.notes then table.insert(h.notes, 1, "Back on the app: " .. b.back) end
+							end
+							h.flags.left = nil
+						elseif b.ask and (M.together(id) or h.away) and h.ask ~= "preg" then
+							h.ask, h.ask_from, h.arc_q = "arc", sim.sidx(), i
+							M.notify(w, b.ask.q)
+						else
+							run(w, h, b, nil)
+						end
+					end
+				end
+			end
+		end
+	end
+	-- the women who joined later arrive once their photos are in, a few at a time
+	for _, w in ipairs(W.list) do
+		local h = s.her[w.id]
+		if h.late and W.has_photos(w) and not h.arrive then h.arrive = sim.sidx() + rnd(0, 12) end
+		if h.arrive and h.arrive == sim.sidx() then h.badge, h.badge_until = "New on the app", sim.sidx() + 4 end
+	end
+end
+
+-- the question her story asked you
+function M.arc_q(id)
+	local h = M.h(id)
+	local arc = ARCS[id]
+	if h.ask ~= "arc" or not arc then return nil end
+	return arc.beats[h.arc_q]
+end
+function M.arc_answer(id, i)
+	local w, h = W.by_id[id], M.h(id)
+	local b = M.arc_q(id)
+	h.ask, h.arc_q = nil, nil
+	if not b then return false, "" end
+	local opt = b.ask.opts[i] or b.ask.opts[#b.ask.opts]
+	local line = run(w, h, b, opt)
+	return (opt[2].aff or 0) >= 0, (line or "") .. (b.news and ("\n\n" .. b.news) or "")
+end
+
+-- her badge on the app ("New", "Back on the app ...")
+function M.badge(id)
+	local h = M.h(id)
+	if h and h.badge and (h.badge_until or 0) >= sim.sidx() then return h.badge end
+	return nil
+end
+
+-- what a long talk can surface about a story woman: what she wants, then her fear, then her secret
+function M.arc_talk(w, h)
+	local arc = ARCS[w.id]
+	if not arc then return nil end
+	h.flags = h.flags or {}
+	for _, k in ipairs({ "want", "fear", "secret" }) do
+		if not h.flags["t_" .. k] then
+			h.flags["t_" .. k] = true
+			local line = k == "want" and ("What she's working towards: " .. arc.want) or arc[k]
+			note(h, line)
+			if k == "secret" then
+				for tid, tie in pairs(arc.ties) do
+					local tw = W.by_id[tid]
+					if tw then note(h, tw.first .. ": " .. tie) end
+				end
+			end
+			return line
+		end
+	end
+	return nil
+end
+
 sim.on_tick = function(s) M.tick(s); M.invites(s) end
+sim.on_load = function(s) M.on_load(s) end
 sim.on_season = function(s) return M.season_end(s) end
 sim.on_new_season = function(s) M.season_start(s) end
 

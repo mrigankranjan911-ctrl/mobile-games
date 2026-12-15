@@ -20,7 +20,7 @@ SINGLE = re.compile(r"(w\d{2})[_-]?(p[1-3]|u[1-5])\.(png|jpe?g|webp)$", re.I)
 SHEET = re.compile(r"w(\d{2})(?!\d)", re.I)
 EXT = re.compile(r"\.(png|jpe?g|webp)$", re.I)
 LONG = 1024
-WOMEN = 50
+WOMEN = 75
 
 
 def decode(data):
@@ -148,6 +148,9 @@ def main(paths):
     full = [i for i in range(1, WOMEN + 1) if all(f"w{i:02d}_{s}" in have for s in SLOTS)]
     size = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if f.endswith(".jpg"))
     print(f"imported for {len(set(done))} women; {len(full)} of {WOMEN} complete; {len(have)} photos ({size / 1e6:.1f} MB)")
+    open(os.path.join(ROOT, "game", "photo_index.lua"), "w").write(
+        "-- written by tools/import_sheets.py: women whose 8 photos are in the game\nreturn { "
+        + ", ".join(f"w{i:02d} = true" for i in full) + " }\n")
     missing = [f"w{i:02d}" for i in range(1, WOMEN + 1) if i not in full]
     if missing:
         print("not complete yet:", " ".join(missing))
