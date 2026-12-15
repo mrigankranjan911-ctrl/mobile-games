@@ -95,6 +95,10 @@ function M.bio(p)
 	local hb = M.hobby_names(p)
 	if #hb > 0 then table.insert(out, "When you get time: " .. join(hb):lower() .. ".") end
 	table.insert(out, D.AMBITION[p.ambition or "top"].line)
+	-- your look, as people read it (the why stays hidden)
+	local ok, S = pcall(require, "game.style")
+	local mix = ok and p.style and S.mix()
+	if mix then table.insert(out, "People read you as: " .. mix.name .. ".") end
 	return table.concat(out, " ")
 end
 

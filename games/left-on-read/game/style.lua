@@ -135,7 +135,7 @@ function M.buy(id, emi)
 	p.style[cat] = id
 	sim.log((emi and "Bought on EMI: " or "Bought: ") .. it.name .. ".")
 	local mix = M.check_mix()
-	return true, "It's yours" .. (emi and (". EMI " .. sim.money(per) .. " a season.") or ".") .. (mix and ("\n\nNew look unlocked: " .. mix.name .. ". " .. mix.line) or "")
+	return true, "It's yours" .. (emi and (". EMI " .. sim.money(per) .. " a season.") or ".") .. (mix and ("\n\nPeople have started to read you differently: " .. mix.name .. ".") or "")
 end
 
 -- each season: EMIs go out; miss two in a row and the bank takes it back, in public
@@ -169,7 +169,8 @@ function M.rent_k()
 end
 
 ------------------------------------------------------------------ hidden looks: combinations that read as a type
--- found by owning the right mix; each one some women love and some can't stand
+-- found by owning the right mix; each one some women love and some can't stand.
+-- The player sees the name (on Me and in his biodata), never the recipe: `line` is for the design doc only.
 M.MIXES = {
 	{ id = "regal", name = "Regal monarch", line = "A Patek and a Rolls. You don't enter rooms; you arrive.",
 		need = { watch = { "patek" }, car = { "rolls" } }, taste = { sugar = 6, SEDUCTIVE = 4, DRIVEN = 2, HOMELY = -2 } },
