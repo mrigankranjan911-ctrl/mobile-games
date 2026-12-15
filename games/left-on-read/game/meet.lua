@@ -103,8 +103,7 @@ function M.season(s)
 	for _, w in ipairs(W.list) do
 		local h = love.h(w.id)
 		if h.met_via == "work" and love.together(w.id) and chance(0.2) then
-			sim.gain("rep", w.status == "married" and -4 or -2)
-			table.insert(out, "Office gossip about you and " .. w.first .. ".")
+			table.insert(out, "Office gossip about you and " .. w.first .. ". It stays in the office.")
 		end
 	end
 	-- the rishta clocks
@@ -255,7 +254,7 @@ function M.next_meet()
 		return { title = "A rishta", text = txt, photo = { m.id, "p1" }, buttons = {
 			{ "Meet her", function()
 				-- her family checks you out: job, money, reputation
-				local odds = clamp(0.5 + (p.rung - 4) * 0.07 + (p.money > 1000000 and 0.1 or 0) + (p.stats.rep - 50) / 200, 0.15, 0.9)
+				local odds = clamp(0.5 + (p.rung - 4) * 0.07 + require("game.style").family_odds() + (p.stats.rep - 50) / 200, 0.15, 0.9)
 				if not chance(odds) then
 					h.rishta_done = true
 					h.on_app = true

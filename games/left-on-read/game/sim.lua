@@ -249,7 +249,7 @@ M.RATING_NAME = { "Poor", "Below par", "Meets expectations", "Exceeds", "Outstan
 
 function M.living_cost()
 	local p = st.player
-	return math.floor(2 * (15000 + p.rung * 7000) * (M.trait("frugal") and 0.8 or 1))
+	return math.floor(2 * (15000 + p.rung * 7000) * (M.trait("frugal") and 0.8 or 1) * (M.living_k and M.living_k() or 1))
 end
 
 function M.end_season()

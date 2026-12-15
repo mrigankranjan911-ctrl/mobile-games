@@ -1,7 +1,7 @@
 -- Fixed tables: seasons, actions, careers, education, profile photos.
 local M = {}
 
-M.VERSION = "0.7.0"
+M.VERSION = "0.8.0"
 M.JANTA = false        -- the public cut: no lingerie photos, no married women, no hookups
 
 M.SLOTS = 8

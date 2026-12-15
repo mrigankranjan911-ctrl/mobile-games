@@ -24,6 +24,7 @@ M.COMMITTED = COMMITTED
 
 ------------------------------------------------------------------ her age, groups
 local ARC_IDS = require("game.arcs")
+local STYLE = require("game.style")
 function M.age(w)
 	local s = st()
 	if ARC_IDS[w.id] then return w.age + (s.year - s.start_year) end
@@ -159,6 +160,8 @@ function M.attraction(w)
 		if W.has(w, "HOMELY") then a = a + 4 end
 		if W.has(w, "SWEET") then a = a + 2 end
 	end
+	-- how you dress, drive and live (0.8.0): some women notice, some don't care at all
+	a = a + STYLE.pull(w, h)
 	-- height: most women want a man taller than them; some care much more than others
 	a = a + M.height_pull(w)
 	-- what you say you want against what she shows
@@ -169,7 +172,7 @@ function M.attraction(w)
 		local pen = 12 + (h.lo - age) * 4
 		-- a sugar type forgives youth if the money or the fame is big enough (0.4.2)
 		if w.sugar then
-			local make_up = clamp((p.money - 2000000) / 5000000, 0, 1) * 20 + clamp((p.stats.fame - 40) / 40, 0, 1) * 8
+			local make_up = math.max(clamp((p.money - 2000000) / 5000000, 0, 1), clamp((STYLE.score() - 40) / 45, 0, 1)) * 20 + clamp((p.stats.fame - 40) / 40, 0, 1) * 8
 			pen = math.max(0, pen - make_up)
 		end
 		a = a - pen
@@ -177,7 +180,7 @@ function M.attraction(w)
 	if age > h.hi then a = a - 12 - (age - h.hi) * 4 end
 	if w.sugar and p.money > 1500000 then
 		if age >= M.age(w) + 8 then a = a + 10
-		elseif p.money > 5000000 then a = a + 5 end      -- young, but loaded
+		elseif p.money > 5000000 or STYLE.score() >= 70 then a = a + 5 end      -- young, but loaded (or looks it)
 	end
 	-- too much for her: she wants something lasting and thinks you'll never settle
 	local over = score - h.bar
@@ -1223,6 +1226,7 @@ function M.season_end(s)
 	end
 	for _, line in ipairs(M.caught(s)) do table.insert(out, line) end
 	for _, line in ipairs(M.weddings(s)) do table.insert(out, line) end
+	for _, l in ipairs(STYLE.season(s.player)) do table.insert(out, l) end
 	if M.on_meet_season then for _, l in ipairs(M.on_meet_season(s) or {}) do table.insert(out, l) end end
 	return out
 end

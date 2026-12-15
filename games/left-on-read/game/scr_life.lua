@@ -6,6 +6,7 @@ local love = require("game.love")
 local D = require("game.data")
 local P = require("game.prompts")
 local W = require("game.women")
+local STYLE = require("game.style")
 local C, F = ui.COL, ui.FONT
 
 local function act(id)
@@ -104,6 +105,25 @@ app.screens.me = function()
 	cy = app.kv("Children", tostring(love.kids_born()) .. (#(p.kids or {}) > love.kids_born() and " (one on the way)" or ""), cy)
 	ui.text("Promotions are decided at the end of each year.", 48, cy + 2, 620, { font = F.tiny, color = C.faint })
 	y = y + 252
+	-- style and status (0.8.0)
+	y = app.section("Style", y)
+	ui.card(24, y, 672, 470)
+	local sy = y + 20
+	ui.text("Style", 48, sy, 200, { font = F.small, color = C.dim })
+	ui.bar(250, sy + 6, 360, 14, STYLE.score(), 100, C.love)
+	ui.text(tostring(STYLE.score()), 620, sy, 60, { font = F.num, align = "right" })
+	sy = sy + 44
+	local mix = STYLE.mix()
+	ui.text(mix and ("Your look: " .. mix.name) or "No particular look yet.", 48, sy, 620, { font = F.bold, color = mix and C.love or C.faint, fit = true })
+	sy = sy + 44
+	for _, c in ipairs(STYLE.CATS) do
+		local it = STYLE.owned(c.id)
+		sy = app.kv(c.name, it and it.name or "None", sy)
+	end
+	sy = app.kv("Net worth", sim.money(STYLE.net_worth()), sy, C.money)
+	sy = app.kv("EMIs", STYLE.emi_total() > 0 and (sim.money(STYLE.emi_total()) .. " a season") or "None", sy, STYLE.emi_total() > 0 and C.warn or nil)
+	ui.button("Shop", 48, sy + 6, 624, 60, function() app.go("shop", { cat = "watch" }) end, { style = "primary", font = F.small })
+	y = y + 486
 	-- your story
 	y = app.section("Your story", y)
 	local bio = sim.bio()
@@ -210,4 +230,55 @@ app.screens.filter = function()
 	boxes("Looking for", { "casual", "long", "marriage", "friends", "fwb", "unsure", "discreet" },
 		{ "Casual", "Long-term", "Marriage", "Friends first", "Friends w/ benefits", "Not sure yet", "Discreet" }, p.flook, 2)
 	ui.text("Changes apply to the cards you haven't seen yet this season.", 32, y + 10, 656, { font = F.small, color = C.dim })
+end
+
+-- the shop (0.8.0): watches, clothes, cars, homes. Cars and homes can go on EMI
+app.screens.shop = function(args)
+	local st = sim.state()
+	local p = st.player
+	local cat = args.cat or "watch"
+	ui.background()
+	ui.button("Back", 24, 24, 130, 60, function() app.go("me") end, { style = "secondary", font = F.small })
+	ui.text("Shop", 170, 30, 300, { font = F.head })
+	ui.text(sim.money(p.money) .. " · style " .. STYLE.score(), 170, 72, 520, { font = F.small, color = C.dim })
+	local tx = 24
+	for _, c in ipairs(STYLE.CATS) do
+		ui.button(c.name, tx, 120, 162, 56, function() ui.vscrolls["shop"] = { off = 0 }; app.go("shop", { cat = c.id }) end, { style = c.id == cat and "primary" or "secondary", font = F.small })
+		tx = tx + 170
+	end
+	local c = STYLE.CAT[cat]
+	local y0 = ui.vscroll_begin("shop", 0, 196, 720, 1084)
+	local y = y0
+	for _, it in ipairs(c.items) do
+		local mine = p.style[cat] == it.id
+		ui.card(24, y, 672, 150, mine and C.card3 or nil)
+		ui.text(it.name, 48, y + 18, 440, { font = F.bold, fit = true })
+		ui.text(it.rented and "Rent, in your living costs" or sim.money(it.price), 48, y + 60, 440, { font = F.small, color = C.money })
+		ui.bar(48, y + 108, 300, 10, it.pts, 100, C.love)
+		if mine then
+			ui.text("Yours", 520, y + 52, 150, { font = F.bold, align = "right", color = C.love })
+		elseif not it.rented then
+			local pay = STYLE.quote(it.id, false)
+			ui.button("Buy " .. sim.money(math.max(0, pay)), 400, y + 18, 270, 52, function()
+				local ok, t = STYLE.buy(it.id, false); app.save()
+				app.popup({ title = it.name, text = t, mood = ok and "love" or "bad", buttons = { { "OK" } } })
+			end, { style = "primary", font = F.small })
+			if c.emi then
+				local down, per = STYLE.quote(it.id, true)
+				ui.button("EMI " .. sim.money(per) .. "/season", 400, y + 80, 270, 52, function()
+					local ok, t = STYLE.buy(it.id, true); app.save()
+					app.popup({ title = it.name, text = t .. (ok and "" or ("\n\nDown payment: " .. sim.money(math.max(0, down)) .. ".")), mood = ok and "love" or "bad", buttons = { { "OK" } } })
+				end, { style = "secondary", font = F.small })
+			end
+		else
+			ui.button("Move back", 400, y + 18, 270, 52, function()
+				local ok, t = STYLE.buy(it.id, false); app.save()
+				app.popup({ title = it.name, text = t, buttons = { { "OK" } } })
+			end, { style = "secondary", font = F.small })
+		end
+		y = y + 166
+	end
+	ui.text("Selling: what you have now is traded in. Watches keep half their value, clothes a fifth, cars 70%, homes all of it. Miss two EMIs in a row and the bank takes it back, in front of everyone.", 32, y + 8, 656, { font = F.tiny, color = C.faint })
+	y = y + 120
+	ui.vscroll_end(y - y0)
 end

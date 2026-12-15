@@ -81,4 +81,14 @@ local kh = sim.state().her.w13
 kh.away, kh.ask, kh.stage, kh.rishta = nil, nil, "matched", { phase = "engage", by = sim.sidx() + 2 }
 ui.vscrolls["her_w13"] = { off = 520 }
 app.go("her", { id = "w13" }); shot("her_rishta")
+-- 0.8.0: style card and shop
+local STYLE = require("game.style")
+sim.state().player.money = 9000000
+STYLE.buy("bmw3", true); STYLE.buy("seiko")
+app.close_popup(); app.close_popup()
+ui.scrolls = ui.scrolls or {}
+app.go("me"); ui.scroll_to = nil
+ui.scrolls["me"] = { off = 700, max = 3000, vel = 0, bar_a = 0 }; app.go("me")
+shot("me_style")
+app.go("shop", { cat = "car" }); shot("shop_car")
 print("photos ok")
