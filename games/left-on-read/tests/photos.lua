@@ -69,4 +69,16 @@ while app.popup_open and app.popup_open() do app.close_popup() end; app.close_po
 app.go("her", { id = "w13" }); shot("her_arc")
 zs.ask, zs.away, zs.why = nil, true, "Zoya's gone to the Netherlands on a scholarship."
 ui.vscrolls["her_w13"] = { off = 520 }; app.go("her", { id = "w13" }); shot("her_away")
+-- 0.7.0: meeting off the app, and the rishta clock
+local meet = require("game.meet")
+while app.popup_open and app.popup_open() do app.close_popup() end
+app.close_popup(); app.close_popup(); app.close_popup()
+sim.state().meets = { { id = "w26", how = "rishta", kind = "biodata" } }
+local zh = sim.state().her.w26; zh.stage, zh.ask, zh.away = "pool", nil, nil
+app.go("life"); app.after(); shot("meet_rishta")
+app.close_popup()
+local kh = sim.state().her.w13
+kh.away, kh.ask, kh.stage, kh.rishta = nil, nil, "matched", { phase = "engage", by = sim.sidx() + 2 }
+ui.vscrolls["her_w13"] = { off = 520 }
+app.go("her", { id = "w13" }); shot("her_rishta")
 print("photos ok")

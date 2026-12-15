@@ -4,6 +4,7 @@ local sim = require("game.sim")
 local love = require("game.love")
 local D = require("game.data")
 local W = require("game.women")
+local meet = require("game.meet")
 local C, F = ui.COL, ui.FONT
 
 local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil }
@@ -378,6 +379,21 @@ end
 
 function M.after()
 	local st = sim.state()
+	-- women you've met off the app: work, nights out, friends, your mother's rishtas
+	for _ = 1, 3 do
+		local m = meet.next_meet()
+		if not m then break end
+		local btns = {}
+		for i, b in ipairs(m.buttons) do
+			local fn = b[2]
+			table.insert(btns, { b[1], function()
+				local txt = fn and fn() or nil
+				M.save()
+				if txt then M.popup({ title = m.title, text = txt, photo = m.photo, buttons = { { "OK" } } }) end
+			end, style = i > 1 and "secondary" or nil })
+		end
+		M.popup({ title = m.title, text = m.text, photo = m.photo, mood = "love", buttons = btns })
+	end
 	-- private photos she's just sent you
 	local fresh = love.fresh_unlocks()
 	if st.quiet_unlocks then st.quiet_unlocks = nil; fresh = {} end

@@ -3,6 +3,7 @@ local ui = require("game.ui")
 local app = require("game.app")
 local sim = require("game.sim")
 local love = require("game.love")
+local meet = require("game.meet")
 local D = require("game.data")
 local P = require("game.prompts")
 local W = require("game.women")
@@ -424,6 +425,24 @@ app.screens.her = function(args)
 			end })
 		end
 		ask_card(w.first .. " has news", L.HER_ASK.preg, btns)
+	end
+	-- the rishta clock
+	if h.rishta then
+		local left = h.rishta.by - sim.sidx()
+		if h.rishta.phase == "engage" then
+			ask_card("Rishta", "The families want an answer " .. (left <= 1 and "this season" or "within " .. left .. " seasons") .. ". Engagement means a ring (₹2 L) and a wedding two seasons later (₹10 L).", {
+				{ "Get engaged", function() local ok, t = meet.rishta_answer(id, true); result(ok, t, nil, w.first) end },
+				{ "Say no", function() local ok, t = meet.rishta_answer(id, false); result(ok, t, nil, w.first) end },
+			})
+		else
+			ask_card("Rishta", "Engaged. The wedding is " .. (left <= 1 and "this season" or "in " .. left .. " seasons") .. ".", {})
+		end
+	end
+	-- she's gone quiet
+	if meet.can_unmatch(id) then
+		ask_card("Gone quiet", "She hasn't replied in four months. Unmatch, and she goes back into the pool: you can try again later.", {
+			{ "Unmatch", function() meet.unmatch(id); app.save(); app.go("people") end },
+		})
 	end
 	-- her life asked you something
 	local ab = love.arc_q(id)

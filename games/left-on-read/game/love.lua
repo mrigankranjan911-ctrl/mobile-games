@@ -34,7 +34,7 @@ end
 function M.adult_photos_ok(w) return not st().janta and w.group ~= "A" end
 function M.visible(w)
 	if not W.has_photos(w) then return false end
-	if w.via and not w.app then return false end      -- met off the app (rishta, work, friends): not in the deck
+	if w.via and not w.app and not (h and h.on_app) then return false end      -- met off the app (rishta, work, friends): not in the deck
 	local h = st().her and st().her[w.id]
 	if h and h.late and not (h.arrive and h.arrive <= sim.sidx()) then return false end
 	if st().janta and w.status == "married" then return false end
@@ -264,7 +264,11 @@ local function fill(text, w)
 end
 M.fill = fill
 
-local function say(h, from, text) table.insert(h.msgs, { f = from, t = text }) while #h.msgs > 40 do table.remove(h.msgs, 1) end end
+local function say(h, from, text)
+	table.insert(h.msgs, { f = from, t = text })
+	while #h.msgs > 40 do table.remove(h.msgs, 1) end
+	if from == "her" then h.last_her_tick = st().tick end
+end
 
 local function hook_for(w, topic)
 	local opts = {}
@@ -1219,6 +1223,7 @@ function M.season_end(s)
 	end
 	for _, line in ipairs(M.caught(s)) do table.insert(out, line) end
 	for _, line in ipairs(M.weddings(s)) do table.insert(out, line) end
+	if M.on_meet_season then for _, l in ipairs(M.on_meet_season(s) or {}) do table.insert(out, l) end end
 	return out
 end
 

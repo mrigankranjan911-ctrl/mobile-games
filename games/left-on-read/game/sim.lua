@@ -235,6 +235,7 @@ function M.do_action(id)
 		end
 	end
 	if a.money then p.money = p.money + a.money end
+	if M.on_action then M.on_action(id) end
 	M.spend(1)
 	return true
 end
