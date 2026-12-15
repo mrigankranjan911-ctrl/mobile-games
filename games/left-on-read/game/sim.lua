@@ -221,6 +221,7 @@ function M.do_action(id)
 		if (id == "gym" and M.trait("gymrat")) or (id == "read" and M.trait("bookworm")) then sv = sv * 1.5 end
 		if id == "network" and M.trait("charismatic") then sv = 0 end
 		if id == "work" and M.trait("workaholic") then sv = sv - 1 end
+		if id == "hustle" and M.trait("workaholic") then sv = sv - 3 end
 		if sv < 0 and p.ambition == "live" and (id == "friends" or id == "netflix" or id == "hobby") then sv = sv * 1.3 end
 		M.gain("stress", sv)
 	end
