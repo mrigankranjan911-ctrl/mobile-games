@@ -278,9 +278,15 @@ function M.end_season()
 	M.gain("fame", -1)
 	-- dating: time she wanted, her life, the app
 	if M.on_season then for _, line in ipairs(M.on_season(st) or {}) do table.insert(report, line) end end
-	-- appraisal at the end of the year
-	if st.season == 6 then
-		for _, line in ipairs(M.appraisal()) do table.insert(report, line) end
+	-- appraisal at the end of the year; a workaholic below VP is reviewed every 4 seasons (0.6.4)
+	local fast = M.trait("workaholic") and p.rung < 8
+	if st.season == 6 or (fast and p.tenure >= 4 and p.tenure % 4 == 0) then
+		for _, line in ipairs(M.appraisal(st.season ~= 6)) do table.insert(report, line) end
+	end
+	-- a workaholic stuck in the same job too long feels it
+	if fast and p.tenure >= 6 then
+		M.gain("stress", 4 + (p.tenure - 6) * 2)
+		table.insert(report, p.tenure .. " seasons in the same job. It's eating at you.")
 	end
 	-- burnout
 	local slots = D.SLOTS
@@ -311,15 +317,16 @@ function M.end_season()
 	if p.age >= D.END_AGE and not st.endless then st.over = true end
 end
 
-function M.appraisal()
+function M.appraisal(off_year)
 	local p = st.player
 	local out = {}
 	local sum, n = 0, 0
 	for _, r in ipairs(p.ratings) do sum = sum + r; n = n + 1 end
 	local avg = n > 0 and sum / n or 3
-	if avg >= (M.trait("workaholic") and 3.3 or 3.6) and p.tenure >= 5 and p.rung < 10 then
+	if off_year and avg < 3.6 then return { "Review: not strong enough for a promotion yet." } end
+	if avg >= 3.6 and p.tenure >= ((M.trait("workaholic") and p.rung < 8) and 4 or 5) and p.rung < 10 then
 		local s = p.stats
-		local pchance = 0.3 + (avg - 3.6) * 0.45 + (p.ambition == "top" and 0.08 or 0) + (M.trait("workaholic") and 0.12 or 0) + (s.intel + s.charisma + s.looks - 150) / 400 + (s.rep - 50) / 300
+		local pchance = 0.3 + (avg - 3.6) * 0.45 + (p.ambition == "top" and 0.08 or 0) + (s.intel + s.charisma + s.looks - 150) / 400 + (s.rep - 50) / 300
 		if math.random() < clamp(pchance, 0.1, 0.9) then
 			p.rung = p.rung + 1
 			p.tenure = 0
@@ -330,6 +337,7 @@ function M.appraisal()
 			M.gain("fame", 2)
 			return out
 		end
+		if off_year then return { "Review: strong work, but no promotion this time." } end
 		table.insert(out, "Strong year, but no promotion. Next year.")
 		p.pay_k = (p.pay_k or 1) * (p.ambition == "rich" and 1.12 or 1.08)
 	elseif avg < 2.4 then
