@@ -142,16 +142,34 @@ function M.rishta_running(s)
 	return false
 end
 
--- the rishta didn't happen: she goes back to her life, and to the dating app
+-- the rishta didn't happen (0.8.2, owner's rule):
+-- smitten with you, she keeps seeing you, back at "into you"; otherwise she's gone for good,
+-- unless (half the time) she turns up on the dating app later
+local function gone_or_app(h)
+	if chance(0.5) then
+		h.on_app = true
+		h.stage = "pool"
+		h.back = sim.sidx() + 2
+	else
+		h.stage = "gone"
+		h.back = 99999
+		h.gone_forever = true
+	end
+	h.msgs, h.turn, h.hook, h.yes = {}, nil, nil, false
+	h.interest, h.affection = 0, 0
+end
 function M.end_rishta(w, why)
 	local h = love.h(w.id)
 	h.rishta = nil
 	h.rishta_done = true
-	h.on_app = true
-	h.stage = "pool"
-	h.back = sim.sidx() + 2
-	h.msgs, h.turn, h.hook, h.yes = {}, nil, nil, false
-	h.interest, h.affection = 0, 0
+	if h.affection >= 85 and (h.stage == "matched" or h.stage == "dating" or h.stage == "exclusive") then
+		h.stage = "dating"
+		h.rel = nil
+		h.affection = 70
+		why = why .. " But she's not going anywhere. \"Forget the families. I still want to see you.\""
+	else
+		gone_or_app(h)
+	end
 	love.notify(w, why)
 	sim.log(why)
 end
@@ -257,7 +275,7 @@ function M.next_meet()
 				local odds = clamp(0.5 + (p.rung - 4) * 0.07 + require("game.style").family_odds() + (p.stats.rep - 50) / 200, 0.15, 0.9)
 				if not chance(odds) then
 					h.rishta_done = true
-					h.on_app = true
+					gone_or_app(h)
 					sim.gain("stress", 2)
 					return "Her family said no. \"The boy isn't settled yet.\""
 				end
@@ -265,7 +283,7 @@ function M.next_meet()
 				h.rishta = { phase = "engage", by = sim.sidx() + 2 }
 				return "The families liked each other. You have two seasons to decide."
 			end },
-			{ "Not interested", function() h.rishta_done = true; h.on_app = true; sim.gain("stress", 1); return "Mummy sighed for an hour." end } } }
+			{ "Not interested", function() h.rishta_done = true; gone_or_app(h); sim.gain("stress", 1); return "Mummy sighed for an hour." end } } }
 	end
 	return nil
 end
