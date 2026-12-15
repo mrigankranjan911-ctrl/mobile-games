@@ -175,7 +175,7 @@ app.screens.create = function()
 		ui.text(amb.line .. " " .. amb.tip, 32, y, 656, { font = F.small, color = C.dim })
 		y = y + ui.text_height(amb.line .. " " .. amb.tip, 656, F.small) + 16
 		local rung = start_rung()
-		if cr.age > 27 then
+		if cr.age >= 27 then
 			local top = math.min(9, rung + 2)
 			cr.rung = math.max(1, math.min(cr.rung or rung, top))
 			local list = {}

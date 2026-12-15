@@ -172,7 +172,7 @@ function M.gain(stat, v)
 	end
 	local cur = p.stats[stat]
 	if v > 0 and stat == "fame" and p.ambition == "famous" then v = v * 1.5 end
-	if v > 0 then v = v * math.max(0.15, 1 - cur / 115) end
+	if v > 0 then v = v * math.max(0.2, 1 - cur / 125) end
 	p.stats[stat] = clamp(cur + v, 0, 100)
 end
 function M.stress_state()

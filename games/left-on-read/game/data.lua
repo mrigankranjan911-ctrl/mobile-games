@@ -1,7 +1,7 @@
 -- Fixed tables: seasons, actions, careers, education, profile photos.
 local M = {}
 
-M.VERSION = "0.6.0"
+M.VERSION = "0.6.1"
 M.JANTA = false        -- the public cut: no lingerie photos, no married women, no hookups
 
 M.SLOTS = 8
@@ -42,13 +42,13 @@ M.STAT_NAME = { health = "Health", looks = "Looks", intel = "Intelligence", char
 M.ACTIONS = {
 	{ id = "work", name = "Work", icon = "briefcase", perf = 1, stress = 3, line = "Put in a solid shift." },
 	{ id = "hustle", name = "Hustle late", icon = "bolt", perf = 2, stress = 8, g = { health = -1 }, line = "Stay late. Get noticed." },
-	{ id = "gym", name = "Gym", icon = "gym", stress = -6, g = { health = 3, looks = 1 }, money = -300, line = "Lift, run, sweat it out." },
-	{ id = "read", name = "Read", icon = "book", stress = -4, g = { intel = 2 }, line = "A book, a cafe, an afternoon." },
+	{ id = "gym", name = "Gym", icon = "gym", stress = -6, g = { health = 5, looks = 2 }, money = -300, line = "Lift, run, sweat it out." },
+	{ id = "read", name = "Read", icon = "book", stress = -4, g = { intel = 4 }, line = "A book, a cafe, an afternoon." },
 	{ id = "netflix", name = "Netflix", icon = "couch", stress = -10, line = "Do nothing. Guilt-free." },
-	{ id = "friends", name = "Night out", icon = "bar", stress = -7, g = { charisma = 2, fame = 1 }, money = -3000, line = "Friends, drinks, stories." },
-	{ id = "groom", name = "Look sharp", icon = "luxury", stress = -2, g = { looks = 2 }, money = -6000, line = "Haircut, new clothes, skincare." },
-	{ id = "hobby", name = "Hobbies", icon = "star", stress = -8, g = { charisma = 1 }, line = "Time for the things you love." },
-	{ id = "network", name = "Chase media", icon = "news", stress = 6, g = { fame = 3, charisma = 1, rep = 1 }, line = "Events, panels, posts. Get seen." },
+	{ id = "friends", name = "Night out", icon = "bar", stress = -7, g = { charisma = 3, fame = 1 }, money = -3000, line = "Friends, drinks, stories." },
+	{ id = "groom", name = "Look sharp", icon = "luxury", stress = -2, g = { looks = 3 }, money = -6000, line = "Haircut, new clothes, skincare." },
+	{ id = "hobby", name = "Hobbies", icon = "star", stress = -8, g = { charisma = 2 }, line = "Time for the things you love." },
+	{ id = "network", name = "Chase media", icon = "news", stress = 6, g = { fame = 3, charisma = 2, rep = 1 }, line = "Events, panels, posts. Get seen." },
 }
 M.ACTION = {}
 for _, a in ipairs(M.ACTIONS) do M.ACTION[a.id] = a end

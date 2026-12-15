@@ -45,7 +45,7 @@ app.screens.life = function()
 		if a.perf then table.insert(l1, "Work +" .. a.perf) end
 		for _, k in ipairs({ "health", "looks", "intel", "charisma", "fame", "rep" }) do
 			local v = a.g and a.g[k]
-			if v then table.insert(l1, (k == "intel" and "Mind" or (k == "rep" and "Rep" or D.STAT_NAME[k])) .. " " .. (v > 0 and "+" or "") .. v) end
+			if v then table.insert(l1, (k == "intel" and "Intelligence" or (k == "rep" and "Rep" or D.STAT_NAME[k])) .. " " .. (v > 0 and "+" or "") .. v) end
 		end
 		if a.stress then table.insert(l2, "Stress " .. (a.stress > 0 and "+" or "") .. a.stress) end
 		if a.money then table.insert(l2, sim.money(-a.money)) end
