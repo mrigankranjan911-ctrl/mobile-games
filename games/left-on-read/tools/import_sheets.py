@@ -16,8 +16,8 @@ import cv2
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 OUT = os.path.join(ROOT, "assets", "women")
 SLOTS = ["p1", "p2", "p3", "u1", "u2", "u3", "u4", "u5"]
-SINGLE = re.compile(r"(w\d{2})[_-]?(p[1-3]|u[1-5])\.(png|jpe?g|webp)$", re.I)
-SHEET = re.compile(r"w(\d{2})(?!\d)", re.I)
+SINGLE = re.compile(r"(w\d{2,3})[_-]?(p[1-3]|u[1-5])\.(png|jpe?g|webp)$", re.I)
+SHEET = re.compile(r"w(\d{2,3})(?!\d)", re.I)
 EXT = re.compile(r"\.(png|jpe?g|webp)$", re.I)
 LONG = 1024
 WOMEN = 110

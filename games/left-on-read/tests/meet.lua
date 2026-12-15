@@ -5,7 +5,7 @@ local sim = require("game.sim")
 local love = require("game.love")
 local W = require("game.women")
 local meet = require("game.meet")
-W.has_photos = function() return true end        -- the new women's photos may not be in yet
+-- (uses the real photo index)
 math.randomseed(tonumber(arg[1] or "4"))
 local st = sim.new_game({ first = "Arjun", age = 27, year = 2021, fn = "Sales", ind = 2, degree = 2, mba = 2, vibe = 5, traits = { "charmer" },
 	photos = { "cool", "dog", "travel" }, prompts = { { q = 1, a = 2 }, { q = 3, a = 1 }, { q = 8, a = 1 } }, looking = 6 })
