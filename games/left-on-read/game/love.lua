@@ -34,6 +34,7 @@ end
 function M.adult_photos_ok(w) return not st().janta and w.group ~= "A" end
 function M.visible(w)
 	if not W.has_photos(w) then return false end
+	if w.via and not w.app then return false end      -- met off the app (rishta, work, friends): not in the deck
 	local h = st().her and st().her[w.id]
 	if h and h.late and not (h.arrive and h.arrive <= sim.sidx()) then return false end
 	if st().janta and w.status == "married" then return false end

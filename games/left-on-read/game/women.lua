@@ -1,4 +1,4 @@
--- The 75 women (design doc section 13). Hidden: traits (who she really is), wants (what she really wants).
+-- The 110 women (design doc section 13). Hidden: traits (who she really is), wants (what she really wants).
 -- Shown on her profile: shows (the traits she pretends to, if she lies), says (her "looking for").
 -- place / travel / food come from her art-pack card and feed her chat lines.
 -- looking keys: casual long marriage friends fwb unsure discreet
@@ -89,12 +89,49 @@ local W = {
 	{ "Meenakshi", "Rao", 31, "Telugu", "Kuchipudi dancer and teacher", "MA Dance", { "SWEET", "HOMELY" }, { "WILD" }, "casual", "marriage", "single", "D", place = "her dance school", travel = "Hampi", food = "pesarattu" },
 	{ "Laila", "Haddad", 33, "Lebanese", "UN programme officer", "MA International Relations", { "NERDY", "BOLD" }, nil, "unsure", "unsure", "single", "D", place = "Lodhi Estate", travel = "Beirut", food = "fattoush, judging Delhi's" },
 	{ "Bhavna", "Mehra", 42, "Punjabi, Delhi", "School trustee", "BA, Lady Shri Ram College", { "SHY", "SEDUCTIVE" }, { "HOMELY" }, "long", "discreet", "married", "E", place = "Golf Links", travel = "London", food = "her own aloo paranthas" },
+	-- 0.7.0: women you meet off the app. via: rishta (your family), work, friends. app = also on the dating app
+	{ "Garima", "Srivastava", 26, "Lucknow", "Bank PO", "MBA Finance", { "HOMELY", "SWEET" }, nil, "marriage", "marriage", "single", "C", via = "rishta", place = "her bank branch", travel = "Nainital", food = "Tunday kebabs" },
+	{ "Ishani", "Bose", 24, "Bengali, Kolkata", "Fashion buyer", "NIFT", { "WILD", "WITTY" }, { "HOMELY" }, "marriage", "casual", "single", "B", via = "rishta", app = true, place = "a Hauz Khas rooftop", travel = "Goa", food = "phuchka" },
+	{ "Kritika", "Malhotra", 27, "Punjabi, Delhi", "Dentist", "BDS", { "DRIVEN", "SEDUCTIVE" }, nil, "marriage", "marriage", "single", "C", via = "rishta", app = true, place = "her clinic", travel = "Dubai", food = "sushi, to annoy her father" },
+	{ "Swati", "Mishra", 25, "Bihari", "Software engineer", "B.Tech", { "NERDY", "SHY" }, nil, "marriage", "unsure", "single", "C", via = "rishta", place = "a Noida tech park", travel = "Patna", food = "litti chokha" },
+	{ "Harsimran", "Gill", 28, "Sikh, Chandigarh", "Chartered accountant", "CA", { "BOLD", "HOMELY" }, nil, "marriage", "marriage", "divorced", "C", via = "rishta", place = "her office in Gurgaon", travel = "Kasauli", food = "makki di roti" },
+	{ "Pragya", "Tiwari", 23, "UP", "Civil services aspirant", "BA Political Science", { "DRIVEN", "NERDY" }, nil, "marriage", "friends", "single", "B", via = "rishta", place = "a Mukherjee Nagar library", travel = "Prayagraj", food = "kachori sabzi" },
+	{ "Roshni", "D'Mello", 29, "Mangalorean", "ICU nurse, back from Dubai", "B.Sc Nursing", { "SWEET", "WILD" }, { "HOMELY" }, "marriage", "long", "single", "C", via = "rishta", app = true, place = "the hospital", travel = "Goa", food = "sannas and pork" },
+	{ "Nidhi", "Arora", 24, "Punjabi, Delhi", "Instagram baker", "B.Com", { "SEDUCTIVE", "SWEET" }, nil, "marriage", "casual", "single", "B", via = "rishta", app = true, place = "her home kitchen", travel = "Bali", food = "her own red velvet" },
+	{ "Kanchan", "Yadav", 30, "Haryanvi, Gurgaon", "Runs her family's real-estate business", "MBA", { "DRIVEN", "BOLD" }, nil, "marriage", "marriage", "single", "C", via = "rishta", place = "a construction site", travel = "Dubai", food = "churma" },
+	{ "Vaishnavi", "Pillai", 26, "Tamil", "Classical singer and music teacher", "MA Music", { "SHY", "HOMELY" }, nil, "marriage", "marriage", "single", "C", via = "rishta", place = "a concert hall", travel = "Chennai", food = "her mother's rasam" },
+	{ "Ankita", "Jain", 27, "Jain, Delhi", "Jewellery designer", "GIA diploma", { "WITTY", "SEDUCTIVE" }, { "HOMELY" }, "marriage", "fwb", "single", "C", via = "rishta", app = true, place = "the family showroom", travel = "Dubai", food = "Jain pizza, no onion" },
+	{ "Sonal", "Bhardwaj", 31, "Delhi", "Professor of English", "PhD English", { "NERDY", "WITTY" }, nil, "marriage", "long", "divorced", "D", via = "rishta", place = "her lecture hall", travel = "Shimla", food = "chai and gossip" },
+	{ "Mitali", "Desai", 22, "Gujarati", "Final-year law student", "BA LLB (pursuing)", { "WILD", "BOLD" }, { "SWEET" }, "marriage", "casual", "single", "B", via = "rishta", place = "the law college library", travel = "Goa", food = "khandvi" },
+	{ "Kirti", "Negi", 28, "Pahadi, Dehradun", "Army doctor, captain", "MBBS", { "BOLD", "SWEET" }, nil, "marriage", "marriage", "single", "C", via = "rishta", place = "a military hospital", travel = "Dehradun", food = "aloo ke gutke" },
+	{ "Tanvi", "Kapoor", 32, "Punjabi, Delhi", "Investment banker", "MBA, IIM", { "DRIVEN", "SEDUCTIVE" }, nil, "marriage", "long", "single", "D", via = "rishta", place = "her office in Cyber City", travel = "London", food = "omakase" },
+	{ "Aparna", "Sen", 45, "Bengali", "Chief Operating Officer", "MBA, IIM", { "DRIVEN", "SEDUCTIVE" }, nil, "discreet", "discreet", "married", "E", via = "work", place = "the boardroom", travel = "Lisbon", food = "fish curry, done properly" },
+	{ "Rohini", "Kapoor", 42, "Punjabi", "Chief Financial Officer", "CA, CFA", { "BOLD", "WITTY" }, nil, "discreet", "discreet", "married", "E", via = "work", place = "her corner office", travel = "New York", food = "single malt" },
+	{ "Lakshmi", "Iyer", 39, "Tamil", "VP Strategy", "MBA, ISB", { "SHY", "SEDUCTIVE" }, nil, "discreet", "discreet", "married", "E", via = "work", place = "the strategy floor", travel = "Kyoto", food = "filter coffee, black" },
+	{ "Monica", "Bhalla", 48, "Punjabi", "CEO, India", "MBA, Wharton", { "DRIVEN", "BOLD" }, nil, "discreet", "discreet", "married", "E", via = "work", place = "the top floor", travel = "the Riviera", food = "nothing she has to cook" },
+	{ "Divya", "Rana", 36, "Himachali", "Head of HR", "MA Psychology", { "SWEET", "WITTY" }, nil, "long", "long", "divorced", "E", via = "work", place = "the HR floor", travel = "Manali", food = "siddu" },
+	{ "Kriti", "Sood", 24, "Punjabi", "Management trainee", "MBA (fresh)", { "WILD", "WITTY" }, nil, "casual", "casual", "single", "B", via = "work", place = "the trainee bay", travel = "Goa", food = "chips at her desk" },
+	{ "Prachi", "Goel", 27, "Delhi", "Product manager", "B.Tech, MBA", { "DRIVEN", "NERDY" }, nil, "long", "unsure", "single", "C", via = "work", place = "the product floor", travel = "Bhutan", food = "cold brew" },
+	{ "Sneha", "Patil", 25, "Marathi", "UX designer", "B.Des", { "SHY", "SWEET" }, nil, "long", "long", "single", "C", via = "work", place = "the design studio", travel = "Pune", food = "misal pav" },
+	{ "Aanchal", "Mehra", 29, "Punjabi", "Key account manager", "MBA", { "SEDUCTIVE", "BOLD" }, nil, "fwb", "fwb", "single", "C", via = "work", place = "client dinners", travel = "Bangkok", food = "whatever the client's paying for" },
+	{ "Juhi", "Batra", 31, "Delhi", "Legal counsel", "LLM", { "WITTY", "DRIVEN" }, nil, "casual", "long", "single", "D", via = "work", place = "the legal floor", travel = "Vienna", food = "dal chawal, unapologetically" },
+	{ "Noor", "Ahmed", 23, "Kashmiri", "Analyst", "B.Com, CFA L2", { "NERDY", "WILD" }, nil, "unsure", "casual", "single", "B", via = "work", place = "the analysts' bay", travel = "Gulmarg", food = "kahwa" },
+	{ "Smita", "Deshpande", 34, "Marathi", "Finance controller", "CA", { "HOMELY", "SEDUCTIVE" }, nil, "discreet", "discreet", "married", "D", via = "work", place = "the finance floor", travel = "Lonavala", food = "puran poli" },
+	{ "Tanisha", "Gupta", 22, "Delhi", "Marketing executive", "BBA", { "SWEET", "WILD" }, nil, "casual", "long", "single", "B", via = "work", place = "the marketing floor", travel = "Rishikesh", food = "momos" },
+	{ "Ayushi", "Rawat", 19, "Garhwali", "College student", "BA (pursuing)", { "WITTY", "SWEET" }, nil, "unsure", "unsure", "single", "A", via = "friends", place = "a friend's party", travel = "Mussoorie", food = "maggi" },
+	{ "Mehr", "Sethi", 21, "Punjabi, Delhi", "Design student", "B.Des (pursuing)", { "BOLD", "WILD" }, nil, "casual", "casual", "single", "A", via = "friends", place = "a gig", travel = "Kasol", food = "rajma, but ironically" },
+	{ "Gauri", "Bhatia", 26, "Delhi", "Architect", "B.Arch", { "SEDUCTIVE", "WITTY" }, nil, "casual", "long", "single", "C", via = "friends", place = "a friend's party", travel = "Lisbon", food = "natural wine" },
+	{ "Shivani", "Thakur", 28, "Himachali", "Yoga instructor", "BA, yoga teacher training", { "SWEET", "WILD" }, nil, "long", "fwb", "single", "C", via = "friends", place = "a park at sunrise", travel = "Rishikesh", food = "smoothie bowls" },
+	{ "Rachel", "Lyngdoh", 25, "Khasi", "Chef at a cafe", "Culinary diploma", { "BOLD", "SHY" }, nil, "casual", "long", "single", "C", via = "friends", place = "her cafe kitchen", travel = "Shillong", food = "jadoh" },
+	{ "Riddhi", "Shah", 30, "Gujarati", "Divorce lawyer", "LLB", { "DRIVEN", "WITTY" }, nil, "casual", "casual", "divorced", "C", via = "friends", place = "a friend's dinner party", travel = "Kutch", food = "dhokla and opinions" },
+	{ "Navya", "Reddy", 23, "Telugu", "Air traffic controller", "B.Tech", { "NERDY", "BOLD" }, nil, "long", "long", "single", "B", via = "friends", place = "a friend's game night", travel = "Hyderabad", food = "biryani, obviously" },
 }
 
 -- heights in inches: most 5'3"-5'7", a few petite, the leggy ones 5'8"+, two rare 5'11"
 local H = { 62, 68, 66, 61, 67, 62, 63, 64, 66, 64,   62, 65, 69, 63, 68, 63, 63, 71, 61, 65,
 	66, 65, 64, 66, 70, 64, 68, 61, 65, 67,   64, 68, 66, 65, 69, 62, 67, 64, 64, 65,   67, 63, 66, 62, 65, 68, 71, 64, 63, 70,
-	64, 62, 65, 67, 63,   63, 66, 67, 62, 68, 64, 65, 66, 64, 69,   64, 70, 66, 63, 62, 65, 68, 64, 67, 63 }
+	64, 62, 65, 67, 63,   63, 66, 67, 62, 68, 64, 65, 66, 64, 69,   64, 70, 66, 63, 62, 65, 68, 64, 67, 63,
+	64, 65, 66, 62, 68, 64, 65, 63, 67, 64, 65, 66, 64, 66, 69,   65, 66, 63, 67, 65, 64, 63, 62, 66, 64, 63, 62, 64,   61, 64, 66, 65, 62, 64, 63 }
 
 M.list = {}
 for i, w in ipairs(W) do
@@ -102,7 +139,7 @@ for i, w in ipairs(W) do
 	M.list[i] = {
 		id = id, n = i, first = w[1], last = w[2], age = w[3], from = w[4], work = w[5], edu = w[6],
 		traits = w[7], shows = w[8], says = w[9], wants = w[10], status = w[11], group = w[12],
-		sugar = w.sugar or false, place = w.place, travel = w.travel, food = w.food, height = H[i],
+		sugar = w.sugar or false, via = w.via, app = w.app, place = w.place, travel = w.travel, food = w.food, height = H[i],
 	}
 end
 M.by_id = {}
