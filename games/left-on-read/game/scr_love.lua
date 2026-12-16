@@ -676,20 +676,29 @@ app.screens.date = function(args)
 	app.photo(date.id, "p1", 0, 0, 720, 580, { no_label = true })
 	ui.img(ui.ui_tex("fade"), 0, 300, 720, 290, vmath.vector4(0.06, 0.03, 0.06, 1))
 	ui.text(date.venue.name .. " with " .. w.first, 32, 420, 656, { font = F.title, fit = true })
-	ui.text("Moment " .. math.min(date.step, 3) .. " of 3", 32, 490, 656, { font = F.small, color = C.dim })
-	local beat = L.BEATS[date.beats[date.step]]
-	ui.card(24, 600, 672, 130)
-	ui.text(beat[1], 52, 630, 616, { font = F.head })
-	local y = 760
-	for _, o in ipairs(beat[2]) do
-		ui.button(o[1], 24, y, 672, 100, function()
-			local d = love.date_pick(date, o[2])
+	local n = #date.beats
+	ui.text("Moment " .. math.min(date.step, n) .. " of " .. n, 32, 482, 300, { font = F.small, color = C.dim })
+	if date.last then
+		local col = date.last.d >= 3 and C.good or (date.last.d <= -2 and C.bad or C.dim)
+		ui.text(date.last.text, 32, 520, 656, { font = F.small, color = col, fit = true })
+	end
+	local beat = date.beats[date.step]
+	local bh = ui.text_height(beat[2], 616, F.head) + 44
+	ui.card(24, 568, 672, bh)
+	ui.text(beat[2], 52, 588, 616, { font = F.head })
+	local y = 568 + bh + 14
+	local avail = 1266 - y
+	local oh = math.min(150, math.floor((avail - 3 * 10) / 4))
+	for i, o in ipairs(beat[3]) do
+		local tag, tcol = love.option_tag(date, i)
+		ui.button("", 24, y, 672, oh, function()
+			local d = love.date_pick(date, i)
 			if d >= 3 then ui.sfx("good") elseif d <= -2 then ui.sfx("bad") else ui.sfx("tap") end
-			if date.step > 3 then
+			if date.step > n then
 				local r = love.finish_date(date)
 				app.save()
 				app.go("her", { id = date.id, back = "chat" })
-				local text = r.text
+				local text = date.last.text .. "\n\n" .. r.text
 				if r.night then text = text .. "\n\n" .. r.night end
 				if r.ended then text = text .. "\n\n" .. r.ended end
 				local mood = (r.res == "great" or r.res == "good") and "love" or (r.res == "bad" and "bad" or nil)
@@ -699,8 +708,12 @@ app.screens.date = function(args)
 			else
 				app.refresh()
 			end
-		end, { style = "card", font = F.body, tint = C.card3 })
-		y = y + 112
+		end, { style = "card", tint = C.card3, name = "opt " .. i })
+		local th = ui.text_height(o[1], 620, F.body)
+		local ty = y + math.floor((oh - th - (tag and 30 or 0)) / 2)
+		ui.text(o[1], 50, ty, 620, { font = F.body })
+		if tag then ui.text(tag, 50, ty + th + 6, 620, { font = F.tiny, color = C[tcol] }) end
+		y = y + oh + 10
 	end
 end
 

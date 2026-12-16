@@ -355,6 +355,8 @@ end
 ------------------------------------------------------------------ the Johari window (1.0)
 local J = require("game.johari")
 M.J = J
+local MO = require("game.moments")
+M.MO = MO
 -- what you know of her window
 function M.jo(id) local h = M.h(id); return J.of(W.by_id[id]), J.known(h) end
 local function trusts(h) return h.affection >= 60 or h.stage == "exclusive" or (h.stage == "dating" and (h.talks or 0) >= 3 and h.affection >= 45) end
@@ -693,21 +695,93 @@ function M.start_date(id, vid)
 	local bonus = 0
 	if h.want_venue == vid then bonus = 3 end         -- the place she asked for
 	h.want_venue = nil
-	local beats = {}
+	-- four general moments (ones she's least seen first), one from the venue, then the goodbye
+	h.seen_m = h.seen_m or {}
 	local idx = {}
-	for i = 1, #L.BEATS - 1 do idx[i] = i end
+	for i = 1, #MO.GENERAL do idx[i] = i end
 	sim.shuffle(idx)
-	beats = { idx[1], idx[2], #L.BEATS }      -- two moments, then the doorstep
-	return { id = id, venue = v, beats = beats, step = 1, score = M.venue_taste(w, vid) * 1.2 + bonus + (sim.trait("romantic") and 2 or 0) + ((sim.trait("adventurer") and (vid == "drive" or vid == "picnic" or vid == "getaway")) and 2 or 0), picks = {} }
+	table.sort(idx, function(a, b) return (h.seen_m[MO.GENERAL[a][1]] or 0) < (h.seen_m[MO.GENERAL[b][1]] or 0) end)
+	local beats = {}
+	for i = 1, 4 do table.insert(beats, MO.GENERAL[idx[i]]) end
+	local vm = MO.VENUE[vid]
+	if vm then
+		local a, b = vm[1], vm[2]
+		table.insert(beats, (h.seen_m[a[1]] or 0) <= (h.seen_m[b[1]] or 0) and a or b)
+	end
+	table.insert(beats, MO.DOOR)
+	for _, b in ipairs(beats) do h.seen_m[b[1]] = (h.seen_m[b[1]] or 0) + 1 end
+	return { id = id, venue = v, beats = beats, step = 1, trig = 0, score = M.venue_taste(w, vid) * 1.2 + bonus + (sim.trait("romantic") and 2 or 0) + ((sim.trait("adventurer") and (vid == "drive" or vid == "picnic" or vid == "getaway")) and 2 or 0), picks = {} }
 end
 
-function M.date_pick(date, tone)
-	local w = W.by_id[date.id]
+-- you pick option i of the current moment. Returns how it landed and her reaction.
+function M.date_pick(date, i)
+	local w, h = W.by_id[date.id], M.h(date.id)
+	local beat = date.beats[date.step]
+	local tone = beat[3][i][2]
+	local j, k = J.of(w), J.known(h)
 	local d = M.taste(w, tone) * 0.9 + rnd(-2, 2)
-	date.score = date.score + d
+	local kind
+	if tone == j.blind then
+		date.trig = date.trig + 1
+		if date.trig <= 2 then
+			d = math.max(d, 1) + 4; kind = "blind"
+			if k.blind ~= true then
+				k.blind = (k.blind or 0) + 1
+				if k.blind >= 2 then
+					k.blind = true
+					note(h, "Her trigger: she lights up when you're " .. J.TONE_WORD[j.blind] .. ", though she'd never say that's her.")
+				elseif k.blind == 1 then
+					note(h, "Something you did got under her guard. She didn't expect to like it.")
+				end
+			end
+		end
+	elseif tone == j.hidden then
+		if trusts(h) then
+			d = math.max(d, 1) + 5; kind = "hidden"
+			if not k.hidden then k.hidden = true; note(h, "She let you in. Under it all she's " .. J.TONE_WORD[j.hidden] .. ", and almost nobody gets to see it.") end
+		else
+			d = math.min(d, 0) - 4; kind = "guard"
+			k.backfire = (k.backfire or 0) + 1
+		end
+	end
+	-- six moments now, so each counts for about half what one of three used to
+	date.score = date.score + d * 0.42
 	table.insert(date.picks, { tone = tone, d = d })
+	-- memory: what she loved or hated, on this exact moment
+	h.mem = h.mem or {}
+	local key = beat[1] .. "#" .. i
+	if d >= 4 then h.mem[key] = "loved" elseif d <= -3 then h.mem[key] = "hated" end
 	date.step = date.step + 1
-	return d
+	local react = pick(MO.REACT[kind or (d >= 3 and "pos" or (d <= -2 and "neg" or "neu"))])
+	date.last = { d = d, text = react }
+	return d, react
+end
+-- the tag on a date option: what you know she thinks of it. Returns text, colour key
+function M.option_tag(date, i)
+	local w, h = W.by_id[date.id], M.h(date.id)
+	local beat = date.beats[date.step]
+	local tone = beat[3][i][2]
+	local j, k = J.of(w), J.known(h)
+	if tone == j.blind and k.blind == true then
+		if date.trig >= 2 then return "trigger, used twice tonight", "dim" end
+		return "her trigger: she loves this", "good"
+	end
+	if tone == j.hidden and (k.hidden or (k.backfire or 0) > 0) then
+		if trusts(h) then return "her soft spot: she loves this", "good" end
+		return "too soon: she hates this", "bad"
+	end
+	local m = h.mem and h.mem[beat[1] .. "#" .. i]
+	if m == "loved" then return "she loved this last time", "good" end
+	if m == "hated" then return "she hated this last time", "bad" end
+	-- what your read of her types says
+	for _, t in ipairs(w.traits) do
+		if (h.ev[t] or 0) >= 2 then
+			local v = L.TASTE[t][tone]
+			if v >= 3 then return "her kind of thing", "good" end
+			if v <= -3 then return "not her thing", "bad" end
+		end
+	end
+	return nil
 end
 
 -- the date is over: work out how it went

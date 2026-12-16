@@ -66,10 +66,10 @@ for run = 1, runs do
 					end
 					local date = love.start_date(w.id, best)
 					if date then
-						for i = 1, 3 do
-							local bt = L.BEATS[date.beats[i]]
-							local pk, pv = bt[2][1][2], -99
-							for _, o in ipairs(bt[2]) do local v = smart and love.taste(w, o[2]) or math.random(-3, 3); if v > pv then pk, pv = o[2], v end end
+						for i = 1, #date.beats do
+							local bt = date.beats[date.step]
+							local pk, pv = 1, -99
+							for oi, o in ipairs(bt[3]) do local v = smart and love.taste(w, o[2]) or math.random(-3, 3); if v > pv then pk, pv = oi, v end end
 							love.date_pick(date, pk)
 						end
 						local r = love.finish_date(date)

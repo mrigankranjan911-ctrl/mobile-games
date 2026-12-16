@@ -125,4 +125,12 @@ for _, b in ipairs(ui._buttons()) do if b.label == "What gets to her?" then b.cb
 shot("guess")
 while app.has_popup() do app.close_popup() end
 app.go("chat", { id = "w35" }); shot("chat_tags")
+-- 1.0 slice 3: a date in progress, with tags
+sim.state().player.money = 1e8
+eh.stage, eh.yes = "dating", nil
+eh.jo = { open = true, blind = true }
+local dd = love.start_date("w35", "fine")
+for _, m in ipairs(love.MO.GENERAL) do if m[1] == "life" then dd.beats[2] = m end end
+love.date_pick(dd, 1)
+app.go("date", { date = dd }); shot("date_tags")
 print("photos ok")
