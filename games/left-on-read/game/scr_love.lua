@@ -3,6 +3,7 @@ local ui = require("game.ui")
 local app = require("game.app")
 local sim = require("game.sim")
 local love = require("game.love")
+local J = require("game.johari")
 local meet = require("game.meet")
 local D = require("game.data")
 local P = require("game.prompts")
@@ -245,7 +246,11 @@ app.screens.chat = function(args)
 	-- the bottom panel's height
 	local panel_h = 0
 	local opt_h = {}
-	for i, o in ipairs(opts) do opt_h[i] = ui.text_height(o.text, 520, F.small) + 30; panel_h = panel_h + opt_h[i] + 8 end
+	for i, o in ipairs(opts) do
+		o.tag, o.tcol = love.tone_tag(id, o.tone)
+		opt_h[i] = math.max(ui.text_height(o.text, 520, F.small) + 30, o.tag and 74 or 0)
+		panel_h = panel_h + opt_h[i] + 8
+	end
 	if love.can_ask(id) then panel_h = panel_h + 72 end
 	if love.can_date(id) then panel_h = panel_h + 72 end
 	if h.turn == "her" or h.ghost or (#opts == 0 and not love.can_date(id)) then panel_h = panel_h + 100 end
@@ -278,6 +283,7 @@ app.screens.chat = function(args)
 				app.refresh()
 			end, { style = "card", tint = C.card3, name = "tone " .. o.tone })
 			ui.text(L.TONE_NAME[o.tone], 40, py + 16, 110, { font = F.tiny, color = C.love })
+			if o.tag then ui.text(o.tag, 40, py + 42, 116, { font = F.tiny, color = C[o.tcol], fit = true }) end
 			ui.text(o.text, 160, py + 15, 520, { font = F.small })
 			py = py + opt_h[i] + 8
 		end
@@ -534,6 +540,30 @@ app.screens.her = function(args)
 		local note = "No limit on evenings. Gifts cost only money."
 		ui.text(note, 32, y, 656, { font = F.tiny, color = C.faint })
 		y = y + ui.text_height(note, 656, F.tiny) + 16
+	end
+	-- her Johari window
+	y = app.section("Her window", y + 6)
+	do
+		local j, k = love.jo(id)
+		local cells = {
+			{ "She shows", k.open and J.TONE_WORD[j.open] or nil, "Chat a little" },
+			{ "She doesn't see", k.blind == true and J.TONE_WORD[j.blind] or nil, (type(k.blind) == "number") and "Something got under her guard" or "Find what reaches her" },
+			{ "She hides", k.hidden and J.TONE_WORD[j.hidden] or nil, (k.backfire or 0) > 0 and "You got too close, too soon" or "Earn her trust" },
+			{ "Neither of you knows", k.drive and J.DRIVE_NAME[j.drive] or nil, "Only time together shows it" },
+		}
+		for i, c in ipairs(cells) do
+			local cx = 24 + ((i - 1) % 2) * 340
+			local cy = y + math.floor((i - 1) / 2) * 128
+			ui.card(cx, cy, 332, 120, c[2] and C.card3 or C.card)
+			ui.text(c[1]:upper(), cx + 18, cy + 14, 300, { font = F.tiny, color = C.faint })
+			if c[2] then
+				ui.text(c[2]:sub(1, 1):upper() .. c[2]:sub(2), cx + 18, cy + 46, 300, { font = F.bold, color = i == 2 and C.good or C.text, fit = true })
+			else
+				ui.text("?", cx + 18, cy + 40, 40, { font = F.head, color = C.faint })
+				ui.text(c[3], cx + 52, cy + 48, 266, { font = F.tiny, color = C.dim, fit = true })
+			end
+		end
+		y = y + 264
 	end
 	-- your read on her
 	y = app.section("Your read on her", y + 6)

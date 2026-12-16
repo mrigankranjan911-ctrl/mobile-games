@@ -499,4 +499,11 @@ M.STAY_NO = { "\"I've already decided. I'm sorry.\" She meant both.", "She liste
 M.WINBACK_YES = { "Flowers, a letter, and four hours outside her building. She let you in.", "\"I hate that I missed you.\" She's giving you one more chance." }
 M.WINBACK_NO = { "She read your message. She didn't reply.", "\"Please stop.\" Maybe give it time.", "Her friend answered the door. \"She doesn't want to see you.\"" }
 
+-- 1.0: when you hit her blind spot, the side she guards, or get there too soon
+M.JO_REACT = {
+	blind = { "Okay. Why did that work on me.", "Huh. Nobody talks to me like that.", "I'm smiling at my phone like an idiot. Stop it.", "That's annoyingly exactly what I needed.", "Wait, say that again.", "You're not supposed to know that about me." },
+	hidden = { "I don't usually let people see this side.", "Okay. You get to know this one. Don't make it weird.", "I haven't said that out loud to anyone.", "That's the real me, by the way. Most people never get here." },
+	guard = { "Let's not go there.", "Haha. Anyway.", "That's a bit much for a Tuesday.", "We're not there yet.", "Okay, changing the subject." },
+}
+
 return M

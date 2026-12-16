@@ -352,6 +352,78 @@ function M.can_ask(id)
 	return h.stage == "matched" and h.turn == "me" and h.exch >= 3 and not h.yes
 end
 
+------------------------------------------------------------------ the Johari window (1.0)
+local J = require("game.johari")
+M.J = J
+-- what you know of her window
+function M.jo(id) local h = M.h(id); return J.of(W.by_id[id]), J.known(h) end
+local function trusts(h) return h.affection >= 60 or h.stage == "exclusive" or (h.stage == "dating" and (h.talks or 0) >= 2) end
+M.trusts = trusts
+-- returns a function that reshapes the reply's effect, and a line for her reaction
+function M.johari_reply(w, h, tone)
+	local j, k = J.of(w), J.known(h)
+	if not k.open and h.exch >= 2 then k.open = true; note(h, "She comes across as " .. J.TONE_WORD[j.open] .. ". She knows it, too.") end
+	-- her blind spot: it lands, as long as you don't lean on it
+	if tone == j.blind then
+		local fresh = not k.last_trig or h.exch - k.last_trig >= 3
+		if not fresh then return nil end
+		k.last_trig = h.exch
+		if k.blind ~= true then
+			k.blind = (k.blind or 0) + 1
+			if k.blind >= 2 then
+				k.blind = true
+				note(h, "Her trigger: she lights up when you're " .. J.TONE_WORD[j.blind] .. ", though she'd never say that's her.")
+			elseif k.blind == 1 then
+				note(h, "Something you said got under her guard. She didn't expect to like it.")
+			end
+		end
+		if h.stage ~= "pool" and h.stage ~= "matched" then h.affection = clamp(h.affection + 2, 0, 100) end
+		return function(d) return math.max(d, 4) + 9 end, "blind"
+	end
+	-- the side she guards
+	if tone == j.hidden then
+		if trusts(h) then
+			if not k.hidden then
+				k.hidden = true
+				note(h, "She let you in. Under it all she's " .. J.TONE_WORD[j.hidden] .. ", and almost nobody gets to see it.")
+			end
+			if h.stage ~= "pool" and h.stage ~= "matched" then h.affection = clamp(h.affection + 3, 0, 100) end
+			return function(d) return math.max(d, 4) + 11 end, "hidden"
+		end
+		k.backfire = (k.backfire or 0) + 1
+		if k.backfire == 1 then note(h, "You got too close to something there. She shut it down fast.") end
+		return function(d) return math.min(d, 0) - 4 end, "guard"
+	end
+	return nil
+end
+-- what your notes say about a tone, shown on the chat options: "trigger" (green), "soft spot" (green), "too soon" (red)
+function M.tone_tag(id, tone)
+	local w, h = W.by_id[id], M.h(id)
+	local j, k = J.of(w), J.known(h)
+	if tone == j.blind and k.blind == true then
+		local fresh = not k.last_trig or h.exch - k.last_trig >= 3
+		return fresh and "her trigger" or "used it lately", fresh and "good" or "dim"
+	end
+	if tone == j.hidden and (k.hidden or (k.backfire or 0) > 0) then
+		if trusts(h) then return "her soft spot", "good" end
+		return "too soon", "warn"
+	end
+	return nil
+end
+-- after a night: the part neither of you knew
+function M.johari_night(w, h)
+	local j, k = J.of(w), J.known(h)
+	if k.drive then return nil end
+	k.drive_n = (k.drive_n or 0) + 1
+	if k.drive_n >= 2 or W.has(w, "WILD") or W.has(w, "BOLD") then
+		k.drive = true
+		local line = "Something neither of you knew: she wants " .. J.DRIVE_NAME[j.drive] .. "."
+		note(h, line)
+		return line
+	end
+	return nil
+end
+
 -- you send a reply in a tone
 function M.reply(id, tone)
 	local s, w, h = st(), W.by_id[id], M.h(id)
@@ -363,6 +435,8 @@ function M.reply(id, tone)
 	local d = M.taste(w, tone) * 2 + (p.stats.charisma - 50) / 10 + rnd(-3, 3) + (sim.trait("smooth") and 2 or 0)
 	if h.last_tone == tone then d = d - 3 end             -- the same note twice is boring
 	if p.stress >= 70 then d = d - 2 end
+	local jd, jline = M.johari_reply(w, h, tone)
+	if jd then d = jd(d) end
 	h.last_tone = tone
 	h.interest = clamp(h.interest + d, 0, 100)
 	h.exch = h.exch + 1
@@ -376,6 +450,7 @@ function M.reply(id, tone)
 		end
 	end
 	h.mood = d >= 4 and "pos" or (d <= -3 and "neg" or "neu")
+	h.jo_react = jline
 	h.turn = "her"
 	h.hook = nil
 	h.due = s.tick + M.delay(w, h)
@@ -443,7 +518,9 @@ local function deliver(w, h)
 	-- a reaction to what you said, then something new
 	local voice = w.traits[1]
 	local rt = L.REACT_TOPIC[h.last_topic or ""]
-	say(h, "her", pick(rt and rt[h.mood or "neu"] or L.REACT[h.mood or "neu"][voice]))
+	local jr = h.jo_react and L.JO_REACT[h.jo_react]
+	h.jo_react = nil
+	say(h, "her", pick(jr or (rt and rt[h.mood or "neu"]) or L.REACT[h.mood or "neu"][voice]))
 	-- what she wants slips out sometimes
 	if not h.want_known and h.exch >= 2 and h.interest > 45 and chance(0.35) then
 		h.want_known = true
@@ -702,6 +779,7 @@ local function night(w, h, protect)
 	h.nights_s = (h.nights_s or 0) + 1
 	sim.spend_evening(1); with_her(h)
 	local k = 1 / (1 + 0.5 * (h.nights_s - 1))
+	h.jo_night = M.johari_night(w, h)
 	sim.gain("stress", -math.floor(12 * k + 0.5))
 	h.affection = clamp(h.affection + math.floor((light(w) and 6 or 3) * k + 0.5), 0, 100)
 	if not protect and (W.has(w, "WILD") or W.has(w, "SEDUCTIVE")) then h.affection = clamp(h.affection + 1, 0, 100) end
@@ -715,6 +793,7 @@ local function night(w, h, protect)
 	if not h.preg and not s.janta and chance(M.preg_odds(w, protect)) then
 		h.preg = { tell = sim.sidx() + 1 }
 	end
+	if h.jo_night then table.insert(extra, h.jo_night); h.jo_night = nil end
 	return extra
 end
 

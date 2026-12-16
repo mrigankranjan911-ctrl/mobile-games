@@ -107,4 +107,14 @@ ui.vscrolls["her_w31"] = { off = 520 }; app.go("her", { id = "w31" }); shot("her
 table.insert(sim.state().player.kids, { mom = "w30", born = sim.sidx(), illicit = true })
 table.insert(sim.state().player.kids, { mom = "w41", born = sim.sidx(), illicit = true })
 app.go("me"); ui.scrolls["me"] = { off = 700, max = 3000, vel = 0, bar_a = 0 }; app.go("me"); shot("me_kids")
+-- 1.0: her window, and tagged tones in chat
+local eh = sim.state().her.w35
+eh.stage, eh.affection, eh.exch, eh.turn, eh.ghost, eh.why = "dating", 50, 6, "me", nil, nil
+local W = require("game.women")
+eh.jo = { open = true, blind = true, backfire = 1, last_trig = 0 }
+eh.hook = { topic = "open", text = "So what do you actually do all day?" }
+table.insert(eh.msgs, { f = "her", t = eh.hook.text })
+eh.opt_cache = nil
+ui.vscrolls["her_w35"] = { off = 470 }; app.go("her", { id = "w35" }); shot("her_window")
+app.go("chat", { id = "w35" }); shot("chat_tags")
 print("photos ok")
