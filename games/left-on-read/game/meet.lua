@@ -146,7 +146,7 @@ end
 -- smitten with you, she keeps seeing you, back at "into you"; otherwise she's gone for good,
 -- unless (half the time) she turns up on the dating app later
 local function gone_or_app(h)
-	if chance(0.5) then
+	if love.early() or chance(0.5) then
 		h.on_app = true
 		h.stage = "pool"
 		h.back = sim.sidx() + 2

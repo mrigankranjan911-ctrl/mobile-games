@@ -511,9 +511,8 @@ end
 
 function M.unmatch(w, why)
 	local h = M.h(w.id)
-	h.stage = "gone"
 	h.why = why
-	h.back = sim.sidx() + rnd(3, 6)
+	M.exit(h, sim.sidx() + rnd(3, 6))
 	M.notify(w, why)
 	sim.log(w.first .. ": " .. why)
 end
@@ -622,11 +621,9 @@ function M.finish_date(date)
 
 	-- two bad dates in a row and she's done
 	if h.bad_run >= 2 then
-		h.stage = "gone"
-		h.why = "After two bad dates, she called it off."
-		h.back = sim.sidx() + rnd(4, 8)
-		out.ended = h.why
-		sim.log(w.first .. ": " .. h.why)
+		h.bad_run = 0
+		if M.breakup(w, h, "After two bad dates, she called it off.", sim.sidx() + rnd(4, 8)) then out.ended = h.why
+		else out.ended = "She's thinking of ending it. Talk to her: it's on her notes." end
 	else
 		-- she texts after
 		h.turn = "her"
@@ -669,7 +666,7 @@ end
 -- she's waiting on an answer from you
 function M.waiting(id)
 	local h = M.h(id)
-	return h and (h.ask == "preg" or h.ask == "arc" or ((h.ask or h.inv) and M.together(id)))
+	return h and (h.ask == "preg" or h.ask == "arc" or h.ask == "stay" or ((h.ask or h.inv) and M.together(id)))
 end
 function M.together(id)
 	local h = M.h(id)
@@ -927,10 +924,10 @@ function M.answer_invite(id, yes, protect)
 end
 
 ------------------------------------------------------------------ pregnancy (0.4.0)
-local function add_kid(w, born, home)
+local function add_kid(w, born, home, illicit)
 	local p = st().player
 	p.kids = p.kids or {}
-	table.insert(p.kids, { mom = w.id, born = born, home = home })
+	table.insert(p.kids, { mom = w.id, born = born, home = home, illicit = illicit })
 end
 
 -- what she decides, and what your answer did. ans: "in", "support", "no", "silent", or nil if she's gone
@@ -940,9 +937,15 @@ function M.preg_decide(id, ans)
 	if h.ask == "preg" then h.ask = nil end
 	sim.gain("stress", 10)
 	if w.status == "married" then
-		h.stage = "gone"
+		-- the child is raised as her husband's; whether she keeps seeing you depends on how deep you are
+		add_kid(w, sim.sidx() + 4, false, true)
+		if h.affection >= 70 and ((h.good or 0) + (h.nights or 0)) >= 6 then
+			h.affection = clamp(h.affection + (ans == "in" and 6 or 2), 0, 100)
+			sim.log(w.first .. " is pregnant with your child. It will be raised as her husband's. She's staying with you.")
+			return true, L.PREG.married_stay
+		end
 		h.why = "She's pregnant, and she's staying with her husband. She ended things."
-		h.back = sim.sidx() + 18
+		M.exit(h, sim.sidx() + 18)
 		sim.log(w.first .. ": " .. h.why)
 		return false, L.PREG.married
 	end
@@ -969,8 +972,8 @@ function M.preg_decide(id, ans)
 		add_kid(w, born, false)
 		local line = ans == nil and L.PREG.keep_gone or (ans == "silent" and L.PREG.keep_silent or L.PREG.keep_no)
 		if h.stage ~= "gone" then
-			h.stage = "gone"; h.why = "She's having your baby, without you."
-			h.back = sim.sidx() + 18
+			h.why = "She's having your baby, without you."
+			M.exit(h, sim.sidx() + 18)
 		end
 		sim.gain("rep", -6)
 		if W.has(w, "BOLD") or W.has(w, "WILD") then
@@ -991,7 +994,18 @@ end
 M.CHILD_HOME, M.CHILD_SUPPORT = 50000, 30000
 function M.kids_born()
 	local n = 0
-	for _, k in ipairs(st().player.kids or {}) do if k.born <= sim.sidx() then n = n + 1 end end
+	for _, k in ipairs(st().player.kids or {}) do if k.born <= sim.sidx() and not k.illicit then n = n + 1 end end
+	return n
+end
+-- children raised as someone else's
+function M.kids_illicit()
+	local n = 0
+	for _, k in ipairs(st().player.kids or {}) do if k.born <= sim.sidx() and k.illicit then n = n + 1 end end
+	return n
+end
+function M.kids_coming()
+	local n = 0
+	for _, k in ipairs(st().player.kids or {}) do if k.born > sim.sidx() then n = n + 1 end end
 	return n
 end
 
@@ -1032,13 +1046,102 @@ function M.define_options(id)
 	return o
 end
 
-local function hurt(w, h, by, why)
-	h.affection = clamp(h.affection - by, 0, 100)
-	if h.affection < 25 then
-		h.stage = "gone"; h.why = why
-		h.back = sim.sidx() + rnd(6, 10)
-		sim.log(w.first .. ": " .. why)
+------------------------------------------------------------------ leaving (0.8.4, owner's rules)
+-- for the first two years nobody leaves the game: a woman who ends things goes back to the app
+function M.early() return sim.sidx() - (st().arc0 or 0) < 12 end
+local function exit(h, back)
+	if M.early() then
+		h.stage = "pool"
+		h.back = math.min(back, sim.sidx() + 2)
+		h.msgs, h.turn, h.hook, h.yes, h.rel, h.away = {}, nil, nil, false, nil, nil
+		h.interest = 0
+	else
+		h.stage = "gone"
+		h.back = back
 	end
+end
+M.exit = exit
+-- she's about to end it. If you're together and she still cares, she tells you first,
+-- and you can try to talk her round; lukewarm, she just goes
+local function breakup(w, h, why, back, aff_before)
+	local cared = (aff_before or h.affection) >= 40
+	if (h.stage == "dating" or h.stage == "exclusive") and cared and h.ask ~= "preg" and h.ask ~= "arc" and h.ask ~= "stay" then
+		h.ask, h.ask_from = "stay", sim.sidx()
+		h.stay = { why = why, back = back, aff = aff_before or h.affection }
+		M.notify(w, pick(L.STAY_ASK))
+		return false
+	end
+	h.why = why
+	exit(h, back)
+	sim.log(w.first .. ": " .. why)
+	return true
+end
+M.breakup = breakup
+-- how likely she is to stay: love, what you are to each other, and how much you've shared
+local REL_HOLD = { married = 0.35, engaged = 0.35, livein = 0.3, exclusive = 0.25, dating = 0.12, fwb = 0.05, casual = 0.05 }
+local function hold(h, aff, rel)
+	local momentum = math.min(0.25, ((h.good or 0) + (h.nights or 0)) / 40)
+	return clamp(aff / 100 * 0.55 + (REL_HOLD[rel] or 0.1) + momentum - 0.15, 0.05, 0.95)
+end
+local function odds_word(p) return p >= 0.65 and "good" or (p >= 0.4 and "fair" or "slim") end
+function M.stay_odds(id) local h = M.h(id); local sv = h.stay or {}; return odds_word(hold(h, sv.aff or h.affection, M.rel(h))) end
+function M.convince(id, try)
+	local w, h = W.by_id[id], M.h(id)
+	local sv = h.stay or { why = "She ended it.", back = sim.sidx() + 6, aff = h.affection }
+	h.ask, h.stay = nil, nil
+	if try then
+		sim.spend_evening(1)
+		if chance(hold(h, sv.aff, M.rel(h))) then
+			h.affection = math.max(h.affection, 50)
+			sim.log(w.first .. " stayed.")
+			return true, pick(L.STAY_YES)
+		end
+	end
+	h.why = sv.why
+	exit(h, sv.back)
+	sim.log(w.first .. ": " .. sv.why)
+	return false, try and pick(L.STAY_NO) or "You let her go."
+end
+
+-- she left because you cheated: you can try to win her back, a few times
+local function cheated(h) return h.stage == "gone" and h.why and (h.why:find("cheat") or h.why:find("the others")) ~= nil end
+function M.can_win_back(id)
+	local h = M.h(id)
+	return h and cheated(h) and not h.blocked and sim.sidx() >= (h.winback_next or ((h.cheat_at or 0) + 1))
+end
+function M.win_back_odds(id)
+	local h = M.h(id)
+	local p = hold(h, h.cheat_aff or 60, h.cheat_rel or "dating") * 0.7 + (st().player.stats.rep - 50) / 300 - (h.winback_tries or 0) * 0.1
+	return clamp(p, 0.05, 0.8)
+end
+function M.win_back(id)
+	local w, h = W.by_id[id], M.h(id)
+	local p = st().player
+	if p.money < 25000 then return false, "A grand gesture costs money. You don't have ₹25,000." end
+	p.money = p.money - 25000
+	sim.spend_evening(1)
+	if chance(M.win_back_odds(id)) then
+		h.stage, h.rel, h.why, h.back, h.blocked = "dating", nil, nil, 0, nil
+		h.affection = 45
+		h.winback_tries = nil
+		M.notify(w, "One chance. Don't make me regret it.")
+		sim.log(w.first .. " took you back.")
+		return true, pick(L.WINBACK_YES)
+	end
+	h.winback_tries = (h.winback_tries or 0) + 1
+	h.winback_next = sim.sidx() + 2
+	if h.winback_tries >= 3 then
+		h.blocked = true
+		return false, "She's blocked you everywhere. That's a no, for good."
+	end
+	return false, pick(L.WINBACK_NO)
+end
+function M.cheat_mark(h) h.cheat_aff, h.cheat_at, h.cheat_rel = h.affection, sim.sidx(), M.rel(h) end
+
+local function hurt(w, h, by, why)
+	local before = h.affection
+	h.affection = clamp(h.affection - by, 0, 100)
+	if h.affection < 25 then breakup(w, h, why, sim.sidx() + rnd(6, 10), before) end
 end
 
 function M.define(id, what)
@@ -1088,8 +1191,8 @@ function M.define_inner(id, what)
 		return false, L.DEFINE.propose_no
 	elseif what == "end" then
 		local line = h.affection >= 70 and (W.has(w, "BOLD") and L.BREAKUP.angry or L.BREAKUP.hurt) or L.BREAKUP.fine
-		h.stage = "gone"; h.why = "You ended it."
-		h.back = sim.sidx() + rnd(6, 12)
+		h.why = "You ended it."
+		exit(h, sim.sidx() + rnd(6, 12))
 		sim.log("You ended things with " .. w.first .. ".")
 		if h.affection >= 70 then sim.gain("rep", -2) end
 		return true, line
@@ -1149,7 +1252,11 @@ function M.her_asks(s)
 			-- you never answered
 			local was = h.ask
 			h.ask = nil
-			if was == "arc" then
+			if was == "stay" then
+				h.ask = "stay"
+				local _, line = M.convince(w.id, false)
+				M.notify(w, h.why or line)
+			elseif was == "arc" then
 				h.ask = "arc"
 				local _, line = M.arc_answer(w.id, 99)
 				M.notify(w, line)
@@ -1186,12 +1293,12 @@ function M.season_end(s)
 			if miss > 0 then
 				h.affection = clamp(h.affection - 12 * miss, 0, 100)
 				if h.affection < 20 then
-					h.stage = "gone"
-					h.why = "You were never around. She ended it."
-					h.back = sim.sidx() + rnd(4, 8)
-					table.insert(out, w.first .. " ended it. You were never around.")
-					sim.log(w.first .. ": " .. h.why)
-					M.notify(w, h.why)
+					if breakup(w, h, "You were never around. She ended it.", sim.sidx() + rnd(4, 8), h.affection + 12 * miss) then
+						table.insert(out, w.first .. " ended it. You were never around.")
+						M.notify(w, h.why)
+					else
+						table.insert(out, w.first .. " is thinking of ending it. She's waiting to hear from you.")
+					end
 				else
 					table.insert(out, w.first .. " missed you this season.")
 					M.notify(w, "You've been busy, huh?")
@@ -1209,7 +1316,7 @@ function M.season_end(s)
 	-- children
 	local p, cost = s.player, 0
 	for _, k in ipairs(p.kids or {}) do
-		if k.born <= sim.sidx() then
+		if k.born <= sim.sidx() and not k.illicit then
 			local hm = s.her[k.mom]
 			local r = M.rel(hm)
 			local home = hm.stage == "exclusive" and (r == "married" or r == "livein" or r == "engaged")
@@ -1252,14 +1359,14 @@ function M.caught(s)
 				table.insert(out, w.first .. " found out about the others. She's hurt, but she's staying.")
 				M.notify(w, "I know about the others. I'm not going anywhere. Yet.")
 			elseif (W.has(w, "BOLD") or W.has(w, "WILD")) and r < 0.6 then
-				h.stage = "gone"; h.why = "She caught you cheating and called you out online."
+				M.cheat_mark(h); h.stage = "gone"; h.why = "She caught you cheating and called you out online."
 				h.back = sim.sidx() + 12
 				sim.gain("rep", -12); sim.gain("fame", 2)
 				table.insert(out, w.first .. " caught you cheating and posted about it. Your reputation took a hit.")
 				M.notify(w, h.why)
 				sim.log(w.first .. ": " .. h.why)
 			elseif r < 0.75 then
-				h.stage = "gone"; h.why = "She caught you cheating and told the others."
+				M.cheat_mark(h); h.stage = "gone"; h.why = "She caught you cheating and told the others."
 				h.back = sim.sidx() + 12
 				for _, o in ipairs(seeing) do
 					if o ~= w then local ho = s.her[o.id]; ho.affection = clamp(ho.affection - 30, 0, 100) end
@@ -1268,7 +1375,7 @@ function M.caught(s)
 				M.notify(w, h.why)
 				sim.log(w.first .. ": " .. h.why)
 			else
-				h.stage = "gone"; h.why = "She found out about the others and left without a word."
+				M.cheat_mark(h); h.stage = "gone"; h.why = "She found out about the others and left without a word."
 				h.back = sim.sidx() + 12
 				table.insert(out, w.first .. " found out about the others and quietly left.")
 				M.notify(w, h.why)
@@ -1301,7 +1408,7 @@ function M.season_start(s)
 			end
 			if h.stage == "matched" and h.interest < 40 and chance(0.08 * chaos) then
 				M.unmatch(w, "She started seeing someone else and unmatched you.")
-			elseif h.stage == "dating" and not M.ARCS[w.id] and chance(0.02 * chaos) then
+			elseif h.stage == "dating" and not M.ARCS[w.id] and not M.early() and chance(0.02 * chaos) then
 				h.stage = "gone"
 				h.why = "She got a job in Bangalore and moved."
 				h.back = sim.sidx() + 12
@@ -1474,6 +1581,8 @@ function M.on_load(s)
 	for _, w in ipairs(W.list) do
 		if not s.her[w.id] then M.init_her(s, w) end
 		local h = s.her[w.id]
+		-- 0.8.4: before year 3, only cheating takes a woman out of the game
+		if h.stage == "gone" and M.early() and not cheated(h) and not h.ask then M.exit(h, h.back or sim.sidx() + 2) end
 		if h.met_year == nil and h.stage ~= "pool" then h.met_year = s.start_year end
 		if h.ov then apply_ov(w, h) end
 	end
@@ -1545,8 +1654,14 @@ end
 
 -- her clock ticks: called at the start of each season
 function M.run_arcs(s)
-	local now = sim.sidx() - (s.arc0 or 0)
+	local now0 = sim.sidx() - (s.arc0 or 0)
 	for id, arc in pairs(ARCS) do
+		if not arc.off then
+			local first = 99
+			for _, b in ipairs(arc.beats) do if b.leave and b.at < first then first = b.at end end
+			arc.off, arc.first = math.max(0, 12 - first), first
+		end
+		local now = now0
 		local w, h = W.by_id[id], s.her[id]
 		if w and h and W.has_photos(w) then
 			h.flags = h.flags or {}
@@ -1559,7 +1674,7 @@ function M.run_arcs(s)
 			end
 			for i, b in ipairs(arc.beats) do
 				local key = tostring(i)
-				if not h.arc_done[key] and b.at <= now then
+				if not h.arc_done[key] and b.at + (b.at >= arc.first and arc.off or 0) <= now then
 					h.arc_done[key] = true
 					local ok = true
 					if b.need and not flag(w, h, b.need) then ok = false end

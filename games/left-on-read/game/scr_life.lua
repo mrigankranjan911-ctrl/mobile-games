@@ -102,7 +102,10 @@ app.screens.me = function()
 	cy = app.kv("Pay", sim.money(sim.pay()) .. " a year", cy, C.money)
 	cy = app.kv("Rent and living", sim.money(sim.living_cost()) .. " a season", cy)
 	local love = require("game.love")
-	cy = app.kv("Children", tostring(love.kids_born()) .. (#(p.kids or {}) > love.kids_born() and " (one on the way)" or ""), cy)
+	local kids = tostring(love.kids_born())
+	if love.kids_illicit() > 0 then kids = kids .. " (+" .. love.kids_illicit() .. " illicit)" end
+	if love.kids_coming() > 0 then kids = kids .. ", " .. love.kids_coming() .. " on the way" end
+	cy = app.kv("Children", kids, cy)
 	ui.text("Promotions are decided at the end of each year.", 48, cy + 2, 620, { font = F.tiny, color = C.faint })
 	y = y + 252
 	-- style and status (0.8.0)

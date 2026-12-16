@@ -131,7 +131,8 @@ app.screens.profile = function(args)
 		y = y + th + 106
 	end
 	photo(h.profile.photos[1])
-	local ch = 18 + (STATUS[w.status] and 5 or 4) * 36 + 10
+	local rows = 5 + (STATUS[w.status] and 1 or 0) + (w.kid and 1 or 0)
+	local ch = 18 + rows * 36 + 14
 	ui.card(24, y, 672, ch)
 	local yy = y + 18
 	yy = app.kv("Height", D.height(w.height), yy, nil, 48, 624)
@@ -311,7 +312,9 @@ app.screens.people = function()
 	local list = {}
 	for _, w in ipairs(W.list) do
 		local h = love.h(w.id)
-		if h.stage ~= "pool" or h.exch > 0 or h.dates > 0 then table.insert(list, w) end
+		-- women who've left only show if you'd been in touch (0.8.4)
+		local touched = h.exch > 0 or h.dates > 0 or h.met_year ~= nil
+		if (h.stage ~= "pool" and h.stage ~= "gone") or (touched and (h.stage ~= "pool" or h.exch > 0 or h.dates > 0)) then table.insert(list, w) end
 	end
 	table.sort(list, function(a, b) return ORDER[love.h(a.id).stage] < ORDER[love.h(b.id).stage] end)
 	if #list == 0 then
@@ -374,13 +377,13 @@ app.screens.her = function(args)
 	y = y + 2 * 218 + 10
 	-- where things stand
 	local fname, fcol = feel(h)
-	ui.card(24, y, 672, 200)
+	ui.card(24, y, 672, 178)
 	local yy = y + 18
 	yy = app.kv("Age · height", love.age(w) .. " · " .. D.height(w.height), yy, nil, 48, 624)
 	yy = app.kv("Where you are", love.stage_name(h), yy, C.violet, 48, 624)
 	yy = app.kv("How she feels", fname, yy, fcol, 48, 624)
 	yy = app.kv("Dates", tostring(h.dates), yy, nil, 48, 624)
-	y = y + 216
+	y = y + 194
 	if h.why then
 		ui.card(24, y, 672, 80, C.card2)
 		ui.text(h.why, 48, y + 24, 624, { font = F.small, color = C.dim, fit = true })
@@ -438,6 +441,20 @@ app.screens.her = function(args)
 			ask_card("Rishta", "Engaged. The wedding is " .. (left <= 1 and "this season" or "in " .. left .. " seasons") .. ".", {})
 		end
 	end
+	-- she's about to leave you
+	if h.ask == "stay" then
+		ask_card(w.first .. " wants to end it", "Talk her round? It takes an evening. Your chances look " .. love.stay_odds(id) .. ": they depend on how she feels, what you are to each other, and how much you've shared.", {
+			{ "Convince her to stay", function() local ok, t = love.convince(id, true); result(ok, t, nil, w.first) end },
+			{ "Let her go", function() local ok, t = love.convince(id, false); result(ok, t, nil, w.first) end },
+		})
+	end
+	-- she left because you cheated
+	if love.can_win_back(id) then
+		local p = love.win_back_odds(id)
+		ask_card("Win her back", "She left because you cheated. A grand gesture costs an evening and ₹25,000. Your chances look " .. (p >= 0.5 and "fair" or (p >= 0.25 and "slim" or "very slim")) .. "; each failed try makes the next harder, and three is the limit.", {
+			{ "Try", function() local ok, t = love.win_back(id); result(ok, t, nil, w.first) end },
+		})
+	end
 	-- she's gone quiet
 	if meet.can_unmatch(id) then
 		ask_card("Gone quiet", "She hasn't replied in four months. Unmatch, and she goes back into the pool: you can try again later.", {
@@ -474,7 +491,7 @@ app.screens.her = function(args)
 		})
 	end
 	-- she's asked you something
-	if h.ask and h.ask ~= "preg" and h.ask ~= "arc" and love.together(id) then
+	if h.ask and h.ask ~= "preg" and h.ask ~= "arc" and h.ask ~= "stay" and love.together(id) then
 		local line = L.HER_ASK[h.ask]
 		local th = ui.text_height(line, 600, F.body)
 		ui.card(24, y, 672, th + 130, C.card3)
@@ -540,9 +557,10 @@ app.screens.her = function(args)
 	if #h.notes > 0 then
 		y = y + 6
 		for _, n in ipairs(h.notes) do
-			local th = ui.text_height(n, 620, F.small)
-			ui.text("• " .. n, 40, y, 630, { font = F.small })
-			y = y + th + 10
+			local line = "• " .. n
+			local th = ui.text_height(line, 630, F.small)
+			ui.text(line, 40, y, 630, { font = F.small })
+			y = y + th + 12
 		end
 	end
 	y = y + 10

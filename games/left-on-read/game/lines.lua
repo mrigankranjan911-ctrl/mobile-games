@@ -474,6 +474,7 @@ M.INVITE_NO = {
 -- pregnancy: what she decides, and how your answer landed
 M.PREG = {
 	married = "\"I'm keeping it. And I'm staying with my husband. This is where we end.\"",
+	married_stay = "\"I'm keeping it. He'll think it's his. And I'm not giving you up.\" Nobody else can ever know.",
 	keep_in = "She cried, then laughed, then cried again. You're having a baby.",
 	keep_support = "\"I'm keeping it. Thank you for letting it be my call.\" You're going to be a father.",
 	keep_support_hurt = "\"I'm keeping it.\" A pause. \"'Whatever I decide'? I wanted to hear 'we'.\" You're going to be a father.",
@@ -490,5 +491,12 @@ M.PREG_ANSWERS = {
 	{ "support", "It's your call. I'll support whatever you decide." },
 	{ "no", "I'm not ready for this." },
 }
+
+-- 0.8.4: she's about to leave; winning her back after you cheated
+M.STAY_ASK = { "I think we need to talk. I don't know if this is working.", "Can we talk? I've been thinking maybe we should stop.", "I'm tired. I don't think I can do this anymore." }
+M.STAY_YES = { "You talked till 3am. She's staying. \"Don't make me have this conversation again.\"", "She cried, then laughed at herself. \"Okay. One more try. A real one.\"", "\"I didn't actually want to leave. I wanted you to fight for it.\"" }
+M.STAY_NO = { "\"I've already decided. I'm sorry.\" She meant both.", "She listened to all of it. Then she said goodbye anyway.", "\"You're saying the right things. Too late.\"" }
+M.WINBACK_YES = { "Flowers, a letter, and four hours outside her building. She let you in.", "\"I hate that I missed you.\" She's giving you one more chance." }
+M.WINBACK_NO = { "She read your message. She didn't reply.", "\"Please stop.\" Maybe give it time.", "Her friend answered the door. \"She doesn't want to see you.\"" }
 
 return M

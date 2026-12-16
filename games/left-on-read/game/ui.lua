@@ -166,6 +166,12 @@ local function page_starts(r, content_h, vh)
 		end
 		local nxt = first_cut(r.hard) or first_cut(r.soft) or limit
 		if nxt <= s + 40 then nxt = limit end
+		-- keep a section heading with the card under it: a short line sitting just above the cut moves over too
+		for _, list in ipairs({ r.hard, r.soft }) do
+			for _, it in ipairs(list) do
+				if it[2] <= nxt + 1 and it[2] >= nxt - 24 and it[2] - it[1] <= 40 and it[1] > s + 40 and it[1] < nxt then nxt = it[1] end
+			end
+		end
 		s = nxt
 		table.insert(starts, s)
 	end

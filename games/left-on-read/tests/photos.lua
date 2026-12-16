@@ -91,4 +91,20 @@ app.go("me"); ui.scroll_to = nil
 ui.scrolls["me"] = { off = 700, max = 3000, vel = 0, bar_a = 0 }; app.go("me")
 shot("me_style")
 app.go("shop", { cat = "car" }); shot("shop_car")
+-- 0.8.4: she wants to end it; win her back after cheating; facts box; long notes; illicit kids
+while app.popup_open and app.popup_open() do app.close_popup() end
+app.close_popup(); app.close_popup()
+local ph = sim.state().her.w31
+ph.stage, ph.affection, ph.rel, ph.good, ph.nights, ph.ask, ph.away = "dating", 60, "exclusive", 4, 4, "stay", nil
+ph.ask_from, ph.stay = sim.sidx(), { why = "You were never around. She ended it.", back = sim.sidx() + 6, aff = 60 }
+ph.notes = { "She's a cardiologist and works brutal hours; she likes it when you don't take it personally that she's late.", "Hates being called 'doc'.", "Wants to run her own unit one day, and she means it." }
+ui.vscrolls["her_w31"] = { off = 0 }; app.go("her", { id = "w31" }); shot("her_stay_top")
+ui.vscrolls["her_w31"] = { off = 520 }; app.go("her", { id = "w31" }); shot("her_stay")
+ph.ask, ph.stay = nil, nil
+love.cheat_mark(ph); ph.cheat_at = sim.sidx() - 2
+ph.stage, ph.why, ph.back = "gone", "She caught you cheating and told the others.", sim.sidx() + 12
+ui.vscrolls["her_w31"] = { off = 520 }; app.go("her", { id = "w31" }); shot("her_winback")
+table.insert(sim.state().player.kids, { mom = "w30", born = sim.sidx(), illicit = true })
+table.insert(sim.state().player.kids, { mom = "w41", born = sim.sidx(), illicit = true })
+app.go("me"); ui.scrolls["me"] = { off = 700, max = 3000, vel = 0, bar_a = 0 }; app.go("me"); shot("me_kids")
 print("photos ok")
