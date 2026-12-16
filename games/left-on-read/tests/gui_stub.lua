@@ -158,6 +158,8 @@ function G.dump(path, root)
 		if n.clip then
 			local w, h = n.size.x, n.size.y
 			myclip = { x - w / 2, y - h / 2, x + w / 2, y + h / 2 }
+			-- a stencil inside a stencil shows only where both do, as on the device
+			if clip then myclip = { math.max(myclip[1], clip[1]), math.max(myclip[2], clip[2]), math.min(myclip[3], clip[3]), math.min(myclip[4], clip[4]) } end
 		end
 		if not n.clip and (n.color.w or 1) > 0.002 then
 			table.insert(out, string.format('{"k":"%s","x":%.1f,"y":%.1f,"w":%.1f,"h":%.1f,"c":[%.3f,%.3f,%.3f,%.3f],"t":"%s","f":"%s","p":"%s","s":%.3f,"tex":"%s","sl":%s,"clip":%s}',

@@ -83,6 +83,8 @@ for n in json.load(open(dump)):
             d.text((lx, y + i * lh), line, font=f, fill=tuple(int(min(1, v) * 255) for v in c))
     if n["clip"]:
         cx0, cy0, cx1, cy1 = n["clip"]
+        if cx1 <= cx0 or cy1 <= cy0:
+            continue
         mask = Image.new("L", (W, H), 0)
         ImageDraw.Draw(mask).rectangle([cx0, H - cy1, cx1, H - cy0], fill=255)
         empty = Image.new("RGBA", (W, H), (0, 0, 0, 0))

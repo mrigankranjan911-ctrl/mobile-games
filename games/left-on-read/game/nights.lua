@@ -5,7 +5,7 @@ local M = {}
 M.PLACES = {
 	{ id = "mine", name = "Your place", line = "Your flat, your music, your sheets." },
 	{ id = "hers", name = "Her place", line = "Her flat, her rules." },
-	{ id = "marital", name = "Her bed. Her husband's away.", line = "His side of the bed. His photo on the wall.", married = true, risk = "husband" },
+	{ id = "marital", name = "Her bed, while her husband's away", line = "His side of the bed. His photo on the wall.", married = true, risk = "husband" },
 	{ id = "parents", name = "Her parents' house, while they're out", line = "Her childhood room, the door locked, one ear on the gate.", risk = "parents" },
 	{ id = "hotel", name = "A hotel suite", line = "Room service, a view, a do-not-disturb sign.", cost = 12000 },
 	{ id = "risky", name = "Somewhere you could be caught", line = "The terrace, the car, the office after hours.", risk = "caught" },

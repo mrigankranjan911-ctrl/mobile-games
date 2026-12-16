@@ -1,0 +1,86 @@
+-- The crowded cases: every date moment with a tag on every option, her page with everything at once,
+-- the busiest popups, a long season report. Dumps go to the out dir for layout_check.py and render.py.
+-- Usage: lua5.1 tests/stress_ui.lua <game dir> <out dir>
+local dir, outdir = arg[1] or ".", arg[2] or "/tmp/stress"
+package.path = dir .. "/?.lua;" .. dir .. "/tests/?.lua;" .. package.path
+local G = require("gui_stub"); G.dir = dir
+local ui = require("game.ui"); local app = require("game.app")
+require("game.scr_main"); require("game.scr_life"); require("game.scr_love")
+local sim = require("game.sim"); local love = require("game.love"); local W = require("game.women"); local J = require("game.johari")
+ui.init()
+sim.new_game({ first = "Arjun", age = 28, year = 2021, height = 71, school = 2, field = 1, fn = "Marketing", ind = 1, degree = 2, mba = 1,
+	ambition = "top", hobbies = { "reading" }, vibe = 5, photos = { "cool", "dog", "travel" }, prompts = { { q = 1, a = 1 }, { q = 2, a = 1 }, { q = 3, a = 1 } }, looking = 2 })
+local st = sim.state(); st.pending_matches = {}; st.seen_help = { app = true, chats = true }; st.player.money = 1e9
+local n = 0
+local function shot(name) n = n + 1; G.dump(string.format("%s/s%03d_%s.json", outdir, n, name), ui.root) end
+local function closeall() while app.has_popup() do app.close_popup() end end
+
+-- 1. every date moment, every option tagged with the longest tag
+local real_tag = love.option_tag
+love.option_tag = function() return "trigger, used twice tonight", "dim" end
+local MO = love.MO
+local all = {}
+for _, m in ipairs(MO.GENERAL) do all[#all + 1] = m end
+for _, v in pairs(MO.VENUE) do for _, m in ipairs(v) do all[#all + 1] = m end end
+all[#all + 1] = MO.DOOR
+local h = love.h("w31"); h.stage = "dating"
+for _, m in ipairs(all) do
+	local d = love.start_date("w31", "fine")
+	d.beats[1] = m
+	d.last = { d = 5, text = "She goes quiet, then laughs at herself. \"Okay. That worked.\"" }
+	app.go("date", { date = d }); shot("date_" .. m[1])
+end
+love.option_tag = real_tag
+
+-- 2. her page with everything: married, a kid, title, pull, nickname, window full, long notes, stories, an ask
+local w = W.by_id.w24
+local eh = love.h("w24")
+eh.stage, eh.rel, eh.affection, eh.pull, eh.title, eh.nick = "dating", "fwb", 72, 85, "rebel", "my bad idea"
+eh.jo = { open = true, blind = true, hidden = true, drive = true }
+eh.dates, eh.good, eh.nights, eh.matched = 9, 7, 8, true
+eh.notes = { "Her trigger: she lights up when you're sweet, though she'd never say that's her.", "She let you in. Under it all she's curious, and almost nobody gets to see it.", "Something neither of you knew: she wants to break the rules.", "Everything she was told not to do, she's doing with you." }
+eh.told, eh.tales = nil, nil
+eh.talks = 6
+for i = 1, 8 do love.tell_story(w, eh) end
+eh.ask, eh.ask_from = "toy", sim.sidx()
+for off = 0, 2400, 400 do ui.vscrolls["her_w24"] = { off = off }; app.go("her", { id = "w24" }); shot("her_full_" .. off) end
+eh.ask = "stay"; eh.ask_from = sim.sidx(); eh.stay = { aff = 70, why = "test", back = sim.sidx() + 4 }
+ui.vscrolls["her_w24"] = { off = 400 }; app.go("her", { id = "w24" }); shot("her_stay")
+eh.ask = nil
+-- profile with every row
+w.kid = "a 4-year-old daughter"
+for off = 0, 1600, 400 do ui.vscrolls["profile_w24"] = { off = off }; ui.vscrolls["prof_w24"] = { off = off }; app.go("profile", { id = "w24", from = "people" }); shot("profile_" .. off) end
+
+-- 3. chat: tagged options and a long story message
+eh.turn, eh.ghost = "me", nil
+eh.jo = { open = true, blind = true, backfire = 1 }
+eh.msgs = {}
+table.insert(eh.msgs, { f = "her", t = "The truth is I look after everyone because for a long time nobody looked after me. I don't talk about that. I'm talking about it now." })
+table.insert(eh.msgs, { f = "me", t = "I'm glad you told me." })
+eh.hook = { topic = "late", text = "Up late again. What's keeping you awake, my bad idea?" }
+table.insert(eh.msgs, { f = "her", t = eh.hook.text })
+eh.opt_cache = nil
+app.go("chat", { id = "w24" }); shot("chat_tags")
+
+-- 4. popups: where tonight (married, drive known), the guess, a season report
+eh.jo = { open = true, drive = true }
+app.go("her", { id = "w24" })
+app.night_then("w24", function() end); shot("pop_where_married"); closeall()
+local young = love.h("w02"); young.stage = "dating"; young.jo = {}
+app.go("her", { id = "w02" })
+app.night_then("w02", function() end); shot("pop_where_young"); closeall()
+eh.jo = { open = true }; eh.told = { open = 1, blind = 3, hidden = 0 }
+app.go("her", { id = "w24" })
+for _, b in ipairs(ui._buttons()) do if b.label == "What gets to her?" then b.cb() end end
+shot("pop_guess"); closeall()
+local lines = {}
+for i = 1, 6 do lines[#lines + 1] = "Pallavi sees you differently now: her rebellion. She's started calling you \"my bad idea\"." end
+lines[#lines + 1] = "Gayatri bought you Omega Seamaster. \"You deserve nice things. Mostly because I'm seen with you.\""
+lines[#lines + 1] = "Ritika keeps bringing up her cousin's engagement. Pointedly."
+app.popup({ title = "Wedding season, 2022", text = table.concat(lines, "\n"), mood = "level", buttons = { { "Next season" } } }); shot("pop_report"); closeall()
+
+-- 5. Me pages
+table.insert(st.player.kids or {}, { mom = "w24", born = 0, illicit = true })
+st.player.kids = st.player.kids or {}
+for p = 1, 4 do ui.scrolls["me"] = { page = p }; app.go("me"); shot("me_" .. p) end
+print("stress dumps: " .. n)
