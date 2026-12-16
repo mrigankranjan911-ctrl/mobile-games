@@ -2126,16 +2126,17 @@ function M.title_for(w, h)
 	local na = h.night_at or {}
 	local gap = M.age(w) - p.age
 	local all = k.open and k.blind == true and k.hidden and k.drive
-	if aff >= 90 and pull >= 70 and all then return "soulmate" end
 	if j.drive == "house" and (na.house or 0) >= 2 and rel ~= "married" then return "house" end
 	if w.sugar and gap <= -5 and (h.gift_spent or 0) >= 100000 then return "daddy" end
 	if gap >= 7 and (W.has(w, "DRIVEN") or M.age(w) >= 35) and aff >= 60 then return "sbaby" end
 	if gap >= 5 and pull >= 40 and not COMMITTED[rel] then return "toy" end
-	if pull >= 70 and k.drive and (W.has(w, "SHY") or W.has(w, "HOMELY") or W.has(w, "NERDY") or j.hidden == "flirty") then return "guide" end
 	if j.drive == "transgress" and (na.marital or 0) + (na.parents or 0) >= 2 then return "rebel" end
 	if (j.drive == "seen" or j.drive == "transgress") and (na.risky or 0) >= 2 then return "crime" end
 	if w.status == "married" and aff >= 55 then return "escape" end
 	if j.drive == "adored" and (na.hotel or 0) >= 2 then return "worship" end
+	if pull >= 80 and k.drive and (h.nights or 0) >= 5 and (W.has(w, "SHY") or W.has(w, "HOMELY") or j.hidden == "flirty") then return "guide" end
+	-- soulmate is rare: committed to you, not married to someone else, and nothing more specific describes it
+	if aff >= 90 and pull >= 70 and all and COMMITTED[rel] and rel ~= "fwb" and w.status ~= "married" then return "soulmate" end
 	if j.drive == "cared" and aff >= 70 then return "safe" end
 	if rel == "fwb" and aff >= 60 and (h.talks or 0) >= 3 then return "friend" end
 	if W.has(w, "DRIVEN") and (p.rung or 0) >= 6 and aff >= 70 then return "equal" end

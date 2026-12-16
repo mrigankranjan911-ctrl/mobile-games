@@ -51,3 +51,23 @@ local got = 0
 for i = 1, 20 do local g = setup("w43", 70, 30, nil); local out = love.bond_season(st); for _, l in ipairs(out) do if l:find("bought you") then got = got + 1; if got == 1 then print(l) end end end end
 print("Gayatri gifts in 20 seasons: " .. got .. "; you went from " .. before .. " to " .. st.player.style.watch .. "/" .. st.player.style.clothes)
 print("bond ok")
+-- owner's case (1.0.2): four women dated deeply, whole window known, affection 95, pull 80
+print("-- four deep relationships")
+local function deep(id, rel, night_at)
+	local hh = setup(id, 95, 80, rel); hh.jo = { open = true, blind = true, hidden = true, drive = true }; hh.night_at = night_at or {}; hh.talks = 5; hh.nights = 8
+	love.bond_season(st); return hh
+end
+local house2, rebel2, plain2
+for _, w in ipairs(W.list) do
+	local j = J.of(w)
+	if not house2 and j.drive == "house" and w.status == "single" and math.abs(love.age(w) - 28) < 4 then house2 = w end
+	if not rebel2 and j.drive == "transgress" and w.status == "married" then rebel2 = w end
+end
+local a = deep(house2.id, "exclusive", { house = 3 })
+local b = deep(rebel2.id, nil, { marital = 4 })
+local c = deep("w31", "exclusive")
+local d = deep("w14", "casual")
+for _, x in ipairs({ { house2, a }, { rebel2, b }, { W.by_id.w31, c }, { W.by_id.w14, d } }) do
+	print(string.format("  %s (drive %s, %s): %s, calls you %s", x[1].first, J.of(x[1]).drive, love.rel(x[2]) or "dating", tostring(x[2].title), tostring(x[2].nick)))
+end
+print("bond ok")
