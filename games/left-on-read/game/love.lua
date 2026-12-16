@@ -357,7 +357,7 @@ local J = require("game.johari")
 M.J = J
 -- what you know of her window
 function M.jo(id) local h = M.h(id); return J.of(W.by_id[id]), J.known(h) end
-local function trusts(h) return h.affection >= 60 or h.stage == "exclusive" or (h.stage == "dating" and (h.talks or 0) >= 2) end
+local function trusts(h) return h.affection >= 60 or h.stage == "exclusive" or (h.stage == "dating" and (h.talks or 0) >= 3 and h.affection >= 45) end
 M.trusts = trusts
 -- returns a function that reshapes the reply's effect, and a line for her reaction
 function M.johari_reply(w, h, tone)
@@ -410,6 +410,60 @@ function M.tone_tag(id, tone)
 	end
 	return nil
 end
+------------------------------------------------------------------ her stories (1.0 slice 2)
+local ST = require("game.stories")
+M.ST = ST
+-- the next story she'd tell; chat = only what she'd say in a message
+function M.next_story(w, h, chat)
+	local j, k = J.of(w), J.known(h)
+	h.told = h.told or { open = 0, blind = 0, hidden = 0 }
+	local order = {}
+	if trusts(h) and not chat and h.told.hidden < h.told.blind then table.insert(order, "hidden") end
+	if h.told.blind <= h.told.open then table.insert(order, "blind"); table.insert(order, "open")
+	else table.insert(order, "open"); table.insert(order, "blind") end
+	if trusts(h) and (chat or h.told.hidden >= h.told.blind) then table.insert(order, "hidden") end
+	for _, q in ipairs(order) do
+		if h.told[q] < ST.MAX[q] then
+			local idx = ST.order(w, q, j[q], M.age(w))
+			local i = idx[h.told[q] + 1]
+			if i then return q, j[q], i end
+		end
+	end
+	return nil
+end
+function M.tell_story(w, h, chat)
+	local q, tone, i = M.next_story(w, h, chat)
+	if not q then return nil end
+	local k = J.known(h)
+	h.told[q] = h.told[q] + 1
+	h.tales = h.tales or {}
+	local text = ST.fill(w, ST[q][tone][i][1])
+	table.insert(h.tales, { q = q, tone = tone, t = text })
+	if q == "hidden" and not k.hidden then
+		k.hidden = true
+		note(h, "She let you in. Under it all she's " .. J.TONE_WORD[tone] .. ", and almost nobody gets to see it.")
+	end
+	return text, q
+end
+-- piecing it together: after two stories about the people who got through to her, you can name what gets to her
+function M.can_guess(id)
+	local h = M.h(id)
+	local k = J.known(h)
+	local heard = (h.told and h.told.blind) or 0
+	return k.blind ~= true and heard >= 2 and heard > (k.guessed_at or 0)
+end
+function M.guess(id, tone)
+	local w, h = W.by_id[id], M.h(id)
+	local j, k = J.of(w), J.known(h)
+	if tone == j.blind then
+		k.blind = true
+		note(h, "Her trigger: she lights up when you're " .. J.TONE_WORD[j.blind] .. ", though she'd never say that's her.")
+		return true, "That's it. Every story she's told you about someone who got through to her, they were " .. J.TONE_WORD[j.blind] .. " with her. She has no idea."
+	end
+	k.guessed_at = h.told.blind
+	return false, "It doesn't fit. Listen for another story before you try again."
+end
+
 -- after a night: the part neither of you knew
 function M.johari_night(w, h)
 	local j, k = J.of(w), J.known(h)
@@ -535,6 +589,10 @@ local function deliver(w, h)
 		M.notify(w, "She wants to meet!")
 		sim.toast(w.first .. " asked you out!", "love")
 		return
+	end
+	if h.exch >= 4 and h.interest >= 45 and chance(0.18) then
+		local tale = M.tell_story(w, h, true)
+		if tale then say(h, "her", tale) end
 	end
 	local t = next_topic(h)
 	local text = fill(hook_for(w, t), w)
@@ -878,6 +936,11 @@ function M.deep_talk(id)
 	end
 	h.affection = clamp(h.affection + (h.talk_s <= 2 and 5 or 2), 0, 100)
 	sim.gain("stress", -4)
+	h.talks = (h.talks or 0) + 1
+	if h.want_known and h.talks % 3 ~= 0 then
+		local tale = M.tell_story(w, h)
+		if tale then return true, "She tells you a story.\n\n\"" .. tale .. "\"" end
+	end
 	if not h.want_known then
 		h.want_known = true
 		note(h, L.WANT_SLIP[w.wants])
@@ -892,6 +955,8 @@ function M.deep_talk(id)
 	end
 	local al = M.arc_talk(w, h)
 	if al then return true, al end
+	local tale = M.tell_story(w, h)
+	if tale then return true, "She tells you a story.\n\n\"" .. tale .. "\"" end
 	h.story = h.story or {}
 	local t = w.traits[(#h.story % 2) + 1]
 	local line = L.DEEP[t][(#h.story >= 2 and 2 or 1)]

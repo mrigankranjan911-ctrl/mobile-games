@@ -111,10 +111,18 @@ app.go("me"); ui.scrolls["me"] = { off = 700, max = 3000, vel = 0, bar_a = 0 }; 
 local eh = sim.state().her.w35
 eh.stage, eh.affection, eh.exch, eh.turn, eh.ghost, eh.why = "dating", 50, 6, "me", nil, nil
 local W = require("game.women")
-eh.jo = { open = true, blind = true, backfire = 1, last_trig = 0 }
+eh.jo = { open = true, backfire = 1, last_trig = 0 }
+eh.told, eh.tales = nil, nil
+eh.talks = 5; eh.affection = 70
+for i = 1, 4 do love.tell_story(W.by_id.w35, eh) end
 eh.hook = { topic = "open", text = "So what do you actually do all day?" }
 table.insert(eh.msgs, { f = "her", t = eh.hook.text })
 eh.opt_cache = nil
 ui.vscrolls["her_w35"] = { off = 470 }; app.go("her", { id = "w35" }); shot("her_window")
+ui.vscrolls["her_w35"] = { off = 900 }; app.go("her", { id = "w35" }); shot("her_tales")
+ui.vscrolls["her_w35"] = { off = 470 }; app.go("her", { id = "w35" })
+for _, b in ipairs(ui._buttons()) do if b.label == "What gets to her?" then b.cb() end end
+shot("guess")
+while app.has_popup() do app.close_popup() end
 app.go("chat", { id = "w35" }); shot("chat_tags")
 print("photos ok")

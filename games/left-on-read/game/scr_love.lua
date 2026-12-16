@@ -564,6 +564,35 @@ app.screens.her = function(args)
 			end
 		end
 		y = y + 264
+		if love.can_guess(id) then
+			ui.button("What gets to her?", 24, y, 672, 60, function()
+				local btns = {}
+				for _, t in ipairs(J.TONES) do
+					table.insert(btns, { "She melts when you're " .. J.TONE_WORD[t], function()
+						local ok, txt = love.guess(id, t)
+						app.save()
+						app.popup({ title = ok and "You've read her" or "Not quite", text = txt, photo = { id, "p1" }, mood = ok and "love" or nil, buttons = { { "OK", function() app.refresh() end } } })
+					end })
+				end
+				table.insert(btns, { "Not yet", nil, style = "secondary" })
+				app.popup({ title = "What gets to her?", text = "Think about her stories: the people who got through to her. What did they have in common?", photo = { id, "p1" }, buttons = btns })
+			end, { style = "primary", font = F.bold })
+			y = y + 76
+		end
+	end
+	-- her stories
+	if h.tales and #h.tales > 0 then
+		y = app.section("Her stories", y + 6)
+		for i = #h.tales, 1, -1 do
+			local tl = h.tales[i]
+			local line = "\"" .. tl.t .. "\""
+			local th = ui.text_height(line, 620, F.small)
+			local head = tl.q == "hidden" and 34 or 0
+			ui.card(24, y, 672, th + 36 + head, C.card)
+			if head > 0 then ui.text("SHE'S NEVER TOLD ANYONE THIS", 48, y + 16, 600, { font = F.tiny, color = C.love }) end
+			ui.text(line, 48, y + 18 + head, 620, { font = F.small })
+			y = y + th + 48 + head
+		end
 	end
 	-- your read on her
 	y = app.section("Your read on her", y + 6)
