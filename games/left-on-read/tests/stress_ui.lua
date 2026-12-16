@@ -83,4 +83,17 @@ app.popup({ title = "Wedding season, 2022", text = table.concat(lines, "\n"), mo
 table.insert(st.player.kids or {}, { mom = "w24", born = 0, illicit = true })
 st.player.kids = st.player.kids or {}
 for p = 1, 4 do ui.scrolls["me"] = { page = p }; app.go("me"); shot("me_" .. p) end
+-- 6. 1.1: leave him?, her nickname for you, what you call her, close calls
+local nh = love.h("w30"); nh.stage, nh.affection, nh.pull, nh.title, nh.nick, nh.nick_new, nh.her_nick, nh.ask = "dating", 85, 70, "hubby", "hubby", true, "wifey", "leave"
+nh.ask_from = sim.sidx()
+for off = 0, 800, 400 do ui.vscrolls["her_w30"] = { off = off }; app.go("her", { id = "w30" }); shot("her_leave_" .. off) end
+nh.ask = nil
+app.go("her", { id = "w30" })
+for _, b in ipairs(ui._buttons()) do if b.label == "Call her something" then b.cb() end end
+shot("pop_name"); closeall()
+for _, r in ipairs({ "husband", "parents", "caught" }) do
+	st.close_call = { id = "w30", risk = r }
+	app.after(); shot("pop_close_" .. r); closeall()
+end
+st.close_call = nil
 print("stress dumps: " .. n)

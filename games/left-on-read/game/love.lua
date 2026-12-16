@@ -879,7 +879,7 @@ end
 -- she's waiting on an answer from you
 function M.waiting(id)
 	local h = M.h(id)
-	return h and (h.ask == "preg" or h.ask == "arc" or h.ask == "stay" or h.ask == "toy" or ((h.ask or h.inv) and M.together(id)))
+	return h and (h.ask == "preg" or h.ask == "arc" or h.ask == "stay" or h.ask == "toy" or h.ask == "leave" or ((h.ask or h.inv) and M.together(id)))
 end
 function M.together(id)
 	local h = M.h(id)
@@ -912,6 +912,7 @@ local function tail(extra) return #extra > 0 and ("\n\n" .. table.concat(extra, 
 ------------------------------------------------------------------ nights (1.0 slice 4)
 local NI = require("game.nights")
 M.NI = NI
+local function BO_CLOSE() return require("game.bond").CLOSE end
 local function wants_place(w, loc)
 	local d = NI.WANTS[J.of(w).drive]
 	for _, x in ipairs(d.places) do
@@ -948,6 +949,7 @@ function M.places(id)
 end
 function M.raw_tag(id)
 	local w, h = W.by_id[id], M.h(id)
+	if h.title == "hubby" then return "She wants your child. She doesn't want anything between you." end
 	local j, k = J.of(w), J.known(h)
 	if k.drive and NI.WANTS[j.drive].raw then return "She wants it without, tonight." end
 	return nil
@@ -978,28 +980,9 @@ local function place_effects(w, h, protect, loc, extra)
 	if r then
 		local roll = math.random()
 		if roll < r.caught then
-			table.insert(extra, NI.CAUGHT[p.risk])
-			if p.risk == "husband" then
-				sim.gain("rep", -4); sim.gain("stress", 8)
-				if h.affection >= 75 then
-					M.change_profile(w, h, { status = "separated" })
-					h.affection = clamp(h.affection + 5, 0, 100)
-					note(h, "Her husband caught you. She left him.")
-					table.insert(extra, "There was shouting. Then she packed a bag. \"It's over with him. It's you now.\"")
-					sim.log(w.first .. " left her husband for you.")
-				else
-					h.why = "Her husband caught you together. She chose her marriage."
-					M.exit(h, sim.sidx() + 12)
-					sim.log(w.first .. ": " .. h.why)
-					table.insert(extra, h.why)
-				end
-			elseif p.risk == "parents" then
-				sim.gain("rep", -2); sim.gain("stress", 5)
-				if SERIOUS[w.wants] then note(h, "Her family knows about you now. They expect a proposal."); table.insert(extra, "Her family knows now. They expect a proposal.")
-				else table.insert(extra, "At her age, she's been grounded. She thinks it's hilarious.") end
-			else
-				sim.gain("rep", -3); sim.gain("stress", 4)
-			end
+			-- someone's coming: you get a choice (shown after the night)
+			st().close_call = { id = w.id, risk = p.risk }
+			table.insert(extra, "Then a sound you really didn't want to hear.")
 		elseif roll < r.caught + r.near then
 			table.insert(extra, NI.NEAR[p.risk])
 			sim.gain("stress", 3)
@@ -1007,6 +990,64 @@ local function place_effects(w, h, protect, loc, extra)
 		end
 	end
 	return matched
+end
+
+-- what happens when you're caught. faced = you stood your ground with her
+local function caught_effects(w, h, risk, faced, found)
+	local out = {}
+	table.insert(out, NI.CAUGHT[risk])
+	if risk == "husband" then
+		sim.gain("rep", found and -6 or -4); sim.gain("stress", 8)
+		if found then table.insert(out, "He found you in his wardrobe. That story will travel.") end
+		if h.affection >= (faced and 65 or 75) then
+			M.change_profile(w, h, { status = "separated" })
+			h.affection = clamp(h.affection + (faced and 10 or 5), 0, 100)
+			note(h, "Her husband caught you. She left him.")
+			table.insert(out, faced and "You didn't run. She saw that. She packed a bag that night. \"It's you now.\"" or "There was shouting. Then she packed a bag. \"It's over with him. It's you now.\"")
+			sim.log(w.first .. " left her husband for you.")
+		else
+			h.why = "Her husband caught you together. She chose her marriage."
+			M.exit(h, sim.sidx() + 12)
+			sim.log(w.first .. ": " .. h.why)
+			table.insert(out, h.why)
+		end
+	elseif risk == "parents" then
+		sim.gain("rep", faced and -1 or -2); sim.gain("stress", 5)
+		if faced then
+			h.affection = clamp(h.affection + 4, 0, 100)
+			table.insert(out, "Her father made you tea. It was the most frightening tea of your life.")
+		end
+		if SERIOUS[w.wants] then note(h, "Her family knows about you now. They expect a proposal."); table.insert(out, "Her family knows now. They expect a proposal.")
+		else table.insert(out, "At her age, she's been grounded. She thinks it's hilarious.") end
+	else
+		sim.gain("rep", -3); sim.gain("stress", 4)
+		if faced and (J.of(w).drive == "seen" or J.of(w).drive == "transgress") then h.affection = clamp(h.affection + 5, 0, 100); table.insert(out, "She's never been prouder to be seen with anyone.") end
+	end
+	return out
+end
+function M.close_call() return st().close_call end
+function M.close_choose(opt_id)
+	local s = st()
+	local cc = s.close_call
+	s.close_call = nil
+	if not cc then return nil end
+	local w, h = W.by_id[cc.id], M.h(cc.id)
+	local spec = BO_CLOSE()[cc.risk]
+	local opt
+	for _, o in ipairs(spec.opts) do if o.id == opt_id then opt = o end end
+	if not opt or opt.id == "face" then return table.concat(caught_effects(w, h, cc.risk, true), "\n\n"), "bad" end
+	local odds = opt.odds
+	if opt.charm then odds = odds + (s.player.stats.charisma - 50) / 200 end
+	if opt.id == "run" then odds = odds + (s.player.stats.health - 50) / 250 end
+	if chance(odds) then
+		sim.gain("stress", 6)
+		if opt.id == "run" then sim.gain("health", -3) end
+		local line = opt.ok
+		local d = J.of(w).drive
+		if d == "transgress" or d == "seen" then h.affection = clamp(h.affection + 3, 0, 100); h.pull = clamp((h.pull or 0) + 3, 0, 100); line = line .. "\n\nShe texted you an hour later: \"That was the most alive I've felt in years.\"" end
+		return line, "love"
+	end
+	return table.concat(caught_effects(w, h, cc.risk, false, opt.id == "hide"), "\n\n"), "bad"
 end
 
 local function night(w, h, protect, loc)
@@ -1063,7 +1104,7 @@ function M.hookup(id, protect, invited, loc)
 	end
 	local pre = ""
 	if place and place.cost then s.player.money = s.player.money - place.cost end
-	local wants_raw = wants_place(w, loc) and NI.WANTS[J.of(w).drive].raw and h.affection >= 55
+	local wants_raw = (wants_place(w, loc) and NI.WANTS[J.of(w).drive].raw and h.affection >= 55) or h.title == "hubby"
 	if not protect and not wants_raw and insists(w, h) then
 		protect = true
 		h.affection = clamp(h.affection - 2, 0, 100)
@@ -1586,7 +1627,10 @@ function M.her_asks(s)
 			-- you never answered
 			local was = h.ask
 			h.ask = nil
-			if was == "toy" then
+			if was == "leave" then
+				h.ask = "leave"
+				M.answer_leave(w.id, "wait")
+			elseif was == "toy" then
 				h.ask = "toy"
 				local _, line = M.answer_toy(w.id, "no")
 				M.notify(w, line)
@@ -2117,32 +2161,59 @@ end
 ------------------------------------------------------------------ how she sees you (1.0 slice 5)
 local BO = require("game.bond")
 M.BO = BO
--- which title fits, by her window, her drive, your nights, the ages, the money
+local short_of
+-- which title fits. Her life first (married? wants marriage? older? divorced?), then the pattern of what
+-- you've been to her: care (dates and long talks) against heat (nights), who spoils whom, where.
+-- Once she's decided what you are, it holds while it still fits.
+local function ctx(w, h)
+	local p = st().player
+	local k = J.known(h)
+	local na = h.night_at or {}
+	return {
+		p = p, j = J.of(w), k = k, aff = h.affection, pull = h.pull or 0, rel = M.rel(h), na = na,
+		gap = M.age(w) - p.age, age = M.age(w),
+		care = (h.dates or 0) + (h.talks or 0), heat = h.nights or 0, talks = h.talks or 0,
+		married = w.status == "married", after = w.status == "divorced" or w.status == "separated",
+		serious = w.wants == "marriage" or w.wants == "long",
+		rich = W.has(w, "DRIVEN") or M.age(w) >= 35,
+		spoiled = (h.gift_spent or 0),
+		all = k.open and k.blind == true and k.hidden and k.drive,
+	}
+end
+local TITLE_RULES = {
+	-- married
+	{ "hubby", function(w, h, c) return c.married and c.aff >= 75 and (h.dates or 0) >= 5 and c.talks >= 3 and (c.na.marital or 0) >= 1 end },
+	{ "indulge", function(w, h, c) return c.married and c.aff >= 60 and (c.gap >= 5 or (c.rich and c.gap >= 2)) and c.spoiled < 30000 end },
+	{ "confidant", function(w, h, c) return c.married and c.talks >= 4 and c.talks >= c.heat end },
+	{ "detour", function(w, h, c) return c.married and c.heat >= 3 end },
+	-- everyone else
+	{ "daddy", function(w, h, c) return w.sugar and c.gap <= -5 and c.spoiled >= 100000 end },
+	{ "rehearse", function(w, h, c) return not c.married and (c.j.drive == "house" and (c.na.house or 0) >= 2 or (c.na.house or 0) >= 4) end },
+	{ "indulge", function(w, h, c) return not c.married and c.rich and c.gap >= 6 and c.aff >= 60 and c.spoiled < 30000 end },
+	{ "toy", function(w, h, c) return not c.married and c.gap >= 5 and c.pull >= 40 and not COMMITTED[c.rel] end },
+	{ "spring", function(w, h, c) return c.after and c.aff >= 70 end },
+	{ "weakness", function(w, h, c) return c.serious and short_of(w, h) and not COMMITTED[c.rel] and c.pull >= 55 end },
+	{ "audition", function(w, h, c) return w.wants == "marriage" and short_of(w, h) and (h.dates or 0) >= 3 and c.aff >= 60 end },
+	{ "first", function(w, h, c) return c.age <= 23 and c.aff >= 75 end },
+	{ "harbour", function(w, h, c) return c.j.drive == "cared" and c.aff >= 70 end },
+	{ "equal", function(w, h, c) return W.has(w, "DRIVEN") and (c.p.rung or 0) >= 6 and c.aff >= 70 end },
+	{ "plusone", function(w, h, c) return (c.j.drive == "seen" or W.has(w, "SEDUCTIVE")) and STYLE.score() >= 55 end },
+	{ "person", function(w, h, c) return not c.married and c.aff >= 90 and c.pull >= 70 and c.all and COMMITTED[c.rel] end },
+	{ "mistake", function(w, h, c) return (c.rel == "casual" or c.rel == "fwb" or c.rel == nil) and c.heat > c.care and c.heat >= 3 end },
+	{ "holder", function(w, h, c) return c.aff < 45 end },
+}
+local RULE = {}
+for _, r in ipairs(TITLE_RULES) do RULE[r[1]] = RULE[r[1]] or {}; table.insert(RULE[r[1]], r[2]) end
+local function fits(id, w, h, c)
+	for _, f in ipairs(RULE[id] or {}) do if f(w, h, c) then return true end end
+	return false
+end
 function M.title_for(w, h)
 	if not (h.stage == "dating" or h.stage == "exclusive") then return nil end
-	local p = st().player
-	local j, k = J.of(w), J.known(h)
-	local aff, pull, rel = h.affection, h.pull or 0, M.rel(h)
-	local na = h.night_at or {}
-	local gap = M.age(w) - p.age
-	local all = k.open and k.blind == true and k.hidden and k.drive
-	if j.drive == "house" and (na.house or 0) >= 2 and rel ~= "married" then return "house" end
-	if w.sugar and gap <= -5 and (h.gift_spent or 0) >= 100000 then return "daddy" end
-	if gap >= 7 and (W.has(w, "DRIVEN") or M.age(w) >= 35) and aff >= 60 then return "sbaby" end
-	if gap >= 5 and pull >= 40 and not COMMITTED[rel] then return "toy" end
-	if j.drive == "transgress" and (na.marital or 0) + (na.parents or 0) >= 2 then return "rebel" end
-	if (j.drive == "seen" or j.drive == "transgress") and (na.risky or 0) >= 2 then return "crime" end
-	if w.status == "married" and aff >= 55 then return "escape" end
-	if j.drive == "adored" and (na.hotel or 0) >= 2 then return "worship" end
-	if pull >= 80 and k.drive and (h.nights or 0) >= 5 and (W.has(w, "SHY") or W.has(w, "HOMELY") or j.hidden == "flirty") then return "guide" end
-	-- soulmate is rare: committed to you, not married to someone else, and nothing more specific describes it
-	if aff >= 90 and pull >= 70 and all and COMMITTED[rel] and rel ~= "fwb" and w.status ~= "married" then return "soulmate" end
-	if j.drive == "cared" and aff >= 70 then return "safe" end
-	if rel == "fwb" and aff >= 60 and (h.talks or 0) >= 3 then return "friend" end
-	if W.has(w, "DRIVEN") and (p.rung or 0) >= 6 and aff >= 70 then return "equal" end
-	if (W.has(w, "SEDUCTIVE") or w.sugar) and STYLE.score() >= 60 then return "trophy" end
-	if w.wants == "discreet" and k.hidden then return "secret" end
-	if aff < 45 then return "holder" end
+	local c = ctx(w, h)
+	-- she doesn't change her mind about you every season; only when it stops fitting, or you've become her person
+	if h.title and BO.TITLES[h.title] and fits(h.title, w, h, c) then return h.title end
+	for _, r in ipairs(TITLE_RULES) do if r[2](w, h, c) then return r[1] end end
 	return nil
 end
 function M.title(id) local h = M.h(id); return h.title and BO.TITLES[h.title] end
@@ -2152,7 +2223,7 @@ function M.pull_word(h)
 	return p >= 80 and "She can't stay away" or (p >= 55 and "Strong" or (p >= 25 and "Growing" or (p > 0 and "Faint" or nil)))
 end
 -- wants more than you're giving her?
-local function short_of(w, h)
+short_of = function(w, h)
 	local rel = M.rel(h)
 	if w.wants == "marriage" then return rel ~= "engaged" and rel ~= "married" end
 	if w.wants == "long" then return not COMMITTED[rel] end
@@ -2187,6 +2258,28 @@ function M.answer_toy(id, how)
 	sim.log(w.first .. ": " .. h.why)
 	return false, "\"Then I'm done waiting.\" She doesn't cry. That's the worst part."
 end
+-- the husband he never was: "should I leave him?"
+function M.answer_leave(id, how)
+	local w, h = W.by_id[id], M.h(id)
+	h.ask = nil
+	if how == "yes" then
+		M.change_profile(w, h, { status = "separated", wants = "marriage" })
+		h.rel, h.stage = "exclusive", "exclusive"
+		h.affection = clamp(h.affection + 10, 0, 100)
+		h.fuse = 0
+		note(h, "She left her husband for you.")
+		sim.log(w.first .. " left her husband for you.")
+		return true, "She leaves that night with one suitcase. \"No more pretending. I want a life with you. Kids, everything.\""
+	elseif how == "wait" then
+		h.leave_next = sim.sidx() + 6
+		h.affection = clamp(h.affection - 3, 0, 100)
+		return true, "\"Okay. Not yet.\" She holds your hand a little too tightly."
+	end
+	h.leave_next = sim.sidx() + 12
+	h.affection = clamp(h.affection - 8, 0, 100)
+	h.title = nil
+	return false, "\"Then I'll stay where I am.\" Something in her closes, very quietly."
+end
 function M.can_delay(id) local h = M.h(id); return (h.delays or 0) < (((h.pull or 0) >= 80) and 2 or 1) end
 -- the next item up from what you wear, that she'd buy
 local function gift_for(budget)
@@ -2215,13 +2308,15 @@ function M.bond_season(s)
 			-- how she sees you
 			local t = M.title_for(w, h)
 			if t ~= h.title then
-				h.title = t
+				h.title, h.title_since = t, sim.sidx()
+				if t == "detour" then h.detour_end = sim.sidx() + rnd(6, 10) end
 				local tt = t and BO.TITLES[t]
 				if tt then
 					local list = (ST.foreign(w) and tt.f_nick) or tt.nick
 					local nick = list and list[math.random(#list)] or nil
 					local line = w.first .. " sees you differently now: " .. tt.name:lower() .. "."
-					if nick and nick ~= h.nick then h.nick = nick; line = line .. " She's started calling you \"" .. nick .. "\"." end
+					if h.nick_off and sim.sidx() < h.nick_off then nick = nil end
+					if nick and nick ~= h.nick then h.nick = nick; h.nick_new = true; line = line .. " She's started calling you \"" .. nick .. "\"." end
 					if not nick then h.nick = nil end
 					note(h, tt.line)
 					table.insert(out, line)
@@ -2230,8 +2325,11 @@ function M.bond_season(s)
 				end
 			end
 			-- the fuse: she wants more than you're giving
-			if short_of(w, h) and not h.ask then
-				h.fuse = (h.fuse or 0) + math.max(3, 12 - (h.pull or 0) / 8)
+			local eff = h.title and BO.TITLES[h.title] and BO.TITLES[h.title].effect
+			if short_of(w, h) and not h.ask and w.status ~= "married" then
+				local rate = math.max(3, 12 - (h.pull or 0) / 8)
+				if eff == "fuse_fast" then rate = rate * 1.5 elseif eff == "fuse_slow" then rate = rate * 0.5 end
+				h.fuse = (h.fuse or 0) + rate
 				if h.fuse >= 70 and not h.fuse_warned then
 					h.fuse_warned = true
 					table.insert(out, string.format(pick(BO.FUSE_WARN), w.first))
@@ -2245,10 +2343,29 @@ function M.bond_season(s)
 			elseif not short_of(w, h) then
 				h.fuse = math.max(0, (h.fuse or 0) - 20)
 			end
+			-- the husband he never was: in time, she asks if she should leave him
+			if eff == "child" and not h.ask and sim.sidx() - (h.title_since or 0) >= 6 and sim.sidx() >= (h.leave_next or 0) then
+				h.ask, h.ask_from = "leave", sim.sidx()
+				M.notify(w, pick(BO.LEAVE_ASK))
+				table.insert(out, w.first .. " has a question for you. It's on her notes.")
+			end
+			-- her detour: it ends when she said it would, and she lets you see it coming
+			if eff == "expiry" and h.detour_end then
+				if sim.sidx() == h.detour_end - 1 then table.insert(out, string.format(pick(BO.DETOUR_WARN), w.first)) end
+				if sim.sidx() >= h.detour_end and not h.ask then
+					local line = pick(BO.DETOUR_END)
+					h.why = "Her detour was over. She went back to her life."
+					M.exit(h, sim.sidx() + 8)
+					h.title, h.nick, h.detour_end = nil, nil, nil
+					sim.log(w.first .. ": " .. h.why)
+					table.insert(out, w.first .. ": " .. line)
+					eff = "ended"
+				end
+			end
 			-- she spoils you
-			local giver = h.title == "sbaby" or h.title == "house" or h.title == "safe"
-			if (giver and chance(0.4)) or (h.affection >= 75 and chance(0.1)) then
-				local budget = h.title == "sbaby" and 800000 or (giver and 120000 or 50000)
+			local giver = eff == "pamper"
+			if eff ~= "ended" and (giver and chance(0.4)) or (eff == "pamper_light" and chance(0.2)) or (h.affection >= 75 and chance(0.1)) then
+				local budget = h.title == "indulge" and 800000 or (giver and 120000 or 50000)
 				local cid, it = gift_for(budget)
 				if it then
 					p.style[cid] = it.id
@@ -2256,7 +2373,7 @@ function M.bond_season(s)
 					local ml = STYLE.check_mix(); if ml then table.insert(out, "People have started to read you differently: " .. ml.name .. ".") end
 				end
 			end
-			if (h.title == "sbaby" or h.title == "house") and not h.treat and chance(0.3) then
+			if eff ~= "ended" and (h.title == "indulge" or h.title == "rehearse" or h.title == "toy") and not h.treat and chance(0.3) then
 				h.treat = true
 				table.insert(out, w.first .. ": " .. pick(BO.TREAT_LINE))
 			end
@@ -2264,6 +2381,48 @@ function M.bond_season(s)
 	end
 	return out
 end
+-- what you call her: she falls into it, laughs it off, or rejects it
+function M.can_name(id) local h = M.h(id); return (h.stage == "dating" or h.stage == "exclusive") and sim.sidx() >= (h.name_next or 0) end
+function M.name_her(id, nid)
+	local w, h = W.by_id[id], M.h(id)
+	local j = J.of(w)
+	local n
+	for _, x in ipairs(BO.HER_NAMES) do if x.id == nid then n = x end end
+	h.name_next = sim.sidx() + 1
+	local score = h.affection / 2 + (h.pull or 0) / 3
+	local fit = (h.title and n.fits[h.title]) or (n.drives and n.drives[j.drive])
+	if fit then score = score + 30 end
+	if n.trait and W.has(w, n.trait) then score = score + 10 end
+	if n.easy then score = score + 10 end
+	if n.serious and not fit and not (SERIOUS[w.wants] or COMMITTED[M.rel(h)]) then score = score - 25 end
+	if n.older and M.age(w) - st().player.age < n.older then score = score - 40 end
+	if score >= 75 then
+		h.her_nick = n.name
+		h.affection = clamp(h.affection + 3, 0, 100); h.pull = clamp((h.pull or 0) + 4, 0, 100)
+		note(h, "You call her \"" .. n.name .. "\". She's fallen into it.")
+		return true, n.yes
+	elseif score >= 50 then
+		return true, "She laughs it off. \"" .. n.name:sub(1, 1):upper() .. n.name:sub(2) .. "? We'll see.\""
+	end
+	h.affection = clamp(h.affection - 3, 0, 100)
+	return false, n.no
+end
+-- she's started calling you something
+function M.nick_answer(id, how)
+	local h = M.h(id)
+	h.nick_new = nil
+	if how == "lean" then
+		h.affection = clamp(h.affection + 3, 0, 100); h.pull = clamp((h.pull or 0) + 3, 0, 100)
+		if h.title == "hubby" then h.title_since = (h.title_since or sim.sidx()) - 2 end
+		return true, BO.NICK_LEAN
+	elseif how == "stop" then
+		h.nick = nil; h.nick_off = sim.sidx() + 6
+		h.affection = clamp(h.affection - 4, 0, 100)
+		return false, BO.NICK_STOP
+	end
+	return true, BO.NICK_LAUGH
+end
+
 -- her messages sometimes carry what she calls you
 function M.with_nick(h, text)
 	if not h.nick or not chance(0.3) then return text end

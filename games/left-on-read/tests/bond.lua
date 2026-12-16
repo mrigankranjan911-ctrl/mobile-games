@@ -64,7 +64,7 @@ for _, w in ipairs(W.list) do
 	if not rebel2 and j.drive == "transgress" and w.status == "married" then rebel2 = w end
 end
 local a = deep(house2.id, "exclusive", { house = 3 })
-local b = deep(rebel2.id, nil, { marital = 4 })
+local b = deep(rebel2.id, nil, { marital = 4 }); b.dates, b.talks = 1, 0; b.title = nil; love.bond_season(st)
 local c = deep("w31", "exclusive")
 local d = deep("w14", "casual")
 for _, x in ipairs({ { house2, a }, { rebel2, b }, { W.by_id.w31, c }, { W.by_id.w14, d } }) do

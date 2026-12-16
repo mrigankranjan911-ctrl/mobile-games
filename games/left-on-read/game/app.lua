@@ -406,6 +406,20 @@ function M.after()
 		end
 		M.popup({ title = m.title, text = m.text, photo = m.photo, mood = "love", buttons = btns })
 	end
+	-- a close call after a night: someone's coming
+	local cc = love.close_call()
+	if cc then
+		local spec = love.BO.CLOSE[cc.risk]
+		local btns = {}
+		for i, o in ipairs(spec.opts) do
+			table.insert(btns, { o.label, function()
+				local txt, mood = love.close_choose(o.id)
+				M.save()
+				if txt then M.popup({ title = mood == "love" and "Close one" or "Caught", text = txt, photo = { cc.id, "p1" }, mood = mood, buttons = { { "OK", function() M.refresh() end } } }) end
+			end, style = i == #spec.opts and "secondary" or nil })
+		end
+		M.popup({ title = spec.title, text = spec.text, photo = { cc.id, "p1" }, mood = "bad", buttons = btns })
+	end
 	-- private photos she's just sent you
 	local fresh = love.fresh_unlocks()
 	if st.quiet_unlocks then st.quiet_unlocks = nil; fresh = {} end

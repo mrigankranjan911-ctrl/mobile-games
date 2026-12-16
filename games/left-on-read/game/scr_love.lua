@@ -384,7 +384,7 @@ app.screens.her = function(args)
 	-- where things stand
 	local fname, fcol = feel(h)
 	local tt, pw = love.title(id), love.pull_word(h)
-	local frows = 4 + (pw and 1 or 0) + (tt and 1 or 0) + (h.nick and 1 or 0)
+	local frows = 4 + (pw and 1 or 0) + (tt and 1 or 0) + (h.nick and 1 or 0) + (h.her_nick and 1 or 0)
 	ui.card(24, y, 672, 32 + frows * 36)
 	local yy = y + 18
 	yy = app.kv("Age · height", love.age(w) .. " · " .. D.height(w.height), yy, nil, 48, 624)
@@ -393,6 +393,7 @@ app.screens.her = function(args)
 	if pw then yy = app.kv("Her pull to you", pw, yy, C.love, 48, 624) end
 	if tt then yy = app.kv("She sees you as", tt.name, yy, C.gold, 48, 624) end
 	if h.nick then yy = app.kv("She calls you", h.nick, yy, nil, 48, 624) end
+	if h.her_nick then yy = app.kv("You call her", h.her_nick, yy, nil, 48, 624) end
 	yy = app.kv("Dates", tostring(h.dates), yy, nil, 48, 624)
 	y = y + 48 + frows * 36
 	if h.why then
@@ -453,6 +454,22 @@ app.screens.her = function(args)
 		end
 	end
 	-- she's about to leave you
+	-- should she leave him?
+	if h.ask == "leave" then
+		ask_card(w.first .. ": \"Should I leave him?\"", "You've been the husband he never was. If she leaves, she'll want marriage and children with you.", {
+			{ "\"Leave him. Be with me.\"", function() local ok, t = love.answer_leave(id, "yes"); result(ok, t, nil, w.first) end },
+			{ "\"Not yet.\"", function() local ok, t = love.answer_leave(id, "wait"); result(ok, t, nil, w.first) end },
+			{ "\"Stay with him.\"", function() local ok, t = love.answer_leave(id, "no"); result(ok, t, nil, w.first) end },
+		})
+	end
+	-- she's started calling you something
+	if h.nick_new and h.nick then
+		ask_card("She calls you " .. h.nick .. " now", "What do you do with it?", {
+			{ "Lean into it", function() local ok, t = love.nick_answer(id, "lean"); result(ok, t, nil, w.first) end },
+			{ "Laugh it off", function() local ok, t = love.nick_answer(id, "laugh"); result(ok, t, nil, w.first) end },
+			{ "Ask her not to", function() local ok, t = love.nick_answer(id, "stop"); result(ok, t, nil, w.first) end },
+		})
+	end
 	-- she wants to know if she's just a toy to you
 	if h.ask == "toy" then
 		local btns = {
@@ -511,7 +528,7 @@ app.screens.her = function(args)
 		})
 	end
 	-- she's asked you something
-	if h.ask and h.ask ~= "preg" and h.ask ~= "arc" and h.ask ~= "stay" and h.ask ~= "toy" and love.together(id) then
+	if h.ask and h.ask ~= "preg" and h.ask ~= "arc" and h.ask ~= "stay" and h.ask ~= "toy" and h.ask ~= "leave" and love.together(id) then
 		local line = L.HER_ASK[h.ask]
 		local th = ui.text_height(line, 600, F.body)
 		ui.card(24, y, 672, th + 130, C.card3)
@@ -543,6 +560,14 @@ app.screens.her = function(args)
 			{ "Meet her friends", "user", function() local ok, t = love.meet_friends(id); result(ok, t, nil, "Her friends") end, h.dates >= 2 },
 			{ "Meet her family", "home", function() local ok, t = love.meet_family(id); result(ok, t, nil, "Her family") end, h.stage == "exclusive" },
 			{ "What are we?", "ringgem", function() app.go("define", { id = id }) end, true },
+			{ "Call her something", "heart", function()
+				local btns = {}
+				for _, n in ipairs(love.BO.HER_NAMES) do
+					table.insert(btns, { "\"" .. n.name:sub(1, 1):upper() .. n.name:sub(2) .. "\"", function() local ok, t = love.name_her(id, n.id); result(ok, t, nil, w.first) end })
+				end
+				table.insert(btns, { "Never mind", nil, style = "secondary" })
+				app.popup({ title = "What do you call her?", text = "Get it right and it becomes yours. Get it wrong and she'll let you know.", buttons = btns })
+			end, love.can_name(id) },
 		}
 		local shown = {}
 		for _, a in ipairs(acts) do if a[4] ~= false then table.insert(shown, a) end end
