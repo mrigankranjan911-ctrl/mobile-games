@@ -138,4 +138,8 @@ while app.has_popup() do app.close_popup() end
 eh.jo = { open = true, drive = true }
 app.night_then("w35", function() end); shot("night_where")
 while app.has_popup() do app.close_popup() end
+-- 1.0 slice 5: pull, title, nickname, and the ultimatum
+eh.stage, eh.rel, eh.affection, eh.pull, eh.title, eh.nick, eh.ask, eh.ask_from = "dating", "casual", 72, 60, "friend", "idiot", "toy", sim.sidx()
+ui.vscrolls["her_w35"] = { off = 0 }; app.go("her", { id = "w35" }); shot("her_bond_top")
+ui.vscrolls["her_w35"] = { off = 330 }; app.go("her", { id = "w35" }); shot("her_bond")
 print("photos ok")

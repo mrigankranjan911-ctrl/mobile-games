@@ -379,7 +379,7 @@ function M.johari_reply(w, h, tone)
 				note(h, "Something you said got under her guard. She didn't expect to like it.")
 			end
 		end
-		if h.stage ~= "pool" and h.stage ~= "matched" then h.affection = clamp(h.affection + 2, 0, 100) end
+		if h.stage ~= "pool" and h.stage ~= "matched" then h.affection = clamp(h.affection + 2, 0, 100); h.pull = clamp((h.pull or 0) + 1, 0, 100) end
 		return function(d) return math.max(d, 4) + 9 end, "blind"
 	end
 	-- the side she guards
@@ -389,7 +389,7 @@ function M.johari_reply(w, h, tone)
 				k.hidden = true
 				note(h, "She let you in. Under it all she's " .. J.TONE_WORD[j.hidden] .. ", and almost nobody gets to see it.")
 			end
-			if h.stage ~= "pool" and h.stage ~= "matched" then h.affection = clamp(h.affection + 3, 0, 100) end
+			if h.stage ~= "pool" and h.stage ~= "matched" then h.affection = clamp(h.affection + 3, 0, 100); h.pull = clamp((h.pull or 0) + 2, 0, 100) end
 			return function(d) return math.max(d, 4) + 11 end, "hidden"
 		end
 		k.backfire = (k.backfire or 0) + 1
@@ -597,7 +597,7 @@ local function deliver(w, h)
 		if tale then say(h, "her", tale) end
 	end
 	local t = next_topic(h)
-	local text = fill(hook_for(w, t), w)
+	local text = M.with_nick(h, fill(hook_for(w, t), w))
 	say(h, "her", bridged(t, text))
 	h.hook = { topic = t, text = text }
 	h.turn = "me"
@@ -690,8 +690,10 @@ function M.start_date(id, vid)
 	local v
 	for _, x in ipairs(L.VENUES) do if x.id == vid then v = x end end
 	local p = s.player
-	if p.money < v.cost then return nil, "You can't afford that." end
-	p.money = p.money - v.cost
+	local cost = v.cost
+	if h.treat then cost = 0; h.treat = nil end
+	if p.money < cost then return nil, "You can't afford that." end
+	p.money = p.money - cost
 	local bonus = 0
 	if h.want_venue == vid then bonus = 3 end         -- the place she asked for
 	h.want_venue = nil
@@ -725,6 +727,7 @@ function M.date_pick(date, i)
 		date.trig = date.trig + 1
 		if date.trig <= 2 then
 			d = math.max(d, 1) + 4; kind = "blind"
+			h.pull = clamp((h.pull or 0) + 1, 0, 100)
 			if k.blind ~= true then
 				k.blind = (k.blind or 0) + 1
 				if k.blind >= 2 then
@@ -738,6 +741,7 @@ function M.date_pick(date, i)
 	elseif tone == j.hidden then
 		if trusts(h) then
 			d = math.max(d, 1) + 5; kind = "hidden"
+			h.pull = clamp((h.pull or 0) + 2, 0, 100)
 			if not k.hidden then k.hidden = true; note(h, "She let you in. Under it all she's " .. J.TONE_WORD[j.hidden] .. ", and almost nobody gets to see it.") end
 		else
 			d = math.min(d, 0) - 4; kind = "guard"
@@ -875,7 +879,7 @@ end
 -- she's waiting on an answer from you
 function M.waiting(id)
 	local h = M.h(id)
-	return h and (h.ask == "preg" or h.ask == "arc" or h.ask == "stay" or ((h.ask or h.inv) and M.together(id)))
+	return h and (h.ask == "preg" or h.ask == "arc" or h.ask == "stay" or h.ask == "toy" or ((h.ask or h.inv) and M.together(id)))
 end
 function M.together(id)
 	local h = M.h(id)
@@ -954,6 +958,8 @@ local function place_effects(w, h, protect, loc, extra)
 	local j, k = J.of(w), J.known(h)
 	local p = NI.BY[loc] or NI.BY.mine
 	local matched = wants_place(w, p.id)
+	h.night_at = h.night_at or {}
+	h.night_at[p.id] = (h.night_at[p.id] or 0) + 1
 	h.pull = h.pull or 0
 	if matched then
 		h.affection = clamp(h.affection + 4, 0, 100)
@@ -1017,7 +1023,7 @@ local function night(w, h, protect, loc)
 	if not protect and (W.has(w, "WILD") or W.has(w, "SEDUCTIVE")) then h.affection = clamp(h.affection + 1, 0, 100) end
 	local extra = pre_extra
 	-- a woman who wants something real, getting nights and never dates
-	if SERIOUS[w.wants] and not COMMITTED[M.rel(h)] and h.nights_s >= 3 and (h.real_s or 0) == 0 then
+	if SERIOUS[w.wants] and not COMMITTED[M.rel(h)] and h.nights_s >= 3 and (h.real_s or 0) == 0 and (h.pull or 0) < 50 then
 		h.affection = clamp(h.affection - 8, 0, 100)
 		table.insert(extra, pick(L.USED))
 		note(h, "She's starting to feel like a booty call.")
@@ -1079,6 +1085,7 @@ function M.gift(id, gid)
 	for _, x in ipairs(L.GIFTS) do if x.id == gid then g = x end end
 	if s.player.money < g.cost then return false, "You can't afford that." end
 	s.player.money = s.player.money - g.cost
+	h.gift_spent = (h.gift_spent or 0) + g.cost
 	local d = g.base
 	for _, t in ipairs(w.traits) do d = d + (g.taste[t] or 0) end
 	if w.sugar and g.sugar then d = d + g.sugar end
@@ -1406,7 +1413,7 @@ M.breakup = breakup
 local REL_HOLD = { married = 0.35, engaged = 0.35, livein = 0.3, exclusive = 0.25, dating = 0.12, fwb = 0.05, casual = 0.05 }
 local function hold(h, aff, rel)
 	local momentum = math.min(0.25, ((h.good or 0) + (h.nights or 0)) / 40)
-	return clamp(aff / 100 * 0.55 + (REL_HOLD[rel] or 0.1) + momentum - 0.15, 0.05, 0.95)
+	return clamp(aff / 100 * 0.55 + (REL_HOLD[rel] or 0.1) + momentum + (h.pull or 0) / 500 - 0.15, 0.05, 0.95)
 end
 local function odds_word(p) return p >= 0.65 and "good" or (p >= 0.4 and "fair" or "slim") end
 function M.stay_odds(id) local h = M.h(id); local sv = h.stay or {}; return odds_word(hold(h, sv.aff or h.affection, M.rel(h))) end
@@ -1479,11 +1486,13 @@ function M.define_inner(id, what)
 	local s, w, h = st(), W.by_id[id], M.h(id)
 	if h.ask and h.ask ~= "preg" then h.ask = nil end
 	if what == "casual" then
-		if SERIOUS[w.wants] and h.affection >= 50 then hurt(w, h, 12, "She wanted more than casual. She left."); return false, L.DEFINE.casual_hurt end
+		if SERIOUS[w.wants] and h.affection >= 50 and (h.pull or 0) < 50 then hurt(w, h, 12, "She wanted more than casual. She left."); return false, L.DEFINE.casual_hurt end
+		if SERIOUS[w.wants] then h.rel = "casual"; h.stage = "dating"; return true, "\"I wanted more than this. I know I did.\" She looks at you for a long moment. \"Fine. For now.\"" end
 		h.rel = "casual"; h.stage = "dating"
 		return true, L.DEFINE.casual_yes
 	elseif what == "fwb" then
 		if light(w) or (w.sugar and s.player.money > 2000000) then h.rel = "fwb"; h.stage = "dating"; return true, L.DEFINE.fwb_yes end
+		if (h.pull or 0) >= 50 then h.rel = "fwb"; h.stage = "dating"; return true, "\"This isn't what I wanted.\" She sighs. \"But I can't stay away from you either. Fine.\"" end
 		hurt(w, h, 15, "You offered her less than she wanted. She left.")
 		return false, L.DEFINE.fwb_hurt
 	elseif what == "exclusive" then
@@ -1577,7 +1586,11 @@ function M.her_asks(s)
 			-- you never answered
 			local was = h.ask
 			h.ask = nil
-			if was == "stay" then
+			if was == "toy" then
+				h.ask = "toy"
+				local _, line = M.answer_toy(w.id, "no")
+				M.notify(w, line)
+			elseif was == "stay" then
 				h.ask = "stay"
 				local _, line = M.convince(w.id, false)
 				M.notify(w, h.why or line)
@@ -1659,6 +1672,7 @@ function M.season_end(s)
 	for _, line in ipairs(M.caught(s)) do table.insert(out, line) end
 	for _, line in ipairs(M.weddings(s)) do table.insert(out, line) end
 	for _, l in ipairs(STYLE.season(s.player)) do table.insert(out, l) end
+	for _, l in ipairs(M.bond_season(s)) do table.insert(out, l) end
 	if M.on_meet_season then for _, l in ipairs(M.on_meet_season(s) or {}) do table.insert(out, l) end end
 	return out
 end
@@ -2098,6 +2112,163 @@ function M.arc_talk(w, h)
 		end
 	end
 	return nil
+end
+
+------------------------------------------------------------------ how she sees you (1.0 slice 5)
+local BO = require("game.bond")
+M.BO = BO
+-- which title fits, by her window, her drive, your nights, the ages, the money
+function M.title_for(w, h)
+	if not (h.stage == "dating" or h.stage == "exclusive") then return nil end
+	local p = st().player
+	local j, k = J.of(w), J.known(h)
+	local aff, pull, rel = h.affection, h.pull or 0, M.rel(h)
+	local na = h.night_at or {}
+	local gap = M.age(w) - p.age
+	local all = k.open and k.blind == true and k.hidden and k.drive
+	if aff >= 90 and pull >= 70 and all then return "soulmate" end
+	if j.drive == "house" and (na.house or 0) >= 2 and rel ~= "married" then return "house" end
+	if w.sugar and gap <= -5 and (h.gift_spent or 0) >= 100000 then return "daddy" end
+	if gap >= 7 and (W.has(w, "DRIVEN") or M.age(w) >= 35) and aff >= 60 then return "sbaby" end
+	if gap >= 5 and pull >= 40 and not COMMITTED[rel] then return "toy" end
+	if pull >= 70 and k.drive and (W.has(w, "SHY") or W.has(w, "HOMELY") or W.has(w, "NERDY") or j.hidden == "flirty") then return "guide" end
+	if j.drive == "transgress" and (na.marital or 0) + (na.parents or 0) >= 2 then return "rebel" end
+	if (j.drive == "seen" or j.drive == "transgress") and (na.risky or 0) >= 2 then return "crime" end
+	if w.status == "married" and aff >= 55 then return "escape" end
+	if j.drive == "adored" and (na.hotel or 0) >= 2 then return "worship" end
+	if j.drive == "cared" and aff >= 70 then return "safe" end
+	if rel == "fwb" and aff >= 60 and (h.talks or 0) >= 3 then return "friend" end
+	if W.has(w, "DRIVEN") and (p.rung or 0) >= 6 and aff >= 70 then return "equal" end
+	if (W.has(w, "SEDUCTIVE") or w.sugar) and STYLE.score() >= 60 then return "trophy" end
+	if w.wants == "discreet" and k.hidden then return "secret" end
+	if aff < 45 then return "holder" end
+	return nil
+end
+function M.title(id) local h = M.h(id); return h.title and BO.TITLES[h.title] end
+function M.nick(id) return M.h(id).nick end
+function M.pull_word(h)
+	local p = h.pull or 0
+	return p >= 80 and "She can't stay away" or (p >= 55 and "Strong" or (p >= 25 and "Growing" or (p > 0 and "Faint" or nil)))
+end
+-- wants more than you're giving her?
+local function short_of(w, h)
+	local rel = M.rel(h)
+	if w.wants == "marriage" then return rel ~= "engaged" and rel ~= "married" end
+	if w.wants == "long" then return not COMMITTED[rel] end
+	return false
+end
+M.short_of = short_of
+function M.answer_toy(id, how)
+	local s, w, h = st(), W.by_id[id], M.h(id)
+	if how == "commit" then
+		if w.wants == "marriage" then
+			if s.player.money < 200000 then return false, "You need a ring (" .. sim.money(200000) .. ")." end
+			s.player.money = s.player.money - 200000
+			h.ask, h.rel, h.stage, h.fuse, h.delays = nil, "engaged", "exclusive", 0, 0
+			h.affection = clamp(h.affection + 15, 0, 100)
+			sim.log("Engaged to " .. w.first .. ". The wedding is this Wedding season.")
+			sim.toast("Engaged to " .. w.first .. "!", "love")
+			return true, "She cries before you've finished the question. Yes. The wedding will be in Wedding season."
+		end
+		h.ask, h.rel, h.stage, h.fuse, h.delays = nil, "exclusive", "exclusive", 0, 0
+		h.affection = clamp(h.affection + 10, 0, 100)
+		return true, "\"Okay. Okay.\" She's smiling and trying not to. \"Then you're mine. Officially.\""
+	elseif how == "soon" then
+		h.ask = nil
+		h.delays = (h.delays or 0) + 1
+		h.fuse = 55
+		h.affection = clamp(h.affection - 5, 0, 100)
+		return true, "\"Soon.\" She nods slowly. \"I'm going to hold you to that.\""
+	end
+	h.ask, h.fuse = nil, 0
+	h.why = "She asked if she was just a toy to you. She didn't like the answer."
+	M.exit(h, sim.sidx() + 10)
+	sim.log(w.first .. ": " .. h.why)
+	return false, "\"Then I'm done waiting.\" She doesn't cry. That's the worst part."
+end
+function M.can_delay(id) local h = M.h(id); return (h.delays or 0) < (((h.pull or 0) >= 80) and 2 or 1) end
+-- the next item up from what you wear, that she'd buy
+local function gift_for(budget)
+	local p = st().player
+	for _, cid in ipairs({ math.random() < 0.5 and "watch" or "clothes" }) do
+		for _, c in ipairs(STYLE.CATS) do
+			if c.id == cid then
+				local cur = STYLE.owned(cid)
+				local best
+				for _, it in ipairs(c.items) do
+					if it.pts > (cur and cur.pts or 0) and it.price <= budget and (not best or it.pts > best.pts) then best = it end
+				end
+				if best then return cid, best end
+			end
+		end
+	end
+end
+function M.bond_season(s)
+	local out = {}
+	local p = s.player
+	for _, w in ipairs(W.list) do
+		local h = s.her[w.id]
+		if (h.stage == "dating" or h.stage == "exclusive") and not h.away then
+			-- pull fades a little in a season without a night together
+			if (h.nights_s or 0) == 0 and (h.pull or 0) > 0 then h.pull = math.max(0, h.pull - 3) end
+			-- how she sees you
+			local t = M.title_for(w, h)
+			if t ~= h.title then
+				h.title = t
+				local tt = t and BO.TITLES[t]
+				if tt then
+					local list = (ST.foreign(w) and tt.f_nick) or tt.nick
+					local nick = list and list[math.random(#list)] or nil
+					local line = w.first .. " sees you differently now: " .. tt.name:lower() .. "."
+					if nick and nick ~= h.nick then h.nick = nick; line = line .. " She's started calling you \"" .. nick .. "\"." end
+					if not nick then h.nick = nil end
+					note(h, tt.line)
+					table.insert(out, line)
+				else
+					h.nick = nil
+				end
+			end
+			-- the fuse: she wants more than you're giving
+			if short_of(w, h) and not h.ask then
+				h.fuse = (h.fuse or 0) + math.max(3, 12 - (h.pull or 0) / 8)
+				if h.fuse >= 70 and not h.fuse_warned then
+					h.fuse_warned = true
+					table.insert(out, string.format(pick(BO.FUSE_WARN), w.first))
+				end
+				if h.fuse >= 100 then
+					h.ask, h.ask_from = "toy", sim.sidx()
+					h.fuse_warned = nil
+					M.notify(w, pick(w.wants == "marriage" and BO.TOY_MARRY or BO.TOY_ASK))
+					table.insert(out, w.first .. " needs an answer from you. It's on her notes.")
+				end
+			elseif not short_of(w, h) then
+				h.fuse = math.max(0, (h.fuse or 0) - 20)
+			end
+			-- she spoils you
+			local giver = h.title == "sbaby" or h.title == "house" or h.title == "safe"
+			if (giver and chance(0.4)) or (h.affection >= 75 and chance(0.1)) then
+				local budget = h.title == "sbaby" and 800000 or (giver and 120000 or 50000)
+				local cid, it = gift_for(budget)
+				if it then
+					p.style[cid] = it.id
+					table.insert(out, w.first .. " bought you " .. it.name .. ". " .. pick(BO.GIFT_LINE))
+					local ml = STYLE.check_mix(); if ml then table.insert(out, "People have started to read you differently: " .. ml.name .. ".") end
+				end
+			end
+			if (h.title == "sbaby" or h.title == "house") and not h.treat and chance(0.3) then
+				h.treat = true
+				table.insert(out, w.first .. ": " .. pick(BO.TREAT_LINE))
+			end
+		end
+	end
+	return out
+end
+-- her messages sometimes carry what she calls you
+function M.with_nick(h, text)
+	if not h.nick or not chance(0.3) then return text end
+	local body, punct = text:match("^(.-)([%?%.!]*)$")
+	if not body or #body < 4 or body:find("[%?%.!]") then return text end
+	return body .. ", " .. h.nick .. (punct ~= "" and punct or ".")
 end
 
 sim.on_tick = function(s) M.tick(s); M.invites(s) end

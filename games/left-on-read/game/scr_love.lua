@@ -383,13 +383,18 @@ app.screens.her = function(args)
 	y = y + 2 * 218 + 10
 	-- where things stand
 	local fname, fcol = feel(h)
-	ui.card(24, y, 672, 178)
+	local tt, pw = love.title(id), love.pull_word(h)
+	local frows = 4 + (pw and 1 or 0) + (tt and 1 or 0) + (h.nick and 1 or 0)
+	ui.card(24, y, 672, 32 + frows * 36)
 	local yy = y + 18
 	yy = app.kv("Age · height", love.age(w) .. " · " .. D.height(w.height), yy, nil, 48, 624)
 	yy = app.kv("Where you are", love.stage_name(h), yy, C.violet, 48, 624)
 	yy = app.kv("How she feels", fname, yy, fcol, 48, 624)
+	if pw then yy = app.kv("Her pull to you", pw, yy, C.love, 48, 624) end
+	if tt then yy = app.kv("She sees you as", tt.name, yy, C.gold, 48, 624) end
+	if h.nick then yy = app.kv("She calls you", h.nick, yy, nil, 48, 624) end
 	yy = app.kv("Dates", tostring(h.dates), yy, nil, 48, 624)
-	y = y + 194
+	y = y + 48 + frows * 36
 	if h.why then
 		ui.card(24, y, 672, 80, C.card2)
 		ui.text(h.why, 48, y + 24, 624, { font = F.small, color = C.dim, fit = true })
@@ -448,6 +453,15 @@ app.screens.her = function(args)
 		end
 	end
 	-- she's about to leave you
+	-- she wants to know if she's just a toy to you
+	if h.ask == "toy" then
+		local btns = {
+			{ w.wants == "marriage" and "Propose (" .. sim.money(200000) .. " ring)" or "Make it official", function() local ok, t = love.answer_toy(id, "commit"); result(ok, t, nil, w.first) end },
+		}
+		if love.can_delay(id) then table.insert(btns, { "\"Soon. I promise.\"", function() local ok, t = love.answer_toy(id, "soon"); result(ok, t, nil, w.first) end }) end
+		table.insert(btns, { "\"I can't give you that.\"", function() local ok, t = love.answer_toy(id, "no"); result(ok, t, nil, w.first) end })
+		ask_card(w.first .. ": \"Am I just a toy to you?\"", "She wants " .. (w.wants == "marriage" and "to marry you" or "something real") .. ". You've kept it " .. love.stage_name(h):lower() .. ". If you promise and don't deliver, she won't ask a second time.", btns)
+	end
 	if h.ask == "stay" then
 		ask_card(w.first .. " wants to end it", "Talk her round? It takes an evening. Your chances look " .. love.stay_odds(id) .. ": they depend on how she feels, what you are to each other, and how much you've shared.", {
 			{ "Convince her to stay", function() local ok, t = love.convince(id, true); result(ok, t, nil, w.first) end },
@@ -497,7 +511,7 @@ app.screens.her = function(args)
 		})
 	end
 	-- she's asked you something
-	if h.ask and h.ask ~= "preg" and h.ask ~= "arc" and h.ask ~= "stay" and love.together(id) then
+	if h.ask and h.ask ~= "preg" and h.ask ~= "arc" and h.ask ~= "stay" and h.ask ~= "toy" and love.together(id) then
 		local line = L.HER_ASK[h.ask]
 		local th = ui.text_height(line, 600, F.body)
 		ui.card(24, y, 672, th + 130, C.card3)
