@@ -488,7 +488,7 @@ app.screens.her = function(args)
 		ask_card(w.first .. " messaged:", h.inv.t, {
 			{ yes, function()
 				if k == "come" then
-					app.protect_then(id, function(pr) local ok, t, u = love.answer_invite(id, true, pr); result(ok, t, u, ok and "Tonight" or "Not tonight") end)
+					app.night_then(id, function(pr, loc) local ok, t, u = love.answer_invite(id, true, pr, loc); result(ok, t, u, ok and "Tonight" or "Not tonight") end)
 				elseif k == "gift" then love.answer_invite(id, true); app.go("gift", { id = id })
 				elseif k == "date" then love.answer_invite(id, true); app.go("date_pick", { id = id, back = "her" })
 				else local ok, t = love.answer_invite(id, true); result(ok, t, nil, "A long talk") end
@@ -522,7 +522,7 @@ app.screens.her = function(args)
 		y = app.section("Together · " .. sim.evening_note(), y + 6)
 		local acts = {
 			{ "Invite her over", "flame", function()
-				app.protect_then(id, function(pr) local ok, t, u = love.hookup(id, pr); result(ok, t, u, ok and "Tonight" or "Not tonight") end)
+				app.night_then(id, function(pr, loc) local ok, t, u = love.hookup(id, pr, false, loc); result(ok, t, u, ok and "Tonight" or "Not tonight") end)
 			end, not st.janta },
 			{ "Give a gift", "star", function() app.go("gift", { id = id }) end, true },
 			{ "A long talk", "chat", function() local ok, t = love.deep_talk(id); result(ok, t, nil, "A long talk") end, true },

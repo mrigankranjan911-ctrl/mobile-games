@@ -467,10 +467,10 @@ function M.guess(id, tone)
 end
 
 -- after a night: the part neither of you knew
-function M.johari_night(w, h)
+function M.johari_night(w, h, bonus)
 	local j, k = J.of(w), J.known(h)
 	if k.drive then return nil end
-	k.drive_n = (k.drive_n or 0) + 1
+	k.drive_n = (k.drive_n or 0) + 1 + (bonus or 0)
 	if k.drive_n >= 2 or W.has(w, "WILD") or W.has(w, "BOLD") then
 		k.drive = true
 		local line = "Something neither of you knew: she wants " .. J.DRIVE_NAME[j.drive] .. "."
@@ -905,17 +905,117 @@ end
 local function tail(extra) return #extra > 0 and ("\n\n" .. table.concat(extra, "\n\n")) or "" end
 
 -- a night together: each one this season means a little less than the last
-local function night(w, h, protect)
+------------------------------------------------------------------ nights (1.0 slice 4)
+local NI = require("game.nights")
+M.NI = NI
+local function wants_place(w, loc)
+	local d = NI.WANTS[J.of(w).drive]
+	for _, x in ipairs(d.places) do
+		if x == loc or (x == "hers" and loc == "marital") then return true end
+	end
+	return false
+end
+M.wants_place = wants_place
+-- the places open to you tonight, each with what you know of how she'd feel
+function M.places(id)
+	local w, h = W.by_id[id], M.h(id)
+	local j, k = J.of(w), J.known(h)
+	local out, avail = {}, {}
+	for _, p in ipairs(NI.PLACES) do
+		local ok = true
+		if p.married and w.status ~= "married" then ok = false end
+		if p.id == "parents" and (w.status == "married" or M.age(w) > 32 or ST.foreign(w)) then ok = false end
+		if p.id == "hers" and w.status == "married" then ok = false end
+		if ok then avail[p.id] = true; table.insert(out, { id = p.id, name = p.name, line = p.line, cost = p.cost }) end
+	end
+	-- before you know her drive, she sometimes drops a hint
+	local hint
+	if not k.drive and chance(0.5) then
+		for _, x in ipairs(NI.WANTS[j.drive].places) do
+			if x == "hers" and avail.marital then x = "marital" end
+			if avail[x] then hint = x; break end
+		end
+	end
+	for _, o in ipairs(out) do
+		if k.drive and wants_place(w, o.id) then o.tag = "what she wants"
+		elseif o.id == hint then o.tag = "she hinted at this" end
+	end
+	return out
+end
+function M.raw_tag(id)
+	local w, h = W.by_id[id], M.h(id)
+	local j, k = J.of(w), J.known(h)
+	if k.drive and NI.WANTS[j.drive].raw then return "She wants it without, tonight." end
+	return nil
+end
+-- what the place does: her drive, and what can go wrong
+local function place_effects(w, h, protect, loc, extra)
+	local s = st()
+	local j, k = J.of(w), J.known(h)
+	local p = NI.BY[loc] or NI.BY.mine
+	local matched = wants_place(w, p.id)
+	h.pull = h.pull or 0
+	if matched then
+		h.affection = clamp(h.affection + 4, 0, 100)
+		sim.gain("stress", -6)
+		h.pull = clamp(h.pull + 6, 0, 100)
+		table.insert(extra, 1, pick(NI.MATCH[j.drive]))
+		if NI.WANTS[j.drive].raw then
+			if not protect then h.affection = clamp(h.affection + 3, 0, 100); h.pull = clamp(h.pull + 3, 0, 100); table.insert(extra, pick(NI.RAW_MATCH))
+			else table.insert(extra, pick(NI.RAW_WISH)) end
+		end
+	else
+		table.insert(extra, 1, pick(NI.PLAIN[p.id]))
+	end
+	-- the danger
+	local r = p.risk and NI.RISK[p.risk]
+	if r then
+		local roll = math.random()
+		if roll < r.caught then
+			table.insert(extra, NI.CAUGHT[p.risk])
+			if p.risk == "husband" then
+				sim.gain("rep", -4); sim.gain("stress", 8)
+				if h.affection >= 75 then
+					M.change_profile(w, h, { status = "separated" })
+					h.affection = clamp(h.affection + 5, 0, 100)
+					note(h, "Her husband caught you. She left him.")
+					table.insert(extra, "There was shouting. Then she packed a bag. \"It's over with him. It's you now.\"")
+					sim.log(w.first .. " left her husband for you.")
+				else
+					h.why = "Her husband caught you together. She chose her marriage."
+					M.exit(h, sim.sidx() + 12)
+					sim.log(w.first .. ": " .. h.why)
+					table.insert(extra, h.why)
+				end
+			elseif p.risk == "parents" then
+				sim.gain("rep", -2); sim.gain("stress", 5)
+				if SERIOUS[w.wants] then note(h, "Her family knows about you now. They expect a proposal."); table.insert(extra, "Her family knows now. They expect a proposal.")
+				else table.insert(extra, "At her age, she's been grounded. She thinks it's hilarious.") end
+			else
+				sim.gain("rep", -3); sim.gain("stress", 4)
+			end
+		elseif roll < r.caught + r.near then
+			table.insert(extra, NI.NEAR[p.risk])
+			sim.gain("stress", 3)
+			if j.drive == "transgress" or j.drive == "seen" then h.affection = clamp(h.affection + 3, 0, 100); table.insert(extra, "She loved it.") end
+		end
+	end
+	return matched
+end
+
+local function night(w, h, protect, loc)
 	local s = st()
 	h.nights = (h.nights or 0) + 1
 	h.nights_s = (h.nights_s or 0) + 1
 	sim.spend_evening(1); with_her(h)
 	local k = 1 / (1 + 0.5 * (h.nights_s - 1))
-	h.jo_night = M.johari_night(w, h)
+	local pre_extra = {}
+	local matched = place_effects(w, h, protect, loc or "mine", pre_extra)
+	h.jo_night = M.johari_night(w, h, matched and 1 or 0)
 	sim.gain("stress", -math.floor(12 * k + 0.5))
 	h.affection = clamp(h.affection + math.floor((light(w) and 6 or 3) * k + 0.5), 0, 100)
 	if not protect and (W.has(w, "WILD") or W.has(w, "SEDUCTIVE")) then h.affection = clamp(h.affection + 1, 0, 100) end
-	local extra = {}
+	local extra = pre_extra
 	-- a woman who wants something real, getting nights and never dates
 	if SERIOUS[w.wants] and not COMMITTED[M.rel(h)] and h.nights_s >= 3 and (h.real_s or 0) == 0 then
 		h.affection = clamp(h.affection - 8, 0, 100)
@@ -930,10 +1030,15 @@ local function night(w, h, protect)
 end
 
 -- invite her over. Asking costs nothing; a yes takes an evening. invited: she asked you
-function M.hookup(id, protect, invited)
+function M.hookup(id, protect, invited, loc)
 	local s, w, h = st(), W.by_id[id], M.h(id)
 	if s.janta then return false, "Not in this version." end
 	if protect == nil then protect = true end
+	loc = loc or "mine"
+	local place = NI.BY[loc]
+	if place and place.cost and s.player.money < place.cost then return false, "You can't afford the suite." end
+	-- the place she wants makes a yes likelier
+	if wants_place(w, loc) and not invited and h.intimate then h.affection = clamp(h.affection + 2, 0, 100) end
 	local yes, first
 	if not h.intimate then
 		yes = invited or (h.dates >= h.ready_after and h.affection >= 45)
@@ -951,13 +1056,15 @@ function M.hookup(id, protect, invited)
 		if not yes then return false, pick(L.HOOK_NO[voice(w)]) end
 	end
 	local pre = ""
-	if not protect and insists(w, h) then
+	if place and place.cost then s.player.money = s.player.money - place.cost end
+	local wants_raw = wants_place(w, loc) and NI.WANTS[J.of(w).drive].raw and h.affection >= 55
+	if not protect and not wants_raw and insists(w, h) then
 		protect = true
 		h.affection = clamp(h.affection - 2, 0, 100)
 		pre = pick(L.INSIST) .. "\n\n"
 	end
 	if first then h.intimate = true end
-	local extra = night(w, h, protect)
+	local extra = night(w, h, protect, loc)
 	if invited then h.affection = clamp(h.affection + 3, 0, 100) end
 	local open = invited and pick(L.COME_YES) or pick(L.HOOK_YES[voice(w)])
 	if first then
@@ -1116,7 +1223,7 @@ function M.invites(s)
 end
 
 -- your answer. For a gift or a date, the screen takes you on to pick one
-function M.answer_invite(id, yes, protect)
+function M.answer_invite(id, yes, protect, loc)
 	local w, h = W.by_id[id], M.h(id)
 	local inv = h.inv
 	h.inv = nil
@@ -1128,7 +1235,7 @@ function M.answer_invite(id, yes, protect)
 		h.affection = clamp(h.affection - by, 0, 100)
 		return false, pick(L.INVITE_NO[inv.k])
 	end
-	if inv.k == "come" then return M.hookup(id, protect, true)
+	if inv.k == "come" then return M.hookup(id, protect, true, loc)
 	elseif inv.k == "talk" then
 		local ok, t = M.deep_talk(id)
 		if ok then h.affection = clamp(h.affection + 3, 0, 100) end
@@ -1764,6 +1871,7 @@ local function change(w, h, c)
 	for k, v in pairs(c) do h.ov[k] = v end
 	apply_ov(w, h)
 end
+M.change_profile = change
 
 local function flag(w, h, name)
 	h.flags = h.flags or {}

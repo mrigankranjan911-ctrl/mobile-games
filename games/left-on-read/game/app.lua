@@ -371,9 +371,21 @@ end
 
 -- after any action: the season report, then matches and toasts
 -- before a night in: with or without protection
-function M.protect_then(id, fn)
+-- 1.0: where, then protection. fn(protect, place)
+function M.night_then(id, fn)
+	local btns = {}
+	for _, o in ipairs(love.places(id)) do
+		local label = o.name
+		if o.cost then label = label .. " · " .. sim.money(o.cost) end
+		if o.tag then label = label .. "  ·  " .. o.tag end
+		table.insert(btns, { label, function() M.protect_then(id, function(pr) fn(pr, o.id) end, love.raw_tag(id)) end, style = o.tag and "primary" or "secondary" })
+	end
+	table.insert(btns, { "Cancel", nil, style = "secondary" })
+	M.popup({ title = "Where tonight?", text = "Where you are changes everything. Some places she'll love; some come with a risk.", buttons = btns })
+end
+function M.protect_then(id, fn, hint)
 	M.popup({ title = "Protection?", photo = { id, "p1" },
-		text = "Without it there's a real chance she gets pregnant. Some women won't go without it.",
+		text = (hint and (hint .. "\n\n") or "") .. "Without it there's a real chance she gets pregnant. Some women won't go without it.",
 		buttons = { { "With protection", function() fn(true) end }, { "Without", function() fn(false) end, style = "secondary" }, { "Cancel", nil, style = "secondary" } } })
 end
 

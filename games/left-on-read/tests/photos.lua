@@ -133,4 +133,9 @@ local dd = love.start_date("w35", "fine")
 for _, m in ipairs(love.MO.GENERAL) do if m[1] == "life" then dd.beats[2] = m end end
 love.date_pick(dd, 1)
 app.go("date", { date = dd }); shot("date_tags")
+-- 1.0 slice 4: where tonight?
+while app.has_popup() do app.close_popup() end
+eh.jo = { open = true, drive = true }
+app.night_then("w35", function() end); shot("night_where")
+while app.has_popup() do app.close_popup() end
 print("photos ok")
