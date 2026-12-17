@@ -147,4 +147,39 @@ M.PLACES = {
 	student = { "her nani's place for the holidays", "a family trip to Shimla", "Goa with her cousins" },
 }
 
+-- wealth (1 modest .. 5 rich) and background, from her life (1.3)
+local BGS = [[
+w01 3 Academic family|w02 5 Business family|w03 4 Old Delhi establishment|w04 3 Shopkeeping family|w05 2 Middle class|w06 3 Upper middle class|w07 1 Scholarship kid|w08 3 Academic family|w09 2 Farming family|w10 4 Business family
+w11 4 Business family|w12 2 Middle class|w13 2 Old family, old money gone|w14 3 Shopkeeping family|w15 1 Village, self-made|w16 3 Bengali intelligentsia|w17 1 Working class|w18 5 Rich family|w19 1 Refugee family|w20 2 Middle class
+w21 3 Upper middle class|w22 4 Upper middle class|w23 2 Small-town, first generation|w24 4 Married into money|w25 3 Services family|w26 2 Middle class|w27 3 Rajput family|w28 1 Working class|w29 3 Expat|w30 5 Married into a business family
+w31 2 Middle class|w32 4 Self-made, business family|w33 3 Upper middle class|w34 4 Old Delhi establishment|w35 4 Expat, diplomat|w36 3 Upper middle class|w37 5 Old money|w38 2 Old family, genteel|w39 2 Self-made|w40 3 Expat
+w41 5 Old money|w42 3 Upper middle class|w43 5 Self-made|w44 2 Middle class|w45 3 Artist|w46 4 Self-made|w47 3 Expat|w48 5 Doctors' family|w49 3 Self-made|w50 4 Expat
+w51 3 Upper middle class|w52 2 Shopkeeping family|w53 3 Upper middle class|w54 2 Middle class|w55 2 Middle class|w56 2 Middle class|w57 4 Lawyers' family|w58 3 Army family|w59 3 Upper middle class|w60 2 Working class
+w61 4 Business family|w62 1 Working class|w63 2 Expat|w64 4 Self-made|w65 3 Upper middle class|w66 3 Upper middle class|w67 3 Expat|w68 4 Married into business|w69 1 Working class, self-made|w70 2 Artisan family
+w71 3 Upper middle class|w72 5 Self-made, NRI|w73 2 Middle class|w74 3 Expat|w75 5 Married into money|w76 2 Middle class|w77 3 Artistic family|w78 4 Upper middle class|w79 2 Middle class|w80 3 Middle class
+w81 2 Small-town|w82 2 Middle class|w83 3 Upper middle class|w84 5 Land-rich family|w85 2 Middle class|w86 4 Business family|w87 3 Academic|w88 4 Business family|w89 3 Army family|w90 5 Rich family
+w91 5 Corporate elite|w92 5 Corporate elite|w93 4 Corporate|w94 5 Corporate elite|w95 3 Upper middle class|w96 4 Business family|w97 3 Upper middle class|w98 2 Middle class|w99 3 Upper middle class|w100 4 Lawyers' family
+w101 2 Middle class|w102 4 Corporate|w103 3 Upper middle class|w104 2 Middle class|w105 5 Rich family|w106 3 Upper middle class|w107 2 Middle class|w108 2 Middle class|w109 4 Self-made|w110 3 Upper middle class
+]]
+M.BG = {}
+for row in BGS:gmatch("[^|\n]+") do
+	local id, wl, label = row:match("^%s*(w%d+) (%d) (.+)$")
+	if id then M.BG[id] = { tonumber(wl), label } end
+end
+
+-- body count (her past partners) where her life says so; the rest are worked out from age and type
+M.BODY = {
+	w01 = 0, w04 = 0, w07 = 0, w17 = 0, w23 = 0, w28 = 0, w52 = 0, w53 = 0, w76 = 0, w85 = 0, w73 = 0,
+	w12 = 1, w38 = 1, w98 = 1, w110 = 1, w58 = 1, w62 = 1, w31 = 1, w69 = 1, w79 = 1,
+	-- married as virgins, or nearly: the husband was the only one
+	w30 = 1, w44 = 1, w75 = 1, w93 = 1, w102 = 1, w48 = 1, w41 = 2, w24 = 2, w91 = 2, w92 = 2, w94 = 2, w68 = 3,
+	w02 = 5, w06 = 6, w15 = 6, w20 = 4, w27 = 4, w34 = 9, w37 = 14, w40 = 8, w43 = 6, w45 = 7, w46 = 7, w47 = 9, w50 = 12,
+	w56 = 5, w57 = 5, w60 = 9, w65 = 6, w67 = 10, w71 = 8, w72 = 7, w99 = 7, w107 = 6, w109 = 5, w18 = 4, w29 = 6,
+}
+-- her own sexual confidence: knowing what she likes, regardless of how many men she's known
+M.STRENGTH = {
+	w75 = 78,  -- never touched the way she imagines; she knows exactly what she imagines
+	w44 = 30, w30 = 55, w01 = 62, w37 = 90, w34 = 85, w50 = 80, w13 = 70, w17 = 25, w31 = 35, w28 = 20,
+}
+
 return M

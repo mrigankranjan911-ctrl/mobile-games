@@ -108,6 +108,18 @@ app.screens.me = function()
 	cy = app.kv("Children", kids, cy)
 	ui.text("Promotions are decided at the end of each year.", 48, cy + 2, 620, { font = F.tiny, color = C.faint })
 	y = y + 252
+	-- your window (1.3): how you see yourself, how they see you
+	do
+		local selfv, seen = love.his_view()
+		y = app.section("Your window", y)
+		local same = selfv and seen and false
+		ui.card(24, y, 672, 172)
+		local wy = y + 18
+		wy = app.kv("You see yourself as", selfv or "Not sure yet", wy, C.gold)
+		wy = app.kv("Women see you as", seen or "They're still deciding", wy, C.love)
+		ui.text("Both change slowly: how you play over a few seasons, and what the women you're seeing make of you.", 48, wy + 4, 620, { font = F.tiny, color = C.faint })
+		y = y + 188
+	end
 	-- style and status (0.8.0)
 	y = app.section("Style", y)
 	ui.card(24, y, 672, 470)

@@ -692,6 +692,8 @@ function M.start_date(id, vid)
 	local s, w, h = st(), W.by_id[id], M.h(id)
 	local tr = M.on_trip(h)
 	if tr then return nil, "She's away: " .. tr.where .. "." end
+	h.last_date_tick = s.tick or 0
+	M.his_note("dates")
 	local v
 	for _, x in ipairs(L.VENUES) do if x.id == vid then v = x end end
 	local p = s.player
@@ -895,7 +897,7 @@ end
 local VO = require("game.voice")
 M.VO = VO
 function M.role(w, h)
-	return (h.her_nick and VO.BY_NAME[h.her_nick]) or (h.title and VO.BY_TITLE[h.title]) or nil
+	return (h.her_nick and VO.BY_NAME[h.her_nick]) or h.adopt_role or (h.title and VO.BY_TITLE[h.title]) or nil
 end
 -- a line for the situation: "night" {raw, at}, "date" {at = venue}, "call". Places and venues override when they fit.
 function M.voice(w, h, sit, o)
@@ -919,6 +921,161 @@ function M.voice(w, h, sit, o)
 	h.vlast[line] = true
 	return line
 end
+
+------------------------------------------------------------------ her experience, and how far she follows your lead (1.3)
+local LV = require("game.lives")
+local function hv(w, salt) local x = 17; local t = w.id .. (salt or ""); for i = 1, #t do x = (x * 31 + t:byte(i)) % 100003 end; return x end
+function M.background(w) local b = LV.BG[w.id] or { 3, "Middle class" }; return b[1], b[2] end
+function M.body_count(w)
+	if LV.BODY[w.id] then return LV.BODY[w.id] end
+	local a = w.age
+	local n = math.max(0, (a - 18) * 0.35)
+	if W.has(w, "WILD") then n = n + 2.5 end
+	if W.has(w, "SEDUCTIVE") then n = n + 2 end
+	if W.has(w, "BOLD") then n = n + 1 end
+	if W.has(w, "SHY") then n = n - 1.5 end
+	if W.has(w, "HOMELY") then n = n - 1.5 end
+	if w.status == "divorced" or w.status == "separated" then n = n + 1.5 end
+	n = n + (hv(w, "bc") % 5) - 2
+	if w.status == "married" then n = math.max(1, n) end
+	return math.max(0, math.floor(n + 0.5))
+end
+-- how sure she is of what she likes. Not the same thing as experience.
+function M.strength(w)
+	if LV.STRENGTH[w.id] then return LV.STRENGTH[w.id] end
+	local v = 8 + hv(w, "st") % 62
+	if W.has(w, "SEDUCTIVE") then v = v + 10 end
+	if W.has(w, "BOLD") then v = v + 8 end
+	if W.has(w, "WILD") then v = v + 5 end
+	if W.has(w, "SHY") then v = v - 8 end
+	if W.has(w, "SWEET") then v = v - 4 end
+	return math.max(5, math.min(95, v))
+end
+-- how far she'll follow your lead in bed and in love: little experience helps, a strong sense of herself
+-- resists, and every woman has a quirk of her own
+function M.mould(w)
+	local bc = M.body_count(w)
+	local v = (100 - M.strength(w)) * 0.6 + math.max(0, 10 - bc) * 1.8 + (hv(w, "mo") % 41) - 20
+	return math.max(5, math.min(95, math.floor(v + 0.5)))
+end
+function M.mould_word(w)
+	local m = M.mould(w)
+	return m >= 70 and "Follows your lead" or (m >= 45 and "Open to being led" or (m >= 25 and "Has her own ideas" or "Knows exactly what she likes"))
+end
+-- each night: your habits rub off on her, if she's the kind they rub off on
+local function mould_night(w, h, protect, loc, extra)
+	h.mo = h.mo or { place = {}, raw = 0, n = 0 }
+	h.mo.n = h.mo.n + 1
+	h.mo.place[loc] = (h.mo.place[loc] or 0) + 1
+	if not protect then h.mo.raw = h.mo.raw + 1 end
+	local m = M.mould(w) / 100
+	local pull = (h.pull or 0) / 100
+	local odds = m ^ 2 * (0.35 + 0.45 * pull)
+	-- the place you keep bringing her to
+	local best, bn = nil, 0
+	for p, c in pairs(h.mo.place) do if c > bn then best, bn = p, c end end
+	h.adopt_place = h.adopt_place or {}
+	if best and bn >= 3 and not M.wants_place(w, best, h) and chance(odds) then
+		h.adopt_place[best] = true
+		local nm = (M.NI.BY[best] and M.NI.BY[best].name or best):lower()
+		table.insert(extra, "Somewhere along the way, she started to crave it: " .. nm .. ". That was you.")
+		note(h, "She's taken to " .. nm .. " with you.")
+	elseif best and bn >= 3 and not M.wants_place(w, best, h) and M.strength(w) >= 70 and chance(0.25) then
+		h.affection = clamp(h.affection - 2, 0, 100)
+		table.insert(extra, "She knows what she likes. This isn't it, and she's starting to say so.")
+	end
+	-- going without
+	if not h.adopt_raw and h.mo.raw >= 3 and not M.NI.WANTS[J.of(w).drive].raw and chance(odds) then
+		h.adopt_raw = true
+		table.insert(extra, "She used to insist on protection. Not with you, not anymore.")
+		note(h, "She's stopped wanting protection with you.")
+	end
+	-- the dynamic you like: a little of it creeps in
+	local fav = st().player.his and st().player.his.fav_role
+	local cur = M.role(w, h)
+	if fav and cur ~= fav and not h.adopt_role and not h.her_nick and (h.nights or 0) >= 4 and chance(odds * 0.6) then
+		h.adopt_role = fav
+		local say = { mommy = "she started calling herself mummy", princess = "she started calling you daddy", wifey = "she started playing your wife", trouble = "she started egging you on", baby = "she started wanting to be your baby", boss = "she started taking charge", jaan = "she started calling you jaan" }
+		table.insert(extra, "Without either of you deciding it, " .. (say[fav] or "she started playing along") .. ".")
+		note(h, "She's taken to your way of doing things: " .. (say[fav] or fav) .. ".")
+	end
+end
+M.mould_night = mould_night
+
+------------------------------------------------------------------ your own window (1.3): how you see yourself, how they see you
+local SELF = {
+	{ "The breeder husband", function(a) return a.raw_share * (a.role.wifey or 0) / math.max(1, a.nights) * 2 + (a.place.house or 0) / math.max(1, a.nights) * a.raw_share end },
+	{ "Mummy's breeder", function(a) return a.raw_share * (a.role.mommy or 0) / math.max(1, a.nights) * 2.2 end },
+	{ "Mummy's boy", function(a) return (1 - a.raw_share) * (a.role.mommy or 0) / math.max(1, a.nights) * 1.6 end },
+	{ "The sugar daddy", function(a) return (a.role.princess or 0) / math.max(1, a.nights) * 1.5 + math.min(1, a.gifts / 500000) end },
+	{ "The home-wrecker", function(a) return (a.place.marital or 0) / math.max(1, a.nights) * 2 end },
+	{ "The thrill-seeker", function(a) return ((a.place.risky or 0) + (a.place.parents or 0)) / math.max(1, a.nights) * 1.8 end },
+	{ "The family man", function(a) return (a.place.house or 0) / math.max(1, a.nights) * 1.2 + (a.women <= 1 and 0.4 or 0) end },
+	{ "The romantic", function(a) local c = a.dates + a.talks; return c / math.max(1, c + a.nights) * 1.1 end },
+	{ "The casanova", function(a) return math.min(1.6, a.women / 4) end },
+	{ "The careful lover", function(a) return (1 - a.raw_share) * 0.7 end },
+	{ "The power couple type", function(a) return (a.role.boss or 0) / math.max(1, a.nights) * 1.5 end },
+	{ "The protector", function(a) return (a.role.baby or 0) / math.max(1, a.nights) * 1.5 end },
+}
+local SEEN = {
+	hubby = "the husband they never had", rehearse = "husband material", audition = "husband material", indulge = "a boy to spoil",
+	toy = "a boy to spoil", detour = "a beautiful mistake", mistake = "a beautiful mistake", person = "the one", harbour = "a safe place",
+	first = "a first love", daddy = "a provider", equal = "an equal", weakness = "a weakness they can't quit", confidant = "someone to tell everything",
+	spring = "a second chance", plusone = "arm candy", holder = "a placeholder",
+}
+local function his_agg() local p = st().player; p.his = p.his or {}; local a = p.his.agg; if not a then a = { nights = 0, raw = 0, place = {}, role = {}, dates = 0, talks = 0, gifts = 0, w = {} }; p.his.agg = a end; return a end
+function M.his_night(w, h, protect, loc)
+	local a = his_agg()
+	a.nights = a.nights + 1
+	if not protect then a.raw = a.raw + 1 end
+	a.place[loc] = (a.place[loc] or 0) + 1
+	local r = M.role(w, h)
+	if r then a.role[r] = (a.role[r] or 0) + 1 end
+	a.w[w.id] = true
+end
+function M.his_note(k, n) local a = his_agg(); a[k] = (a[k] or 0) + (n or 1) end
+-- a view only changes once the new one has led for two seasons running
+local function settle(v, cand)
+	if cand == v.cur then v.cand, v.n = nil, 0 return end
+	if cand == v.cand then v.n = (v.n or 0) + 1 else v.cand, v.n = cand, 1 end
+	if v.n >= 2 or not v.cur then v.cur, v.cand, v.n = cand, nil, 0 return true end
+end
+function M.his_window(s)
+	local out = {}
+	local p = s.player
+	p.his = p.his or {}
+	local a = his_agg()
+	local women = 0; for _ in pairs(a.w) do women = women + 1 end
+	local view = { nights = a.nights, raw_share = a.nights > 0 and a.raw / a.nights or 0, place = a.place, role = a.role, dates = a.dates, talks = a.talks, gifts = a.gifts, women = women }
+	-- your favourite dynamic, which rubs off on the women who follow your lead
+	local fr, fn = nil, 0
+	for r, n in pairs(a.role) do if n > fn then fr, fn = r, n end end
+	p.his.fav_role = fn >= 3 and fr or nil
+	if a.nights >= 3 then
+		local best, bv = nil, -1
+		for _, sv in ipairs(SELF) do local v = sv[2](view); if v > bv then best, bv = sv[1], v end end
+		p.his.self = p.his.self or {}
+		if settle(p.his.self, best) then table.insert(out, "You've started to think of yourself differently: " .. best:lower() .. ".") end
+	end
+	-- how they see you: the most common way the women you're seeing see you
+	local cnt = {}
+	for _, w in ipairs(W.list) do
+		local h = s.her[w.id]
+		if (h.stage == "dating" or h.stage == "exclusive") and h.title and SEEN[h.title] then cnt[SEEN[h.title]] = (cnt[SEEN[h.title]] or 0) + 1 end
+	end
+	local bo, bn = nil, 0
+	for k, n in pairs(cnt) do if n > bn then bo, bn = k, n end end
+	if bo then
+		p.his.seen = p.his.seen or {}
+		if settle(p.his.seen, bo) then table.insert(out, "Word gets around. Women have started to see you as " .. bo .. ".") end
+	end
+	-- the past fades: older seasons count for less
+	for _, k in ipairs({ "nights", "raw", "dates", "talks", "gifts" }) do a[k] = a[k] * 0.8 end
+	for _, t in ipairs({ a.place, a.role }) do for k, v in pairs(t) do t[k] = v * 0.8 end end
+	a.w = {}
+	return out
+end
+function M.his_view() local p = st().player; p.his = p.his or {}; return p.his.self and p.his.self.cur, p.his.seen and p.his.seen.cur end
 
 ------------------------------------------------------------------ her life (1.2): holidays, work away, her husband's week
 local LV = require("game.lives")
@@ -1042,7 +1199,9 @@ local function tail(extra) return #extra > 0 and ("\n\n" .. table.concat(extra, 
 local NI = require("game.nights")
 M.NI = NI
 local function BO_CLOSE() return require("game.bond").CLOSE end
-local function wants_place(w, loc)
+local function wants_place(w, loc, h)
+	h = h or M.h(w.id)
+	if h and h.adopt_place and h.adopt_place[loc] then return true end
 	local d = NI.WANTS[J.of(w).drive]
 	for _, x in ipairs(d.places) do
 		if x == loc or (x == "hers" and loc == "marital") then return true end
@@ -1085,7 +1244,7 @@ function M.raw_tag(id)
 	local w, h = W.by_id[id], M.h(id)
 	if h.title == "hubby" then return "She wants your child. She doesn't want anything between you." end
 	local j, k = J.of(w), J.known(h)
-	if k.drive and NI.WANTS[j.drive].raw then return "She wants it without, tonight." end
+	if (k.drive and NI.WANTS[j.drive].raw) or h.adopt_raw then return "She wants it without, tonight." end
 	return nil
 end
 -- what the place does: her drive, and what can go wrong
@@ -1192,6 +1351,8 @@ local function night(w, h, protect, loc)
 	local k = 1 / (1 + 0.5 * (h.nights_s - 1))
 	local pre_extra = {}
 	local matched = place_effects(w, h, protect, loc or "mine", pre_extra)
+	M.mould_night(w, h, protect, loc or "mine", pre_extra)
+	M.his_night(w, h, protect, loc or "mine")
 	h.jo_night = M.johari_night(w, h, matched and 1 or 0)
 	sim.gain("stress", -math.floor(12 * k + 0.5))
 	h.affection = clamp(h.affection + math.floor((light(w) and 6 or 3) * k + 0.5), 0, 100)
@@ -1241,7 +1402,7 @@ function M.hookup(id, protect, invited, loc)
 	end
 	local pre = ""
 	if place and place.cost then s.player.money = s.player.money - place.cost end
-	local wants_raw = (wants_place(w, loc) and NI.WANTS[J.of(w).drive].raw and h.affection >= 55) or h.title == "hubby"
+	local wants_raw = (wants_place(w, loc) and (NI.WANTS[J.of(w).drive].raw or h.adopt_raw) and h.affection >= 55) or h.title == "hubby" or (h.adopt_raw and h.affection >= 55)
 	if not protect and not wants_raw and insists(w, h) then
 		protect = true
 		h.affection = clamp(h.affection - 2, 0, 100)
@@ -1267,6 +1428,7 @@ function M.gift(id, gid)
 	if s.player.money < g.cost then return false, "You can't afford that." end
 	s.player.money = s.player.money - g.cost
 	h.gift_spent = (h.gift_spent or 0) + g.cost
+	M.his_note("gifts", g.cost)
 	local d = g.base
 	for _, t in ipairs(w.traits) do d = d + (g.taste[t] or 0) end
 	if w.sugar and g.sugar then d = d + g.sugar end
@@ -1306,6 +1468,7 @@ function M.deep_talk(id)
 	h.affection = clamp(h.affection + (h.talk_s <= 2 and 5 or 2), 0, 100)
 	sim.gain("stress", -4)
 	h.talks = (h.talks or 0) + 1
+	M.his_note("talks")
 	if h.want_known and h.talks % 3 ~= 0 then
 		local tale = M.tell_story(w, h)
 		if tale then return true, "She tells you a story.\n\n\"" .. tale .. "\"" end
@@ -1389,7 +1552,10 @@ function M.invites(s)
 		if (h.stage == "dating" or h.stage == "exclusive") and not h.inv and not h.ask and not h.busy
 			and h.affection >= 55 and h.dates >= 2 and (h.inv_n or 0) < 3 then
 			for _, k in ipairs(sim.shuffle({ "come", "gift", "talk", "date" })) do
-				if chance(inv_weight(w, h, k)) then
+				-- she doesn't ask for a date more than once every two weeks (1.3)
+				local too_soon = k == "date" and (s.tick or 0) - (h.last_date_tick or -99) < 2
+				if not too_soon and chance(inv_weight(w, h, k)) then
+					if k == "date" then h.last_date_tick = s.tick or 0 end
 					local inv = { k = k, from = sim.sidx() }
 					if k == "date" then
 						local best, bv = nil, -99
@@ -1858,6 +2024,7 @@ function M.season_end(s)
 	for _, l in ipairs(STYLE.season(s.player)) do table.insert(out, l) end
 	for _, l in ipairs(M.bond_season(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.plan_trips(s)) do table.insert(out, l) end
+	for _, l in ipairs(M.his_window(s)) do table.insert(out, l) end
 	if M.on_meet_season then for _, l in ipairs(M.on_meet_season(s) or {}) do table.insert(out, l) end end
 	return out
 end

@@ -132,7 +132,7 @@ app.screens.profile = function(args)
 		y = y + th + 106
 	end
 	photo(h.profile.photos[1])
-	local rows = 5 + (STATUS[w.status] and 1 or 0) + (w.kid and 1 or 0)
+	local rows = 6 + (STATUS[w.status] and 1 or 0) + (w.kid and 1 or 0)
 	local ch = 18 + rows * 36 + 14
 	ui.card(24, y, 672, ch)
 	local yy = y + 18
@@ -141,6 +141,7 @@ app.screens.profile = function(args)
 	if w.kid then yy = app.kv("Kids", w.kid, yy, nil, 48, 624) end
 	yy = app.kv("Work", w.work, yy, nil, 48, 624)
 	yy = app.kv("Education", w.edu, yy, nil, 48, 624)
+	do local lv, bg = love.background(w); yy = app.kv_bar("Background", bg, lv, yy, 48, 624) end
 	yy = app.kv("Looking for", LOOK_NAME[w.says], yy, C.love, 48, 624)
 	if STATUS[w.status] then yy = app.kv("Status", STATUS[w.status], yy, C.warn, 48, 624) end
 	y = y + ch + 16
@@ -384,7 +385,9 @@ app.screens.her = function(args)
 	-- where things stand
 	local fname, fcol = feel(h)
 	local tt, pw = love.title(id), love.pull_word(h)
-	local frows = 4 + (pw and 1 or 0) + (tt and 1 or 0) + (h.nick and 1 or 0) + (h.her_nick and 1 or 0) + ((w.status == "married" and h.hub and h.stage ~= "pool") and 1 or 0)
+	local knows_past0 = (h.nights or 0) >= 2 or ((h.talks or 0) >= 3 and love.trusts(h))
+	local frows = 5 + (pw and 1 or 0) + (tt and 1 or 0) + (h.nick and 1 or 0) + (h.her_nick and 1 or 0) + ((w.status == "married" and h.hub and h.stage ~= "pool") and 1 or 0)
+		+ (knows_past0 and 1 or 0) + ((h.nights or 0) >= 2 and 1 or 0)
 	ui.card(24, y, 672, 32 + frows * 36)
 	local yy = y + 18
 	yy = app.kv("Age · height", love.age(w) .. " · " .. D.height(w.height), yy, nil, 48, 624)
@@ -394,6 +397,13 @@ app.screens.her = function(args)
 	if tt then yy = app.kv("She sees you as", tt.name, yy, C.gold, 48, 624) end
 	if h.nick then yy = app.kv("She calls you", h.nick, yy, nil, 48, 624) end
 	if h.her_nick then yy = app.kv("You call her", h.her_nick, yy, nil, 48, 624) end
+	do local lv, bg = love.background(w); yy = app.kv_bar("Background", bg, lv, yy, 48, 624) end
+	local knows_past = (h.nights or 0) >= 2 or ((h.talks or 0) >= 3 and love.trusts(h))
+	if knows_past then
+		local bc = love.body_count(w)
+		yy = app.kv("Body count", bc == 0 and "None before you" or tostring(bc), yy, nil, 48, 624)
+	end
+	if (h.nights or 0) >= 2 then yy = app.kv("In bed", love.mould_word(w), yy, C.violet, 48, 624) end
 	if w.status == "married" and h.hub and h.stage ~= "pool" then yy = app.kv("Her husband", love.husband_home(w, h) and "Home this week" or "Away this week", yy, love.husband_home(w, h) and C.bad or C.good, 48, 624) end
 	yy = app.kv("Dates", tostring(h.dates), yy, nil, 48, 624)
 	y = y + 48 + frows * 36

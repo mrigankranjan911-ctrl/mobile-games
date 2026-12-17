@@ -108,4 +108,10 @@ app.night_then("w30", function() end); shot("pop_where_blocked"); closeall()
 local vd = love.start_date("w30", "fine")
 vd.last = { d = 0, text = "\"Eleven courses, baby. Mummy wants to watch you try every one.\"" }
 app.go("date", { date = vd }); shot("date_voice")
+-- 8. 1.3: background bar, body count, in bed; your window on Me
+local mh = love.h("w30"); mh.nights, mh.talks, mh.affection = 4, 4, 80
+for off = 0, 400, 400 do ui.vscrolls["her_w30"] = { off = off }; app.go("her", { id = "w30" }); shot("her_mould_" .. off) end
+ui.vscrolls["profile_w30"] = { off = 300 }; ui.vscrolls["prof_w30"] = { off = 300 }; app.go("profile", { id = "w30", from = "people" }); shot("profile_bg")
+st.player.his = { self = { cur = "Mummy's breeder" }, seen = { cur = "the husband they never had" } }
+for p = 1, 4 do ui.scrolls["me"] = { page = p }; app.go("me"); shot("me_window_" .. p) end
 print("stress dumps: " .. n)

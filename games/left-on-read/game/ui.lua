@@ -167,9 +167,16 @@ local function page_starts(r, content_h, vh)
 		local nxt = first_cut(r.hard) or first_cut(r.soft) or limit
 		if nxt <= s + 40 then nxt = limit end
 		-- keep a section heading with the card under it: a short line sitting just above the cut moves over too
+		-- (only a standalone line: never one that sits inside a card or a row)
+		local function inside_row(it)
+			for _, c in ipairs(r.hard) do
+				if c ~= it and c[1] <= it[1] + 1 and c[2] >= it[2] - 1 and c[2] - c[1] > it[2] - it[1] + 4 then return true end
+			end
+			return false
+		end
 		for _, list in ipairs({ r.hard, r.soft }) do
 			for _, it in ipairs(list) do
-				if it[2] <= nxt + 1 and it[2] >= nxt - 24 and it[2] - it[1] <= 40 and it[1] > s + 40 and it[1] < nxt then nxt = it[1] end
+				if it[2] <= nxt + 1 and it[2] >= nxt - 24 and it[2] - it[1] <= 40 and it[1] > s + 40 and it[1] < nxt and not inside_row(it) then nxt = it[1] end
 			end
 		end
 		s = nxt
