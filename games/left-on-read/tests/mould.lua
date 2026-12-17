@@ -10,9 +10,9 @@ local virgins, vstrong, expflex = 0, 0, 0
 for _, w in ipairs(W.list) do
 	local bc, sg, m = love.body_count(w), love.strength(w), love.mould(w)
 	if bc == 0 then virgins = virgins + 1; if sg >= 60 then vstrong = vstrong + 1 end end
-	if bc >= 6 and m >= 50 then expflex = expflex + 1 end
+	if bc >= 3 and m >= 50 then expflex = expflex + 1 end
 end
-print(string.format("%d women: %d virgins (%d of them very sure of what they like), %d experienced women who still follow your lead", #W.list, virgins, vstrong, expflex))
+print(string.format("%d women: %d virgins (%d of them very sure of what they like), %d experienced women (3+) who still follow your lead", #W.list, virgins, vstrong, expflex))
 for _, id in ipairs({ "w01", "w04", "w30", "w44", "w75", "w37", "w02", "w43", "w24", "w17" }) do
 	local w = W.by_id[id]; local lv, bg = love.background(w)
 	print(string.format("  %-8s %2d %-28s wealth %d | body count %2d | confidence %2d | %s (%d)", w.first, w.age, bg, lv, love.body_count(w), love.strength(w), love.mould_word(w), love.mould(w)))

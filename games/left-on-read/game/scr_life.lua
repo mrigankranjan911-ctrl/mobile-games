@@ -43,15 +43,16 @@ app.screens.life = function()
 		ui.text(a.name, x + 84, yy + 14, 236, { font = F.bold, fit = true, color = can and C.text or C.faint })
 		-- what it does, in short: stats on one line, stress and money on the next
 		local l1, l2 = {}, {}
+		local e = sim.action_effects(a.id)
 		if a.perf then table.insert(l1, "Work +" .. a.perf) end
 		for _, k in ipairs({ "health", "looks", "intel", "charisma", "fame", "rep" }) do
-			local v = a.g and a.g[k]
-			if v then table.insert(l1, (k == "intel" and "Intelligence" or (k == "rep" and "Rep" or D.STAT_NAME[k])) .. " " .. (v > 0 and "+" or "") .. v) end
+			local v = e.g[k]
+			if v and v ~= 0 then table.insert(l1, (k == "intel" and "Intelligence" or (k == "rep" and "Rep" or D.STAT_NAME[k])) .. " " .. (v > 0 and "+" or "") .. v) end
 		end
-		if a.stress then table.insert(l2, "Stress " .. (a.stress > 0 and "+" or "") .. a.stress) end
+		if e.stress and e.stress ~= 0 then table.insert(l2, "Stress " .. (e.stress > 0 and "+" or "") .. e.stress) end
 		if a.money then table.insert(l2, sim.money(-a.money)) end
 		ui.text(table.concat(l1, " · "), x + 84, yy + 50, 236, { font = F.tiny, color = C.dim, fit = true })
-		ui.text(table.concat(l2, " · "), x + 84, yy + 76, 236, { font = F.tiny, color = a.stress and a.stress < 0 and C.good or C.dim, fit = true })
+		ui.text(table.concat(l2, " · "), x + 84, yy + 76, 236, { font = F.tiny, color = e.stress and e.stress < 0 and C.good or C.dim, fit = true })
 	end
 	y = y + math.ceil(#D.ACTIONS / 2) * 124 + 6
 	-- who's waiting on you

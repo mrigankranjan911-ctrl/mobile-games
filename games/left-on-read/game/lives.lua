@@ -169,12 +169,9 @@ end
 
 -- body count (her past partners) where her life says so; the rest are worked out from age and type
 M.BODY = {
-	w01 = 0, w04 = 0, w07 = 0, w17 = 0, w23 = 0, w28 = 0, w52 = 0, w53 = 0, w76 = 0, w85 = 0, w73 = 0,
-	w12 = 1, w38 = 1, w98 = 1, w110 = 1, w58 = 1, w62 = 1, w31 = 1, w69 = 1, w79 = 1,
-	-- married as virgins, or nearly: the husband was the only one
-	w30 = 1, w44 = 1, w75 = 1, w93 = 1, w102 = 1, w48 = 1, w41 = 2, w24 = 2, w91 = 2, w92 = 2, w94 = 2, w68 = 3,
-	w02 = 5, w06 = 6, w15 = 6, w20 = 4, w27 = 4, w34 = 9, w37 = 14, w40 = 8, w43 = 6, w45 = 7, w46 = 7, w47 = 9, w50 = 12,
-	w56 = 5, w57 = 5, w60 = 9, w65 = 6, w67 = 10, w71 = 8, w72 = 7, w99 = 7, w107 = 6, w109 = 5, w18 = 4, w29 = 6,
+	-- (India, owner 18 Dec: married women have almost always had only their husband; women up to 25, 0 to 2; nobody above 5)
+	w01 = 0, w04 = 0, w07 = 0, w17 = 0, w23 = 0, w28 = 0, w52 = 0, w53 = 0, w76 = 0, w85 = 0, w73 = 0, w12 = 1, w38 = 1,
+	w37 = 5, w50 = 5, w67 = 4, w40 = 4, w60 = 4, w47 = 4, w43 = 4, w46 = 4, w34 = 3, w71 = 3, w72 = 3, w45 = 3, w99 = 3, w29 = 3,
 }
 -- her own sexual confidence: knowing what she likes, regardless of how many men she's known
 M.STRENGTH = {

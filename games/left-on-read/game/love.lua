@@ -35,9 +35,9 @@ end
 function M.adult_photos_ok(w) return not st().janta and w.group ~= "A" end
 function M.visible(w)
 	if not W.has_photos(w) then return false end
-	if w.via and not w.app and not (h and h.on_app) then return false end      -- met off the app (rishta, work, friends): not in the deck
 	local h = st().her and st().her[w.id]
-	if h and h.late and not (h.arrive and h.arrive <= sim.sidx()) then return false end
+	if w.via and not w.app and not (h and h.on_app) then return false end      -- met off the app (rishta, work, friends): not in the deck
+	if h and h.late and not h.on_app and not (h.arrive and h.arrive <= sim.sidx()) then return false end
 	if st().janta and w.status == "married" then return false end
 	return true
 end
@@ -927,23 +927,27 @@ local LV = require("game.lives")
 local function hv(w, salt) local x = 17; local t = w.id .. (salt or ""); for i = 1, #t do x = (x * 31 + t:byte(i)) % 100003 end; return x end
 function M.background(w) local b = LV.BG[w.id] or { 3, "Middle class" }; return b[1], b[2] end
 function M.body_count(w)
-	if LV.BODY[w.id] then return LV.BODY[w.id] end
-	local a = w.age
-	local n = math.max(0, (a - 18) * 0.35)
-	if W.has(w, "WILD") then n = n + 2.5 end
-	if W.has(w, "SEDUCTIVE") then n = n + 2 end
-	if W.has(w, "BOLD") then n = n + 1 end
-	if W.has(w, "SHY") then n = n - 1.5 end
-	if W.has(w, "HOMELY") then n = n - 1.5 end
-	if w.status == "divorced" or w.status == "separated" then n = n + 1.5 end
-	n = n + (hv(w, "bc") % 5) - 2
-	if w.status == "married" then n = math.max(1, n) end
-	return math.max(0, math.floor(n + 0.5))
+	local n
+	if w.status == "married" then n = 1                                  -- her husband
+	elseif LV.BODY[w.id] then n = LV.BODY[w.id]; if w.age <= 25 then n = math.min(n, 2) end
+	else
+		local a, r = w.age, hv(w, "bc") % 100
+		local loose = (W.has(w, "WILD") and 1 or 0) + (W.has(w, "SEDUCTIVE") and 1 or 0)
+		local reserved = W.has(w, "SHY") or W.has(w, "HOMELY")
+		if a <= 25 then n = r < 50 and 0 or (r < 85 and 1 or 2)
+		elseif a <= 35 then n = r < 25 and 0 or (r < 55 and 1 or (r < 80 and 2 or (r < 93 and 3 or 4)))
+		else n = r < 15 and 1 or (r < 45 and 2 or (r < 75 and 3 or 4)) end
+		if loose > 0 and not reserved then n = n + loose end
+		if reserved then n = math.max(0, n - 1) end
+		if w.status == "divorced" or w.status == "separated" then n = math.max(1, n) end
+		if a <= 25 then n = math.min(n, 2) end
+	end
+	return math.max(0, math.min(5, n))
 end
 -- how sure she is of what she likes. Not the same thing as experience.
 function M.strength(w)
 	if LV.STRENGTH[w.id] then return LV.STRENGTH[w.id] end
-	local v = 8 + hv(w, "st") % 62
+	local v = 5 + hv(w, "st") % 55
 	if W.has(w, "SEDUCTIVE") then v = v + 10 end
 	if W.has(w, "BOLD") then v = v + 8 end
 	if W.has(w, "WILD") then v = v + 5 end
@@ -955,7 +959,8 @@ end
 -- resists, and every woman has a quirk of her own
 function M.mould(w)
 	local bc = M.body_count(w)
-	local v = (100 - M.strength(w)) * 0.6 + math.max(0, 10 - bc) * 1.8 + (hv(w, "mo") % 41) - 20
+	local v = (100 - M.strength(w)) * 0.65 + math.max(0, 5 - bc) * 1.2 + (hv(w, "mo") % 41) - 8
+	if M.strength(w) >= 85 then v = math.min(v, 22) end      -- the very sure stay sure
 	return math.max(5, math.min(95, math.floor(v + 0.5)))
 end
 function M.mould_word(w)
@@ -1076,6 +1081,46 @@ function M.his_window(s)
 	return out
 end
 function M.his_view() local p = st().player; p.his = p.his or {}; return p.his.self and p.his.self.cur, p.his.seen and p.his.seen.cur end
+
+------------------------------------------------------------------ watching her (1.4): keep track of a woman, hear 3 seasons before she leaves
+function M.watching(id) local s = st(); return s.watch and s.watch[id] or false end
+function M.toggle_watch(id) local s = st(); s.watch = s.watch or {}; s.watch[id] = not s.watch[id] or nil; return s.watch[id] end
+-- when she's next leaving the game, in seasons from now (nil if nothing's coming)
+function M.leaving_in(id)
+	local s, w, h = st(), W.by_id[id], M.h(id)
+	local now = sim.sidx()
+	local best
+	if h.leave_at then best = h.leave_at - now end
+	local arc = M.ARCS[id]
+	if arc and arc.off then
+		local now0 = now - (s.arc0 or 0)
+		for i, b in ipairs(arc.beats) do
+			if b.leave and not (h.arc_done and h.arc_done[tostring(i)]) then
+				local due = b.at + (b.at >= arc.first and arc.off or 0) - now0
+				if due >= 0 and (not best or due < best) then best = due end
+			end
+		end
+	end
+	return best
+end
+function M.watch_season(s)
+	local out = {}
+	for id in pairs(s.watch or {}) do
+		local w, h = W.by_id[id], s.her[id]
+		if w and h and h.stage ~= "gone" then
+			local n = M.leaving_in(id)
+			h.watch_warned = h.watch_warned or {}
+			if n and n >= 1 and n <= 3 then
+				local key = tostring(sim.sidx() + n)
+				if not h.watch_warned[key] then
+					h.watch_warned[key] = true
+					table.insert(out, "Heads up: " .. w.first .. ", who you've been watching, leaves the game in " .. n .. (n == 1 and " season" or " seasons") .. ". If you want a chance, it's now.")
+				end
+			end
+		end
+	end
+	return out
+end
 
 ------------------------------------------------------------------ her life (1.2): holidays, work away, her husband's week
 local LV = require("game.lives")
@@ -2037,6 +2082,7 @@ function M.season_end(s)
 	for _, l in ipairs(M.bond_season(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.plan_trips(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.his_window(s)) do table.insert(out, l) end
+	for _, l in ipairs(M.watch_season(s)) do table.insert(out, l) end
 	if M.on_meet_season then for _, l in ipairs(M.on_meet_season(s) or {}) do table.insert(out, l) end end
 	return out
 end
@@ -2111,10 +2157,15 @@ function M.season_start(s)
 			end
 			if h.stage == "matched" and h.interest < 40 and chance(0.08 * chaos) then
 				M.unmatch(w, "She started seeing someone else and unmatched you.")
-			elseif h.stage == "dating" and not M.ARCS[w.id] and not M.early() and chance(0.02 * chaos) then
+			elseif h.stage == "dating" and not M.ARCS[w.id] and not M.early() and not h.leave_at and chance(0.02 * chaos) then
+				-- decided now, happens in three seasons (1.4): so it can be seen coming
+				h.leave_at, h.leave_why = sim.sidx() + 3, "She got a job in Bangalore and moved."
+			end
+			if h.leave_at and sim.sidx() >= h.leave_at and h.stage ~= "gone" then
 				h.stage = "gone"
-				h.why = "She got a job in Bangalore and moved."
+				h.why = h.leave_why or "She moved away."
 				h.back = sim.sidx() + 12
+				h.leave_at, h.leave_why = nil, nil
 				M.notify(w, h.why)
 				sim.log(w.first .. ": " .. h.why)
 			end

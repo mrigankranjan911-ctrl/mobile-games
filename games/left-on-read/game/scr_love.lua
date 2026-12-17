@@ -105,7 +105,14 @@ app.screens.profile = function(args)
 	local w, h = W.by_id[id], love.h(id)
 	ui.background()
 	ui.button("Back", 24, 24, 130, 60, function() app.go(args.from == "her" and "her" or (args.from or "swipe"), { id = id }) end, { style = "secondary", font = F.small })
-	ui.text(w.first .. ", " .. love.age(w), 170, 32, 520, { font = F.head, fit = true })
+	ui.text(w.first .. ", " .. love.age(w), 170, 32, 340, { font = F.head, fit = true })
+	local watching = love.watching(id)
+	ui.button(watching and "Watching" or "Watch her", 526, 24, 170, 60, function()
+		local on = love.toggle_watch(id)
+		app.save()
+		app.msg(on and ("You're watching " .. w.first .. ". You'll hear three seasons before she leaves the game.") or ("Stopped watching " .. w.first .. "."), on and "love" or nil)
+		app.refresh()
+	end, { style = watching and "gold" or "secondary", font = F.small, icon = "eye" })
 	local bottom = args.from == "swipe" and 980 or 1080
 	local y0 = ui.vscroll_begin("profile_" .. id, 0, 100, 720, bottom)
 	local y = y0 + 6
@@ -130,6 +137,14 @@ app.screens.profile = function(args)
 		ui.text(P.list[pr.q].q, 52, y + 20, 610, { font = F.small, color = C.love })
 		ui.text(a, 52, y + 56, 610, { font = F.head })
 		y = y + th + 106
+	end
+	if watching then
+		local n = love.leaving_in(id)
+		if n and n <= 3 then
+			ui.card(24, y, 672, 70, C.card3)
+			ui.text(n == 0 and "She's leaving the game this season." or ("She leaves the game in " .. n .. (n == 1 and " season." or " seasons.")), 48, y + 20, 620, { font = F.bold, color = C.warn, fit = true })
+			y = y + 86
+		end
 	end
 	photo(h.profile.photos[1])
 	local rows = 6 + (STATUS[w.status] and 1 or 0) + (w.kid and 1 or 0)
@@ -321,7 +336,7 @@ app.screens.people = function()
 		local h = love.h(w.id)
 		-- women who've left only show if you'd been in touch (0.8.4)
 		local touched = h.exch > 0 or h.dates > 0 or h.met_year ~= nil
-		if (h.stage ~= "pool" and h.stage ~= "gone") or (touched and (h.stage ~= "pool" or h.exch > 0 or h.dates > 0)) then table.insert(list, w) end
+		if (h.stage ~= "pool" and h.stage ~= "gone") or (touched and (h.stage ~= "pool" or h.exch > 0 or h.dates > 0)) or (love.watching(w.id) and love.visible(w)) then table.insert(list, w) end
 	end
 	table.sort(list, function(a, b) return ORDER[love.h(a.id).stage] < ORDER[love.h(b.id).stage] end)
 	if #list == 0 then
@@ -335,10 +350,16 @@ app.screens.people = function()
 			local c, r = (i - 1) % 3, math.floor((i - 1) / 3)
 			local x, yy = 24 + c * 228, y + r * 292
 			local h = love.h(w.id)
-			ui.button("", x, yy, 216, 280, function() app.go("her", { id = w.id, back = "people" }) end, { style = "card", name = "her " .. w.first })
+			local only_watch = h.stage == "pool" and love.watching(w.id)
+			ui.button("", x, yy, 216, 280, function()
+				if only_watch then app.go("profile", { id = w.id, from = "people" }) else app.go("her", { id = w.id, back = "people" }) end
+			end, { style = "card", name = "her " .. w.first })
 			app.face(w.id, x + 20, yy + 16, 176, { circle = false, bg = C.card2 })
 			ui.text(w.first, x + 10, yy + 200, 196, { font = F.bold, align = "center", fit = true })
-			ui.text(love.stage_name(h), x + 10, yy + 238, 196, { font = F.tiny, align = "center", color = h.stage == "gone" and C.faint or C.love, fit = true })
+			local lbl = only_watch and "Watching" or love.stage_name(h)
+			local ln = love.watching(w.id) and love.leaving_in(w.id)
+			if ln and ln <= 3 then lbl = "Leaves in " .. ln .. (ln == 1 and " season" or " seasons") end
+			ui.text(lbl, x + 10, yy + 238, 196, { font = F.tiny, align = "center", color = (ln and ln <= 3) and C.warn or (h.stage == "gone" and C.faint or (only_watch and C.gold or C.love)), fit = true })
 		end
 		ui.scroll_end(math.ceil(#list / 3) * 292 + 10)
 	end

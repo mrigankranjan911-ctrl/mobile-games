@@ -120,6 +120,13 @@ bh.stage, bh.nights, bh.talks, bh.affection, bh.pull, bh.title, bh.nick, bh.her_
 bh.hub = { true, false }
 st.player.kids = { { mom = "w30", born = 0, illicit = true }, { mom = "w30", born = 0 }, { mom = "w30", born = sim.sidx() + 3 } }
 for off = 0, 2000, 400 do ui.vscrolls["her_w30"] = { off = off }; app.go("her", { id = "w30" }); shot("her_babies_" .. off) end
+-- 9b. 1.4: watching her
+st.watch = { w29 = true, w13 = true, w58 = true }
+love.h("w29").leave_at = sim.sidx() + 2
+ui.vscrolls["profile_w29"] = { off = 0 }; ui.vscrolls["prof_w29"] = { off = 0 }; app.go("profile", { id = "w29", from = "swipe" }); shot("watch_profile")
+app.go("profile", { id = "w58", from = "swipe" }); shot("watch_profile_plain")
+ui.scrolls["people"] = { page = 1 }; app.go("people"); shot("watch_notes")
+love.h("w29").leave_at = nil
 -- 10. every woman: her page (top and lower) and her profile
 for _, w in ipairs(W.list) do
 	local wh = love.h(w.id)

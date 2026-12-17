@@ -211,6 +211,39 @@ function M.evening_note()
 	return n .. (n == 1 and " evening out" or " evenings out")
 end
 
+-- exactly what an action will do right now: whole numbers, after traits, ambition and how high the stat already is.
+-- The tile shows these, and these are what's applied (1.4).
+function M.action_effects(id)
+	local a = D.ACTION[id]
+	local p = st.player
+	local out = { g = {}, stress = nil }
+	local function eff(k, v)
+		if v > 0 and k == "fame" and p.ambition == "famous" then v = v * 1.5 end
+		if v > 0 then v = v * math.max(0.2, 1 - p.stats[k] / 125) end
+		local r = math.floor(math.abs(v) + 0.5) * (v < 0 and -1 or 1)
+		if v > 0 and r < 1 then r = 1 end
+		return r
+	end
+	for k, v in pairs(a.g or {}) do
+		if (id == "gym" and M.trait("gymrat")) or (id == "read" and M.trait("bookworm")) then v = v * 1.5 end
+		if k == "fame" and (id == "friends" or id == "network") and M.trait("charismatic") then v = v * 1.5 end
+		if not (id == "hustle" and k == "health" and M.trait("workaholic")) then out.g[k] = (out.g[k] or 0) + eff(k, v) end
+	end
+	if id == "hobby" then
+		for _, hid in ipairs(p.hobbies or {}) do
+			for k, v in pairs(D.HOBBY[hid].s) do out.g[k] = (out.g[k] or 0) + eff(k, math.max(1, v / 2)) end
+		end
+	end
+	if a.stress then
+		local sv = a.stress
+		if (id == "gym" and M.trait("gymrat")) or (id == "read" and M.trait("bookworm")) then sv = sv * 1.5 end
+		if id == "network" and M.trait("charismatic") then sv = 0 end
+		if sv < 0 and p.ambition == "live" and (id == "friends" or id == "netflix" or id == "hobby") then sv = sv * 1.3 end
+		if sv > 0 and M.trait("zen") then sv = sv * 0.8 end
+		out.stress = math.floor(math.abs(sv) + 0.5) * (sv < 0 and -1 or 1)
+	end
+	return out
+end
 function M.do_action(id)
 	local a = D.ACTION[id]
 	local p = st.player
@@ -220,24 +253,10 @@ function M.do_action(id)
 		local k = (p.stress >= 70 and 0.5 or 1) * (M.trait("gogetter") and 1.25 or 1)
 		p.perf = p.perf + a.perf * k
 	end
-	if a.stress then
-		local sv = a.stress
-		if (id == "gym" and M.trait("gymrat")) or (id == "read" and M.trait("bookworm")) then sv = sv * 1.5 end
-		if id == "network" and M.trait("charismatic") then sv = 0 end
-		if sv < 0 and p.ambition == "live" and (id == "friends" or id == "netflix" or id == "hobby") then sv = sv * 1.3 end
-		M.gain("stress", sv)
-	end
-	for k, v in pairs(a.g or {}) do
-		if (id == "gym" and M.trait("gymrat")) or (id == "read" and M.trait("bookworm")) then v = v * 1.5 end
-		if k == "fame" and (id == "friends" or id == "network") and M.trait("charismatic") then v = v * 1.5 end
-		if not (id == "hustle" and k == "health" and M.trait("workaholic")) then M.gain(k, v) end
-	end
-	-- your hobbies: a little of what each one gives
-	if id == "hobby" then
-		for _, hid in ipairs(p.hobbies or {}) do
-			for k, v in pairs(D.HOBBY[hid].s) do M.gain(k, math.max(1, v / 2)) end
-		end
-	end
+	-- exactly what the tile said
+	local e = M.action_effects(id)
+	if e.stress then p.stress = clamp(p.stress + e.stress, 0, 100) end
+	for k, v in pairs(e.g) do p.stats[k] = clamp(p.stats[k] + v, 0, 100) end
 	if a.money then p.money = p.money + a.money end
 	if M.on_action then M.on_action(id) end
 	M.spend(1)
