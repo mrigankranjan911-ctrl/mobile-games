@@ -471,7 +471,7 @@ function M.kv_bar(k, v, level, y, x, w)
 	ui.text(k, x, y, w * 0.35, { font = F.small, color = C.dim })
 	local bx = x + w - 5 * 18 + 6
 	for i = 1, 5 do
-		ui.img(ui.ui_tex("circle"), bx + (i - 1) * 18, y + 6, 14, 14, i <= level and C.gold or vmath.vector4(1, 1, 1, 0.16))
+		ui.img(ui.ui_tex("circle"), bx + (i - 1) * 18, y + 6, 14, 14, i <= level and C.gold or vmath.vector4(1, 1, 1, 0.3))
 	end
 	ui.text(v, x + w * 0.3, y, w * 0.7 - 5 * 18 - 8, { font = F.num, color = C.text, align = "right", fit = true })
 	return y + 36

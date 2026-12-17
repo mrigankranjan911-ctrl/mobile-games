@@ -114,4 +114,18 @@ for off = 0, 400, 400 do ui.vscrolls["her_w30"] = { off = off }; app.go("her", {
 ui.vscrolls["profile_w30"] = { off = 300 }; ui.vscrolls["prof_w30"] = { off = 300 }; app.go("profile", { id = "w30", from = "people" }); shot("profile_bg")
 st.player.his = { self = { cur = "Mummy's breeder" }, seen = { cur = "the husband they never had" } }
 for p = 1, 4 do ui.scrolls["me"] = { page = p }; app.go("me"); shot("me_window_" .. p) end
+-- 9. 1.3: babies with you, every row at once
+local bh = love.h("w30")
+bh.stage, bh.nights, bh.talks, bh.affection, bh.pull, bh.title, bh.nick, bh.her_nick = "dating", 6, 5, 90, 85, "hubby", "hubby", "wifey"
+bh.hub = { true, false }
+st.player.kids = { { mom = "w30", born = 0, illicit = true }, { mom = "w30", born = 0 }, { mom = "w30", born = sim.sidx() + 3 } }
+for off = 0, 2000, 400 do ui.vscrolls["her_w30"] = { off = off }; app.go("her", { id = "w30" }); shot("her_babies_" .. off) end
+-- 10. every woman: her page (top and lower) and her profile
+for _, w in ipairs(W.list) do
+	local wh = love.h(w.id)
+	wh.stage, wh.nights, wh.talks, wh.affection, wh.pull = "dating", 3, 3, 70, 40
+	ui.vscrolls["her_" .. w.id] = { off = 0 }; app.go("her", { id = w.id }); shot("all_her_" .. w.id)
+	ui.vscrolls["her_" .. w.id] = { off = 1000 }; app.go("her", { id = w.id }); shot("all_herlow_" .. w.id)
+	ui.vscrolls["profile_" .. w.id] = { off = 400 }; ui.vscrolls["prof_" .. w.id] = { off = 400 }; app.go("profile", { id = w.id, from = "people" }); shot("all_prof_" .. w.id)
+end
 print("stress dumps: " .. n)

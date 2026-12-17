@@ -388,6 +388,7 @@ app.screens.her = function(args)
 	local knows_past0 = (h.nights or 0) >= 2 or ((h.talks or 0) >= 3 and love.trusts(h))
 	local frows = 5 + (pw and 1 or 0) + (tt and 1 or 0) + (h.nick and 1 or 0) + (h.her_nick and 1 or 0) + ((w.status == "married" and h.hub and h.stage ~= "pool") and 1 or 0)
 		+ (knows_past0 and 1 or 0) + ((h.nights or 0) >= 2 and 1 or 0)
+		+ ((function() local a, b, c = love.kids_with(id); return (a + b + c > 0) and 1 or 0 end)())
 	ui.card(24, y, 672, 32 + frows * 36)
 	local yy = y + 18
 	yy = app.kv("Age · height", love.age(w) .. " · " .. D.height(w.height), yy, nil, 48, 624)
@@ -404,6 +405,14 @@ app.screens.her = function(args)
 		yy = app.kv("Body count", bc == 0 and "None before you" or tostring(bc), yy, nil, 48, 624)
 	end
 	if (h.nights or 0) >= 2 then yy = app.kv("In bed", love.mould_word(w), yy, C.violet, 48, 624) end
+	local kb, ki, kc = love.kids_with(id)
+	if kb + ki + kc > 0 then
+		local parts = {}
+		if kb + ki > 0 then table.insert(parts, tostring(kb + ki)) end
+		if ki > 0 then table.insert(parts, "(" .. ki .. " raised as his)") end
+		if kc > 0 then table.insert(parts, (kb + ki > 0 and "· " or "") .. kc .. " on the way") end
+		yy = app.kv("Babies with you", table.concat(parts, " "), yy, C.love, 48, 624)
+	end
 	if w.status == "married" and h.hub and h.stage ~= "pool" then yy = app.kv("Her husband", love.husband_home(w, h) and "Home this week" or "Away this week", yy, love.husband_home(w, h) and C.bad or C.good, 48, 624) end
 	yy = app.kv("Dates", tostring(h.dates), yy, nil, 48, 624)
 	y = y + 48 + frows * 36

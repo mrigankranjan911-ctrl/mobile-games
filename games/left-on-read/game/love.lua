@@ -1676,6 +1676,18 @@ function M.kids_born()
 	for _, k in ipairs(st().player.kids or {}) do if k.born <= sim.sidx() and not k.illicit then n = n + 1 end end
 	return n
 end
+-- your children with one woman: born, raised as her husband's, on the way (1.3)
+function M.kids_with(id)
+	local born, illicit, coming = 0, 0, 0
+	for _, k in ipairs(st().player.kids or {}) do
+		if k.mom == id then
+			if k.born > sim.sidx() then coming = coming + 1
+			elseif k.illicit then illicit = illicit + 1
+			else born = born + 1 end
+		end
+	end
+	return born, illicit, coming
+end
 -- children raised as someone else's
 function M.kids_illicit()
 	local n = 0
