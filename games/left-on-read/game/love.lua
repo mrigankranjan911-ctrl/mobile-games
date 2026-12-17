@@ -1224,18 +1224,24 @@ local function light(w) return LIGHT[w.wants] or w.wants == "unsure" end
 -- (1.4.1) unmarried Indian women: having a child outside marriage is a crisis, so they're careful
 local function desi_unmarried(w) return w.status ~= "married" and not ST.foreign(w) end
 M.desi_unmarried = desi_unmarried
-local function insists(w, h)
-	local r = M.rel(h)
-	if r == "livein" or r == "engaged" or r == "married" then return false end
-	if desi_unmarried(w) then
-		-- even the wild ones, unless she's deep in with you
-		return not (h.affection >= 85 and (h.pull or 0) >= 50 and chance(0.6))
-	end
+-- the old rule (0.4.0): would she have insisted anyway, by her type?
+local function insists_by_type(w, h)
 	if W.has(w, "WILD") or W.has(w, "SEDUCTIVE") then return false end
 	if W.has(w, "SHY") or W.has(w, "HOMELY") or W.has(w, "NERDY") or W.has(w, "DRIVEN") or SERIOUS[w.wants] then
 		return not (h.affection >= 90 and chance(0.3))
 	end
 	return chance(0.4)
+end
+-- returns: does she insist, and does she mind that you asked (only when her type would have insisted anyway)
+local function insists(w, h)
+	local r = M.rel(h)
+	if r == "livein" or r == "engaged" or r == "married" then return false, false end
+	local typed = insists_by_type(w, h)
+	if desi_unmarried(w) then
+		-- even the wild ones, unless she's deep in with you; her caution isn't offence
+		return typed or not (h.affection >= 85 and (h.pull or 0) >= 50 and chance(0.6)), typed
+	end
+	return typed, typed
 end
 function M.preg_odds(w, protect)
 	local k = sim.trait("lucky") and 0.5 or 1
@@ -1464,9 +1470,12 @@ function M.hookup(id, protect, invited, loc)
 	local pre = ""
 	if place and place.cost then s.player.money = s.player.money - place.cost end
 	local wants_raw = (wants_place(w, loc) and (NI.WANTS[J.of(w).drive].raw or h.adopt_raw) and h.affection >= 55) or h.title == "hubby" or (h.adopt_raw and h.affection >= 55)
-	if not protect and not wants_raw and insists(w, h) then
+	local ins, minds = false, false
+	if not protect and not wants_raw then ins, minds = insists(w, h) end
+	if ins then
 		protect = true
-		h.affection = clamp(h.affection - 2, 0, 100)
+		-- (1.4.2) an unmarried Indian woman's extra caution isn't offence at being asked: affection as before
+		if minds then h.affection = clamp(h.affection - 2, 0, 100) end
 		pre = pick(L.INSIST) .. "\n\n"
 	end
 	if first then h.intimate = true end
