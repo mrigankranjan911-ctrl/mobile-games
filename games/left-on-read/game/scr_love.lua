@@ -384,7 +384,7 @@ app.screens.her = function(args)
 	-- where things stand
 	local fname, fcol = feel(h)
 	local tt, pw = love.title(id), love.pull_word(h)
-	local frows = 4 + (pw and 1 or 0) + (tt and 1 or 0) + (h.nick and 1 or 0) + (h.her_nick and 1 or 0)
+	local frows = 4 + (pw and 1 or 0) + (tt and 1 or 0) + (h.nick and 1 or 0) + (h.her_nick and 1 or 0) + ((w.status == "married" and h.hub and h.stage ~= "pool") and 1 or 0)
 	ui.card(24, y, 672, 32 + frows * 36)
 	local yy = y + 18
 	yy = app.kv("Age · height", love.age(w) .. " · " .. D.height(w.height), yy, nil, 48, 624)
@@ -394,6 +394,7 @@ app.screens.her = function(args)
 	if tt then yy = app.kv("She sees you as", tt.name, yy, C.gold, 48, 624) end
 	if h.nick then yy = app.kv("She calls you", h.nick, yy, nil, 48, 624) end
 	if h.her_nick then yy = app.kv("You call her", h.her_nick, yy, nil, 48, 624) end
+	if w.status == "married" and h.hub and h.stage ~= "pool" then yy = app.kv("Her husband", love.husband_home(w, h) and "Home this week" or "Away this week", yy, love.husband_home(w, h) and C.bad or C.good, 48, 624) end
 	yy = app.kv("Dates", tostring(h.dates), yy, nil, 48, 624)
 	y = y + 48 + frows * 36
 	if h.why then
@@ -454,6 +455,17 @@ app.screens.her = function(args)
 		end
 	end
 	-- she's about to leave you
+	-- she's away this season, or going next season
+	do
+		local tr = love.on_trip(h)
+		if tr then
+			ask_card(tr.kind == "work" and "Away for work" or "On holiday", "Where: " .. tr.where .. ". " .. (tr.half == 1 and "Back halfway through the season." or "Back when the season ends.") .. " You can still message her; dates and nights wait till she's back.", {})
+		elseif h.trip and h.trip.till >= sim.sidx() and h.trip.half == 2 then
+			ask_card("Later this season", "Second half of the season: " .. h.trip.where .. ".", {})
+		elseif h.trip_plan then
+			ask_card("Next season", (h.trip_plan.kind == "work" and "Away for work: " or "On holiday: ") .. h.trip_plan.where .. ". Make the most of this season.", {})
+		end
+	end
 	-- should she leave him?
 	if h.ask == "leave" then
 		ask_card(w.first .. ": \"Should I leave him?\"", "You've been the husband he never was. If she leaves, she'll want marriage and children with you.", {
@@ -617,6 +629,18 @@ app.screens.her = function(args)
 				app.popup({ title = "What gets to her?", text = "Think about her stories: the people who got through to her. What did they have in common?", photo = { id, "p1" }, buttons = btns })
 			end, { style = "primary", font = F.bold })
 			y = y + 76
+		end
+	end
+	-- her life before you: it comes out once you've really talked
+	do
+		local past = love.past(id)
+		if past and h.stage ~= "pool" then
+			y = app.section("Her life before you", y + 6)
+			local line = (h.talks or 0) >= 1 and past or "Have a long talk with her. This is the kind of thing that comes out."
+			local th = ui.text_height(line, 620, F.small)
+			ui.card(24, y, 672, th + 36, C.card)
+			ui.text(line, 48, y + 18, 620, { font = F.small, color = (h.talks or 0) >= 1 and C.text or C.dim })
+			y = y + th + 48
 		end
 	end
 	-- her stories

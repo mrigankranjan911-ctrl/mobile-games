@@ -375,10 +375,14 @@ end
 function M.night_then(id, fn)
 	local btns = {}
 	for _, o in ipairs(love.places(id)) do
-		local label = o.name
+		local label = o.blocked and (o.name .. ": " .. o.blocked) or o.name
 		if o.cost then label = label .. " · " .. sim.money(o.cost) end
 		if o.tag then label = label .. "  ·  " .. o.tag end
-		table.insert(btns, { label, function() M.protect_then(id, function(pr) fn(pr, o.id) end, love.raw_tag(id)) end, style = o.tag and "primary" or "secondary" })
+		if o.blocked then
+			table.insert(btns, { label, function() M.popup({ title = "Not there", text = "\"He's home this week. Not there.\" She suggests somewhere else.", photo = { id, "p1" }, buttons = { { "OK", function() M.night_then(id, fn) end } } }) end, style = "danger" })
+		else
+			table.insert(btns, { label, function() M.protect_then(id, function(pr) fn(pr, o.id) end, love.raw_tag(id)) end, style = o.tag and "primary" or "secondary" })
+		end
 	end
 	table.insert(btns, { "Cancel", nil, style = "secondary" })
 	M.popup({ title = "Where tonight?", text = "Where you are changes everything. Some places she'll love; some come with a risk.", buttons = btns })

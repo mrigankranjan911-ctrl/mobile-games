@@ -96,4 +96,16 @@ for _, r in ipairs({ "husband", "parents", "caught" }) do
 	app.after(); shot("pop_close_" .. r); closeall()
 end
 st.close_call = nil
+-- 7. 1.2: her life, trips, her husband's week, her voice on a date
+local th = love.h("w30"); th.stage, th.talks, th.her_nick, th.title, th.nick = "dating", 2, "mummy", "indulge", "baby"
+th.hub = { true, true }; st.slot = 2
+th.trip, th.trip_plan = nil, { kind = "holiday", where = "Dubai with the family", s = sim.sidx() + 2 }
+for off = 0, 1600, 400 do ui.vscrolls["her_w30"] = { off = off }; app.go("her", { id = "w30" }); shot("her_life_" .. off) end
+th.trip_plan, th.trip = nil, { kind = "work", where = "on a long-haul roster out of Dubai", till = sim.sidx() }
+ui.vscrolls["her_w30"] = { off = 400 }; app.go("her", { id = "w30" }); shot("her_away")
+th.trip = nil
+app.night_then("w30", function() end); shot("pop_where_blocked"); closeall()
+local vd = love.start_date("w30", "fine")
+vd.last = { d = 0, text = "\"Eleven courses, baby. Mummy wants to watch you try every one.\"" }
+app.go("date", { date = vd }); shot("date_voice")
 print("stress dumps: " .. n)

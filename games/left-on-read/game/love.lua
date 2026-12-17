@@ -595,6 +595,9 @@ local function deliver(w, h)
 	if h.exch >= 4 and h.interest >= 45 and chance(0.18) then
 		local tale = M.tell_story(w, h, true)
 		if tale then say(h, "her", tale) end
+	elseif M.role(w, h) and chance(0.35) then
+		local cl = M.voice(w, h, "call")
+		if cl then say(h, "her", (cl:gsub('^"', ""):gsub('"$', ""))) end
 	end
 	local t = next_topic(h)
 	local text = M.with_nick(h, fill(hook_for(w, t), w))
@@ -687,6 +690,8 @@ end
 -- start a date: pay, use an evening (two for a getaway), pick three moments
 function M.start_date(id, vid)
 	local s, w, h = st(), W.by_id[id], M.h(id)
+	local tr = M.on_trip(h)
+	if tr then return nil, "She's away: " .. tr.where .. "." end
 	local v
 	for _, x in ipairs(L.VENUES) do if x.id == vid then v = x end end
 	local p = s.player
@@ -712,7 +717,8 @@ function M.start_date(id, vid)
 	end
 	table.insert(beats, MO.DOOR)
 	for _, b in ipairs(beats) do h.seen_m[b[1]] = (h.seen_m[b[1]] or 0) + 1 end
-	return { id = id, venue = v, beats = beats, step = 1, trig = 0, score = M.venue_taste(w, vid) * 1.2 + bonus + (sim.trait("romantic") and 2 or 0) + ((sim.trait("adventurer") and (vid == "drive" or vid == "picnic" or vid == "getaway")) and 2 or 0), picks = {} }
+	local vl = M.voice(w, h, "date", { at = vid })
+	return { id = id, venue = v, beats = beats, step = 1, trig = 0, last = vl and { d = 0, text = vl } or nil, score = M.venue_taste(w, vid) * 1.2 + bonus + (sim.trait("romantic") and 2 or 0) + ((sim.trait("adventurer") and (vid == "drive" or vid == "picnic" or vid == "getaway")) and 2 or 0), picks = {} }
 end
 
 -- you pick option i of the current moment. Returns how it landed and her reaction.
@@ -883,7 +889,130 @@ function M.waiting(id)
 end
 function M.together(id)
 	local h = M.h(id)
-	return h and (h.stage == "dating" or h.stage == "exclusive") and not h.away
+	return h and (h.stage == "dating" or h.stage == "exclusive") and not h.away and not M.on_trip(h)
+end
+------------------------------------------------------------------ her voice (1.2): the dynamic between you
+local VO = require("game.voice")
+M.VO = VO
+function M.role(w, h)
+	return (h.her_nick and VO.BY_NAME[h.her_nick]) or (h.title and VO.BY_TITLE[h.title]) or nil
+end
+-- a line for the situation: "night" {raw, at}, "date" {at = venue}, "call". Places and venues override when they fit.
+function M.voice(w, h, sit, o)
+	o = o or {}
+	local r = M.role(w, h)
+	local R = r and VO.ROLES[r]
+	if not R then return nil end
+	local list
+	if sit == "night" then
+		if o.at and R.at and R.at[o.at] and chance(0.6) then list = R.at[o.at]
+		else list = o.raw and R.night_raw or R.night_safe end
+	elseif sit == "date" then
+		if o.at and R.date_at and R.date_at[o.at] and chance(0.6) then list = R.date_at[o.at] else list = R.date end
+	else list = R.call end
+	-- not the same line twice in a row
+	h.vlast = h.vlast or {}
+	local fresh = {}
+	for _, l in ipairs(list) do if not h.vlast[l] then table.insert(fresh, l) end end
+	if #fresh == 0 then h.vlast = {}; fresh = list end
+	local line = pick(fresh)
+	h.vlast[line] = true
+	return line
+end
+
+------------------------------------------------------------------ her life (1.2): holidays, work away, her husband's week
+local LV = require("game.lives")
+M.LV = LV
+function M.on_trip(h)
+	if not (h and h.trip and h.trip.till >= sim.sidx()) then return nil end
+	-- a holiday is half the season; a work stint is all of it
+	if h.trip.half then
+		local half = (st().slot or 1) <= 4 and 1 or 2
+		if half ~= h.trip.half then return nil end
+	end
+	return h.trip
+end
+function M.past(id) local p = LV.PAST[id]; return p and p[1] end
+-- how she travels: holidays a year, and season-long work stints
+local function hol_rate(w)
+	local a = M.age(w)
+	local r
+	if w.status == "married" then r = 0.15
+	elseif ST.foreign(w) then r = 0.6
+	elseif a <= 21 or (w.work or ""):lower():find("student") then r = 0.45
+	elseif a <= 29 then r = 0.7
+	elseif a <= 44 then r = 0.55
+	else r = 0.5 end
+	if W.has(w, "WILD") or W.has(w, "BOLD") then r = r + 0.15 end
+	if W.has(w, "SHY") or W.has(w, "HOMELY") then r = r - 0.2 end
+	-- some women just don't go anywhere
+	local hv = 0; for i = 1, #w.id do hv = hv + w.id:byte(i) * i end
+	if hv % 7 == 0 then r = r * 0.3 end
+	return math.max(0.05, r)
+end
+M.hol_rate = hol_rate
+local function hol_place(w)
+	local a = M.age(w)
+	local list
+	if w.status == "married" then list = LV.PLACES.family
+	elseif ST.foreign(w) and chance(0.6) then list = LV.PLACES.home
+	elseif a <= 21 then list = LV.PLACES.student
+	elseif a <= 29 then list = LV.PLACES.twenties
+	elseif a >= 45 then list = LV.PLACES.older
+	else list = (W.has(w, "DRIVEN") or W.has(w, "SEDUCTIVE")) and LV.PLACES.premium or LV.PLACES.older end
+	return pick(list)
+end
+-- season of the year for a season index (1 winter .. 6 wedding season)
+local function season_of(i) return ((i - 1) % 6) + 1 end
+function M.plan_trips(s)
+	local out = {}
+	local now = sim.sidx()
+	for _, w in ipairs(W.list) do
+		local h = s.her[w.id]
+		local contact = h.stage ~= "pool" and h.stage ~= "gone" or (h.exch or 0) > 0
+		-- back home
+		if h.trip and h.trip.till <= now then
+			if contact and h.stage ~= "gone" then table.insert(out, w.first .. " is back from " .. h.trip.where .. ".") end
+			h.trip = nil
+		end
+		-- she leaves next season
+		if h.trip_plan and h.trip_plan.s == now + 1 then
+			h.trip = { kind = h.trip_plan.kind, where = h.trip_plan.where, till = now + 1, half = h.trip_plan.kind == "holiday" and math.random(2) or nil }
+			h.trip_plan = nil
+			if contact and h.stage ~= "gone" then M.notify(w, h.trip.kind == "work" and "Off for work. I'll be terrible at replying. Miss me." or "Landed! Wish you were here. Okay, maybe not. Okay, yes.") end
+		end
+		-- plans for the season after: announced a season ahead
+		local engaged_to_you = M.rel(h) == "engaged" or M.rel(h) == "married"
+		if not h.trip and not h.trip_plan and not h.away and h.stage ~= "gone" and not engaged_to_you and W.has_photos(w) then
+			local nxt = season_of(now + 2)
+			local kind, where
+			local wa = LV.WORK_AWAY[w.id]
+			if nxt == 1 or nxt == 3 then
+				if chance(hol_rate(w) / 2 * 0.9) then kind, where = "holiday", hol_place(w) end
+			elseif nxt == 6 and ST.foreign(w) then
+				if chance(0.5) then kind, where = "holiday", "home for Christmas" end
+			elseif nxt == 5 then
+				if chance(hol_rate(w) * 0.1) then kind, where = "holiday", hol_place(w) end
+			end
+			if not kind and wa and nxt ~= 1 and nxt ~= 3 and chance(wa[1] / 4) then kind, where = "work", wa[2] end
+			if kind then
+				h.trip_plan = { kind = kind, where = where, s = now + 2 }
+				if contact then table.insert(out, w.first .. (kind == "work" and " will be away next season, " or " is off next season: ") .. where .. ".") end
+			end
+		end
+		-- her husband's season: home for the first half, the second, both, or neither
+		if w.status == "married" then
+			local p = LV.HUB[w.id] or 0.5
+			h.hub = { chance(p), chance(p) }
+		end
+	end
+	return out
+end
+-- is her husband home right now?
+function M.husband_home(w, h)
+	if w.status ~= "married" or not h.hub then return false end
+	local half = (st().slot or 1) <= 4 and 1 or 2
+	return h.hub[half] == true
 end
 local function voice(w) return w.traits[1] end
 local function with_her(h) h.dates_season = (h.dates_season or 0) + 1 end
@@ -931,7 +1060,11 @@ function M.places(id)
 		if p.married and w.status ~= "married" then ok = false end
 		if p.id == "parents" and (w.status == "married" or M.age(w) > 32 or ST.foreign(w)) then ok = false end
 		if p.id == "hers" and w.status == "married" then ok = false end
-		if ok then avail[p.id] = true; table.insert(out, { id = p.id, name = p.name, line = p.line, cost = p.cost }) end
+		if ok then
+			local o = { id = p.id, name = p.name, line = p.line, cost = p.cost }
+			if p.id == "marital" and M.husband_home(w, h) then o.blocked = "he's home this week"; o.name = "Her bed" else avail[p.id] = true end
+			table.insert(out, o)
+		end
 	end
 	-- before you know her drive, she sometimes drops a hint
 	local hint
@@ -942,7 +1075,8 @@ function M.places(id)
 		end
 	end
 	for _, o in ipairs(out) do
-		if k.drive and wants_place(w, o.id) then o.tag = "what she wants"
+		if o.blocked then o.tag = nil
+		elseif k.drive and wants_place(w, o.id) then o.tag = "what she wants"
 		elseif o.id == hint then o.tag = "she hinted at this" end
 	end
 	return out
@@ -1082,6 +1216,9 @@ function M.hookup(id, protect, invited, loc)
 	if s.janta then return false, "Not in this version." end
 	if protect == nil then protect = true end
 	loc = loc or "mine"
+	local tr = M.on_trip(h)
+	if tr then return false, "She's away: " .. tr.where .. "." end
+	if loc == "marital" and M.husband_home(w, h) then return false, "\"He's home this week. Not there. Somewhere else?\"" end
 	local place = NI.BY[loc]
 	if place and place.cost and s.player.money < place.cost then return false, "You can't afford the suite." end
 	-- the place she wants makes a yes likelier
@@ -1114,6 +1251,9 @@ function M.hookup(id, protect, invited, loc)
 	local extra = night(w, h, protect, loc)
 	if invited then h.affection = clamp(h.affection + 3, 0, 100) end
 	local open = invited and pick(L.COME_YES) or pick(L.HOOK_YES[voice(w)])
+	-- her voice, in the dynamic you two have
+	local vl = M.voice(w, h, "night", { raw = not protect, at = loc })
+	if vl then open = open .. "\n\n" .. vl end
 	if first then
 		return true, pre .. open .. "\n\n" .. pick(L.NIGHT) .. tail(extra)
 	end
@@ -1717,6 +1857,7 @@ function M.season_end(s)
 	for _, line in ipairs(M.weddings(s)) do table.insert(out, line) end
 	for _, l in ipairs(STYLE.season(s.player)) do table.insert(out, l) end
 	for _, l in ipairs(M.bond_season(s)) do table.insert(out, l) end
+	for _, l in ipairs(M.plan_trips(s)) do table.insert(out, l) end
 	if M.on_meet_season then for _, l in ipairs(M.on_meet_season(s) or {}) do table.insert(out, l) end end
 	return out
 end
