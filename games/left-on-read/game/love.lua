@@ -1221,9 +1221,16 @@ local function with_her(h) h.dates_season = (h.dates_season or 0) + 1 end
 local function light(w) return LIGHT[w.wants] or w.wants == "unsure" end
 
 -- protection (0.4.0): who insists on it, and the odds without it
+-- (1.4.1) unmarried Indian women: having a child outside marriage is a crisis, so they're careful
+local function desi_unmarried(w) return w.status ~= "married" and not ST.foreign(w) end
+M.desi_unmarried = desi_unmarried
 local function insists(w, h)
 	local r = M.rel(h)
 	if r == "livein" or r == "engaged" or r == "married" then return false end
+	if desi_unmarried(w) then
+		-- even the wild ones, unless she's deep in with you
+		return not (h.affection >= 85 and (h.pull or 0) >= 50 and chance(0.6))
+	end
 	if W.has(w, "WILD") or W.has(w, "SEDUCTIVE") then return false end
 	if W.has(w, "SHY") or W.has(w, "HOMELY") or W.has(w, "NERDY") or W.has(w, "DRIVEN") or SERIOUS[w.wants] then
 		return not (h.affection >= 90 and chance(0.3))
@@ -1409,7 +1416,16 @@ local function night(w, h, protect, loc)
 		table.insert(extra, pick(L.USED))
 		note(h, "She's starting to feel like a booty call.")
 	end
-	if not h.preg and not s.janta and chance(M.preg_odds(w, protect)) then
+	-- the morning after: an unmarried woman often takes the pill (Indian women far more often than foreigners);
+	-- married women don't bother, and one who wants your child won't
+	local pill = 0
+	if not protect and w.status ~= "married" and h.title ~= "hubby" and M.rel(h) ~= "engaged" then
+		pill = desi_unmarried(w) and 0.8 or 0.3
+		if desi_unmarried(w) and SERIOUS[w.wants] and COMMITTED[M.rel(h)] and h.affection >= 85 then pill = 0.4 end
+	end
+	if not protect and pill > 0 and chance(pill) then
+		if chance(0.35) then table.insert(extra, "The next morning she took a pill. \"Just to be safe.\" She didn't make a thing of it.") end
+	elseif not h.preg and not s.janta and chance(M.preg_odds(w, protect)) then
 		h.preg = { tell = sim.sidx() + 1 }
 	end
 	if h.jo_night then table.insert(extra, h.jo_night); h.jo_night = nil end
@@ -1675,6 +1691,10 @@ function M.preg_decide(id, ans)
 	end
 	local keep = (SERIOUS[w.wants] or W.has(w, "HOMELY")) and 0.9 or (light(w) and 0.35 or 0.55)
 	if ans == "in" then keep = keep + 0.15 end
+	-- an unmarried Indian woman keeps it only if you'll marry her; otherwise, almost always, she quietly doesn't
+	if desi_unmarried(w) then
+		keep = ans == "in" and 0.75 or (ans == "support" and 0.08 or 0.04)
+	end
 	local born = sim.sidx() + 4
 	if chance(keep) then
 		if ans == "in" then

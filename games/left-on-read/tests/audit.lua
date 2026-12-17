@@ -244,6 +244,25 @@ do
 	h.leave_at = nil
 end
 
+-- 1.4.1 pregnancy in India -----------------------------------------------------------------
+do
+	local function rate(id, ans)
+		local p, kept = 0, 0
+		for i = 1, 3000 do
+			st = fresh(); math.randomseed(i * 7919)
+			local h = dating(id, 90); h.pull = 70
+			love.hookup(id, false, true, "mine")
+			if h.preg then p = p + 1; local ok = love.preg_decide(id, ans or "support"); if (function() local a, b, c = love.kids_with(id); return a + b + c > 0 end)() then kept = kept + 1 end end
+		end
+		return p / 30, kept, p
+	end
+	local ind, ik, ip = rate("w14")
+	local mar = rate("w30")
+	check("Pregnancy (1.4.1)", "unmarried Indian women rarely get pregnant (protection, the morning-after pill)", ind < 1.5, string.format("%.2f%% a raw night", ind))
+	check("Pregnancy (1.4.1)", "married women: unchanged, several times likelier", mar > ind * 3, string.format("%.2f%% a raw night", mar))
+	check("Pregnancy (1.4.1)", "an unmarried Indian woman almost never keeps it unless you'll marry her", ik <= math.max(2, ip * 0.25), ik .. " kept of " .. ip)
+end
+
 -- report
 local group
 for _, r in ipairs(results) do
