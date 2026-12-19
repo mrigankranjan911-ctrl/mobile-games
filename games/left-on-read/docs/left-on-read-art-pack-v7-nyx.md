@@ -91,3 +91,10 @@ You have the sheets in `left-on-read-realism-sheets.zip`, rebuilt from the game 
 > - A natural softness at the upper arms and thighs; a real body, not a fitness model's.
 >
 > She should still look attractive, confident and well cared for: the same woman, just real. Don't change her weight much, don't add wrinkles to her face beyond the faint lines described, and don't change her clothes or add or remove any. No nudity; nothing see-through.
+
+### Monica Bhalla (lor_w94) only: her hair too
+Add this to the prompt for her sheet:
+
+> Also change her hair in all 8 photos: replace the short silver-blonde hair with natural dark brown-black hair with a few elegant silver streaks at the temples, in a sleek, chin-length bob with a side part, the way a powerful Punjabi CEO in her forties would actually wear it. Same length and shape in every photo, styled to suit each moment. Keep her face, skin tone and everything else exactly the same.
+
+Her daughter Myra's third photo (lor_w112) shows Monica cropped at the chin, with the old hair. If you redo Monica, also upload lor_w112 with: `In photo 3 only, change the older woman's short silver-blonde hair to dark brown-black with silver streaks at the temples, in a chin-length bob. Change nothing else.`

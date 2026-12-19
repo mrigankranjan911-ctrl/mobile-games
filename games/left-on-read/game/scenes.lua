@@ -152,7 +152,7 @@ function M.night(w, h, protect, loc, first, o)
 		local meet = M.MEET[j.drive] or M.MEET._
 		if J.known(h).drive or chance(0.5) then table.insert(parts, pick(meet)) else table.insert(parts, pick(M.MEET._)) end
 	end
-	table.insert(parts, pick(M.FADE))
+	if (o.extra or 0) < 2 or not o.voice then table.insert(parts, pick(M.FADE)) end
 	if not first and (o.extra or 0) < 2 then table.insert(parts, pick(M.SPARK_LINE[mood])) end
 	-- did you give her what she asked for last time?
 	local req = h.req_next
@@ -176,6 +176,14 @@ function M.night(w, h, protect, loc, first, o)
 	h.morning = M.morning(w, h, loc, mood)
 	-- and sometimes she asks for something new next time
 	if not h.req_next and not granted and chance(0.25) then M.ask_next(w, h, loc) end
+	-- keep the whole night to one screen: the arrival always, then whatever still fits
+	if o.used then
+		local keep, n = {}, o.used
+		for i, t in ipairs(parts) do
+			if i == 1 or n + #t + 2 <= 620 then table.insert(keep, t); n = n + #t + 2 end
+		end
+		parts = keep
+	end
 	return table.concat(parts, "\n\n")
 end
 function M.week_nights(s)

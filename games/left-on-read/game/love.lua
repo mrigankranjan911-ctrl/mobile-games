@@ -1647,7 +1647,7 @@ function M.hookup(id, protect, invited, loc)
 	local vl = M.voice(w, h, "night", { raw = not protect, at = loc })
 	if vl then open = open .. "\n\n" .. vl end
 	-- (1.9) the night as a scene: how she arrives, how you meet her, the fade; the after comes next
-	local scene = SC.night(w, h, protect, loc, first, { voice = vl ~= nil, extra = #extra })
+	local scene = SC.night(w, h, protect, loc, first, { voice = vl ~= nil, extra = #extra, used = #pre + #open + #tail(extra) })
 	return true, pre .. open .. "\n\n" .. scene .. tail(extra)
 end
 

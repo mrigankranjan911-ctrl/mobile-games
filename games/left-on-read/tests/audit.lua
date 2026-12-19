@@ -33,7 +33,7 @@ check("Core", "16 traits to pick from", #D.TRAITS == 16)
 check("Core", "the app deck has women in it", love.top() ~= nil)
 local photos = 0; for _, v in pairs(PI) do photos = photos + 1 end
 local complete = 0; for _, w in ipairs(W.list) do if W.has_photos(w) then complete = complete + 1 end end
-check("Photos", "8 photos a woman; 126 of 129 women complete (the 3 new power women wait for art pack v7)", complete == 126, complete .. " complete")
+check("Photos", "8 photos a woman; all 129 women complete", complete == 129, complete .. " complete")
 check("Photos", "Bianca (w60) stays hidden", not love.visible(W.by_id.w60))
 check("Core", "distance shown in km", type(love.km("w13")) == "number")
 do
