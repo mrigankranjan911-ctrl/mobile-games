@@ -51,7 +51,8 @@ function M.provider_true(w)
 	local lv = love.background(w)
 	local pay = sim.pay() / 100000
 	local STYLE = require("game.style")
-	local nw = STYLE.net_worth() / 100000
+	local paper = p.startup and (p.startup.equity * p.startup.val) or 0
+	local nw = (STYLE.net_worth() - paper * 0.5) / 100000        -- paper money counts for half
 	local expect_rung = clamp(math.floor((p.age - 21) / 2.5) + 1, 1, 10)
 	local traj = clamp(50 + (p.rung - expect_rung) * 15, 0, 100)
 	local v = comp(pay, BAR_PAY[lv]) * 0.5 + comp(nw, BAR_NW[lv]) * 0.35 + traj * 0.15
@@ -131,6 +132,10 @@ end
 function M.tick(s)
 	for _, w in ipairs(W.list) do
 		local h = s.her[w.id]
+		-- (1.7) when it started and ended, for your record
+		if together(h) then
+			if not h.since or h["until"] then h.since, h["until"] = (h["until"] and h.since) or sim.sidx(), nil end
+		elseif h.since and not h["until"] then h["until"] = sim.sidx() end
 		if together(h) then
 			h.id = h.id or w.id
 			h.rq = h.rq or {}

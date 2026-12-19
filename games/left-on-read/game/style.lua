@@ -101,7 +101,10 @@ function M.debt()
 	for _, l in pairs(me().loans) do d = d + l.left end
 	return d
 end
-function M.net_worth() return me().money + M.assets() - M.debt() end
+function M.net_worth()
+	local stake = me().startup and (me().startup.equity * me().startup.val) or 0   -- (1.7) your share of your company, on paper
+	return me().money + M.assets() - M.debt() + stake
+end
 function M.emi_total()
 	local e = 0
 	for _, l in pairs(me().loans) do e = e + l.emi end

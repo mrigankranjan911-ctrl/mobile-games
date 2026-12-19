@@ -148,6 +148,25 @@ do
 	qh.name_next = 0
 	ui.vscrolls["her_w33"] = { off = 1800 }; app.go("her", { id = "w33" })
 end
+-- 9e. 1.7: the Me page with a startup, the record and the analysis filled in; the founding popup
+do
+	local SU = require("game.startup")
+	local DS = love.DS
+	st.player.money = 5000000
+	app.go("me"); app.found_popup(); shot("pop_found"); closeall()
+	SU.found("ai")
+	SU.co().val, SU.co().rev, SU.co().round, SU.co().equity = 870000000, 4200000, 1, 0.8
+	for _, id in ipairs({ "w41", "w44", "w48", "w30", "w12", "w33" }) do
+		local hh = love.h(id); hh.nights, hh.dates, hh.talks, hh.since, hh.id = 4, 3, 2, sim.sidx() - 6, id
+		if hh.stage ~= "dating" and hh.stage ~= "exclusive" then hh.stage, hh["until"], hh.why = "pool", sim.sidx() - 1, "You ended it." end
+	end
+	local w41 = W.by_id["w41"]
+	for i = 1, 5 do DS.night(w41, love.h("w41"), false, "marital", true, false, true) end
+	for i = 1, 3 do DS.night(w41, love.h("w41"), true, "hotel", false, false, false) end
+	DS.life().role.mommy = 6; DS.life().role.trouble = 3; DS.life().gifts = 450000; DS.life().dates = 120000
+	for pg = 1, 6 do ui.scrolls["me"] = { page = pg }; app.go("me"); shot("me_17_" .. pg) end
+	SU.close(0)
+end
 -- 10. every woman: her page (top and lower) and her profile
 for _, w in ipairs(W.list) do
 	local wh = love.h(w.id)

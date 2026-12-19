@@ -173,6 +173,20 @@ function M.draw_popup(p)
 	end
 end
 
+-- (1.7) starting a company: pick what it does
+function M.found_popup()
+	local SU = require("game.startup")
+	local btns = {}
+	for _, sc in ipairs(SU.SECTORS) do
+		table.insert(btns, { sc.name, function()
+			local ok, t = SU.found(sc.id); M.save()
+			M.popup({ title = ok and "You're a founder" or "Not yet", text = t, mood = ok and "level" or "bad", buttons = { { "OK" } } })
+		end })
+	end
+	table.insert(btns, { "Not now", nil, style = "secondary" })
+	M.popup({ title = "Start your own company", text = "You quit your job and put " .. sim.money(SU.COST) .. " in. Pay drops to a founder's salary and it takes one more work point a season than a job to stand still. Effort grows revenue, revenue grows the valuation, and luck does the rest. Sell any time.", buttons = btns, cols = 2 })
+end
+
 ------------------------------------------------------------------ toasts
 function M.show_toasts()
 	local st = sim.state()
@@ -497,6 +511,8 @@ end
 M.HELP = {
 	{ "Your goal", "Live your twenties and thirties in Delhi. Build a career, look after yourself, and find what you want from love: a string of flings, something steady, or the one. The game ends at 50, or whenever you choose to end your story." },
 	{ "Time", "A year has six seasons. Each season has eight day slots. Working, the gym, reading or a night out with friends take a slot. Evenings are for her: dates, nights in, long talks and meeting her people. There's no limit on evenings. Swiping and texting are free. When the slots run out, the season ends: you're paid, rent goes out, and your work is rated." },
+	{ "How she sees you", "Every woman shows you one face and may think something else: smitten on the outside, settled for less inside. Messages, dates and long talks reveal what she really thinks, and her verdict on you. She also rates you as a provider and on how fast you answer her: a week or two is dependable, a whole season is flaky. Both decide whether she'll move in or marry you." },
+	{ "Your own company", "On Me, you can quit your job and start a company with ₹10 L of your savings. Work slots grow its revenue; it takes 4 work points a season just to stand still. The valuation follows revenue, rounds dilute your stake, and you can sell it any time and go back to a job, or start again." },
 	{ "Risks", "Nights without protection can mean a pregnancy, and what happens next is her call as much as yours. Gifts drain your account and mean less the more you give. A woman who wants something real won't stay happy with nights and no dates. Debt and children both cost you every season." },
 	{ "She reaches out", "Once she's comfortable, she starts things herself: come over, a hint about a gift, a long talk, a date somewhere she likes. It depends on who she is. Answer on her notes. Saying no costs a little; ignoring her costs more." },
 	{ "Stress", "Work, chasing promotions, chasing media and juggling women raise stress. Netflix, reading, the gym, good dates and nights together bring it down. Above 70, dates go worse, work slows and your health slips. Above 90 you burn out and lose slots." },

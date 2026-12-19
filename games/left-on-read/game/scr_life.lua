@@ -96,19 +96,53 @@ app.screens.me = function()
 	ui.text(tostring(math.floor(p.stress)), 620, yy, 60, { font = F.num, align = "right" })
 	y = y + 346
 	y = app.section("Career", y)
-	ui.card(24, y, 672, 236)
-	local cy = y + 18
-	cy = app.kv("Job", sim.title(), cy)
-	cy = app.kv("Industry", D.INDUSTRIES[p.ind].name, cy)
-	cy = app.kv("Pay", sim.money(sim.pay()) .. " a year", cy, C.money)
-	cy = app.kv("Rent and living", sim.money(sim.living_cost()) .. " a season", cy)
+	local SU = require("game.startup")
 	local love = require("game.love")
 	local kids = tostring(love.kids_born())
 	if love.kids_illicit() > 0 then kids = kids .. " (+" .. love.kids_illicit() .. " illicit)" end
 	if love.kids_coming() > 0 then kids = kids .. ", " .. love.kids_coming() .. " on the way" end
-	cy = app.kv("Children", kids, cy)
-	ui.text("Promotions are decided at the end of each year.", 48, cy + 2, 620, { font = F.tiny, color = C.faint })
-	y = y + 252
+	if SU.active() then
+		-- (1.7) your own company
+		local c = SU.co()
+		ui.card(24, y, 672, 380)
+		local cy = y + 18
+		cy = app.kv("Company", c.name, cy, C.gold)
+		cy = app.kv("What it does", SU.BY[c.sector].name, cy)
+		cy = app.kv("Valued at", sim.money(c.val), cy, C.money)
+		cy = app.kv("Your stake", math.floor(c.equity * 100 + 0.5) .. "%: " .. sim.money(SU.stake()), cy, C.money)
+		cy = app.kv("Revenue", sim.money(c.rev) .. " a season", cy)
+		cy = app.kv("Your salary", sim.money(sim.pay()) .. " a year", cy)
+		cy = app.kv("Children", kids, cy)
+		ui.text("4 work points a season keeps it level; more grows it. Founders carry +5 stress a season.", 48, cy + 2, 620, { font = F.tiny, color = C.faint })
+		ui.button("Sell your stake (" .. sim.money(SU.offer()) .. ")", 48, cy + 44, 624, 60, function()
+			app.popup({ title = "Sell your stake in " .. c.name .. "?", text = "A buyer will pay " .. sim.money(SU.offer()) .. " for your " .. math.floor(c.equity * 100 + 0.5) .. "%. Then what?", buttons = {
+				{ "Sell and go back to a job", function() local ok, t = SU.sell("job"); app.save(); app.popup({ title = "Sold", text = t, mood = "coin", buttons = { { "OK" } } }) end },
+				{ "Sell and start another", function()
+					SU.sell("job")
+					app.save()
+					app.go("me"); app.found_popup()
+				end },
+				{ "Not yet", nil, style = "secondary" } } })
+		end, { style = "secondary", font = F.small })
+		y = y + 396
+	else
+		ui.card(24, y, 672, 306)
+		local cy = y + 18
+		cy = app.kv("Job", sim.title(), cy)
+		cy = app.kv("Industry", D.INDUSTRIES[p.ind].name, cy)
+		cy = app.kv("Pay", sim.money(sim.pay()) .. " a year", cy, C.money)
+		cy = app.kv("Rent and living", sim.money(sim.living_cost()) .. " a season", cy)
+		cy = app.kv("Children", kids, cy)
+		ui.text("Promotions are decided at the end of each year.", 48, cy + 2, 620, { font = F.tiny, color = C.faint })
+		local ok = SU.can_found()
+		ui.button("Start your own company (" .. sim.money(SU.COST) .. ")", 48, cy + 42, 624, 60, function() app.found_popup() end, { style = "secondary", font = F.small, enabled = ok })
+		y = y + 322
+	end
+	if p.past_cos and #p.past_cos > 0 then
+		local last = p.past_cos[#p.past_cos]
+		ui.text("Before: " .. last.name .. (last.sold > 0 and (", sold for " .. sim.money(last.sold)) or ", shut down") .. ".", 32, y - 8, 656, { font = F.tiny, color = C.faint })
+		y = y + 28
+	end
 	-- your window (1.3): how you see yourself, how they see you
 	do
 		local selfv, seen = love.his_view()
@@ -120,6 +154,44 @@ app.screens.me = function()
 		wy = app.kv("Women see you as", seen or "They're still deciding", wy, C.love)
 		ui.text("Both change slowly: how you play over a few seasons, and what the women you're seeing make of you.", 48, wy + 4, 620, { font = F.tiny, color = C.faint })
 		y = y + 188
+	end
+	-- (1.7) you and women: your type, your play, your taste, how you're seen and how you are
+	do
+		local DS = love.DS
+		local rows = {}
+		local function add(k, v, col) if v then table.insert(rows, { k, v, col or C.text }) end end
+		add("Your type", DS.your_type(), C.love)
+		add("Your play", DS.your_play(), C.gold)
+		for _, r in ipairs(DS.intimacy() or {}) do add(r[1], r[2], r[1] == "The truth" and C.dim or C.violet) end
+		local sv = DS.seen_vs_real()
+		if sv then add("How they see you", sv.seen, C.love); add("How you actually are", sv.real, C.text) end
+		add("Your dating style", DS.style_line())
+		add("How you attach", DS.attachment())
+		local rec = DS.record()
+		if rec then
+			add("Your record", rec.n .. (rec.n == 1 and " relationship" or " relationships") .. ". Longest: " .. (rec.longest_w and rec.longest_w.first or "") .. ", " .. rec.longest .. " seasons. Average " .. string.format("%.1f", rec.avg) .. " seasons."
+				.. ((rec.you + rec.her + rec.cheat) > 0 and (" You ended " .. rec.you .. "; they ended " .. rec.her .. (rec.cheat > 0 and ("; " .. rec.cheat .. " caught you cheating") or "") .. ".") or ""))
+		end
+		add("Your profile, honestly", DS.profile_honesty())
+		add("Spent on love", DS.money_on_love(), C.money)
+		for _, e in ipairs(DS.exes() or {}) do add(e[1] .. " says", e[2], C.dim) end
+		y = app.section("You and women", y)
+		if #rows == 0 then
+			ui.card(24, y, 672, 90)
+			ui.text("Date a few women and this fills in: your type, your play, what you really like, and how you're seen.", 48, y + 20, 620, { font = F.small, color = C.faint })
+			y = y + 106
+		else
+			local hgt = 24
+			for _, r in ipairs(rows) do r.th = ui.text_height(r[2], 624, F.small); hgt = hgt + 30 + r.th + 12 end
+			ui.card(24, y, 672, hgt)
+			local ry = y + 18
+			for _, r in ipairs(rows) do
+				ui.text(r[1], 48, ry, 624, { font = F.tiny, color = C.dim })
+				ui.text(r[2], 48, ry + 30, 624, { font = F.small, color = r[3] })
+				ry = ry + 30 + r.th + 12
+			end
+			y = y + hgt + 16
+		end
 	end
 	-- style and status (0.8.0)
 	y = app.section("Style", y)

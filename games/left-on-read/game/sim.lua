@@ -42,8 +42,9 @@ function M.money(v)
 end
 
 ------------------------------------------------------------------ career
-function M.title(p) p = p or st.player; return D.TITLES[p.fn][p.rung] end
+function M.title(p) p = p or st.player; if p.startup then return "Founder and CEO, " .. p.startup.name end; return D.TITLES[p.fn][p.rung] end
 function M.pay(p)
+	if (p or st.player).startup then return (p or st.player).startup.salary end
 	p = p or st.player
 	local ind = D.INDUSTRIES[p.ind]
 	local mba = D.MBAS[p.mba]
@@ -278,12 +279,16 @@ end
 function M.end_season()
 	local p = st.player
 	local report = {}
-	-- work
-	local r = M.rating(p.perf)
-	table.insert(p.ratings, r)
-	while #p.ratings > 6 do table.remove(p.ratings, 1) end
-	table.insert(report, "Work: " .. M.RATING_NAME[r] .. ".")
-	if p.perf >= 6 then M.gain("stress", 5) end            -- chasing the promotion costs you
+	-- work (1.7: or your own company)
+	if p.startup then
+		if M.on_startup then M.on_startup(report) end     -- game/startup.lua sets this
+	else
+		local r = M.rating(p.perf)
+		table.insert(p.ratings, r)
+		while #p.ratings > 6 do table.remove(p.ratings, 1) end
+		table.insert(report, "Work: " .. M.RATING_NAME[r] .. ".")
+		if p.perf >= 6 then M.gain("stress", 5) end            -- chasing the promotion costs you
+	end
 	p.perf = 0
 	p.tenure = p.tenure + 1
 	-- money
@@ -304,11 +309,11 @@ function M.end_season()
 	if M.on_season then for _, line in ipairs(M.on_season(st) or {}) do table.insert(report, line) end end
 	-- appraisal at the end of the year; a workaholic below VP is reviewed every 4 seasons (0.6.4)
 	local fast = M.trait("workaholic") and p.rung < 8
-	if st.season == 6 or (fast and p.tenure >= 4 and p.tenure % 4 == 0) then
+	if not p.startup and (st.season == 6 or (fast and p.tenure >= 4 and p.tenure % 4 == 0)) then
 		for _, line in ipairs(M.appraisal(st.season ~= 6)) do table.insert(report, line) end
 	end
 	-- a workaholic stuck in the same job too long feels it
-	if fast and p.tenure >= 6 then
+	if fast and p.tenure >= 6 and not p.startup then
 		M.gain("stress", 4 + (p.tenure - 6) * 2)
 		table.insert(report, p.tenure .. " seasons in the same job. It's eating at you.")
 	end

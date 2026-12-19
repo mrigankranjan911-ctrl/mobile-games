@@ -5,6 +5,8 @@ local W = require("game.women")
 local P = require("game.prompts")
 local L = require("game.lines")
 local RG = require("game.regard")
+local DS = require("game.dossier")
+require("game.startup")            -- (1.7) registers the company season with sim
 local M = {}
 
 local clamp, rnd, chance, pick = sim.clamp, sim.rnd, sim.chance, sim.pick
@@ -706,6 +708,7 @@ function M.start_date(id, vid)
 	if h.treat then cost = 0; h.treat = nil end
 	if p.money < cost then return nil, "You can't afford that." end
 	p.money = p.money - cost
+	DS.spend("dates", cost)
 	local bonus = 0
 	if h.want_venue == vid then bonus = 3 end         -- the place she asked for
 	h.want_venue = nil
@@ -904,6 +907,8 @@ local VO = require("game.voice")
 M.VO = VO
 M.RG = RG
 RG.bind(M)
+M.DS = DS
+DS.bind(M)
 function M.role(w, h)
 	if h.her_nick and VO.BY_NAME[h.her_nick] then return VO.BY_NAME[h.her_nick] end
 	if h.adopt_role then return h.adopt_role end
@@ -1551,6 +1556,7 @@ local function night(w, h, protect, loc)
 	M.mould_night(w, h, protect, loc or "mine", pre_extra)
 	M.his_night(w, h, protect, loc or "mine")
 	RG.night(w, h, loc or "mine")
+	DS.night(w, h, protect, loc or "mine", wants_place(w, loc or "mine", h), insists(w, h), NI.WANTS[J.of(w).drive].raw)
 	h.jo_night = M.johari_night(w, h, matched and 1 or 0)
 	sim.gain("stress", -math.floor(12 * k + 0.5))
 	h.affection = clamp(h.affection + math.floor((light(w) and 6 or 3) * k + 0.5), 0, 100)
@@ -1637,6 +1643,7 @@ function M.gift(id, gid)
 	for _, x in ipairs(L.GIFTS) do if x.id == gid then g = x end end
 	if s.player.money < g.cost then return false, "You can't afford that." end
 	s.player.money = s.player.money - g.cost
+	DS.spend("gifts", g.cost)
 	h.gift_spent = (h.gift_spent or 0) + g.cost
 	M.his_note("gifts", g.cost)
 	local d = g.base
