@@ -32,7 +32,7 @@ function M.age(w)
 	if h and h.met_year then return w.age + (s.year - h.met_year) end
 	return w.age
 end
-function M.adult_photos_ok(w) return not st().janta and w.group ~= "A" end
+function M.adult_photos_ok(w) return not st().janta end
 function M.visible(w)
 	if not W.has_photos(w) then return false end
 	local h = st().her and st().her[w.id]
@@ -2414,7 +2414,7 @@ function M.can_see(id, slot)
 	if not M.UNLOCK[slot] then return true end
 	local w, h = W.by_id[id], M.h(id)
 	if not earned(h, slot) then return false end
-	if st().janta and w.group ~= "A" then return false end
+	if st().janta then return false end -- (1.5.1) every private photo can be bold now, the 19-21s included
 	return true
 end
 -- private photos she's sent since you last looked (for the "she sent you a photo" moment)

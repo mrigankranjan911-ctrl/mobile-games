@@ -416,7 +416,7 @@ app.screens.her = function(args)
 			ui.panel("card", x, yy, 162, 210, C.card2)
 			ui.icon("lock", x + 81, yy + 76, 40, C.faint)
 			local earned = love.earned(h, s)
-			ui.text(st.janta and w.group ~= "A" and earned and "Hidden" or love.UNLOCK[s][3], x + 8, yy + 128, 146, { font = F.tiny, align = "center", color = C.faint })
+			ui.text(st.janta and earned and "Hidden" or love.UNLOCK[s][3], x + 8, yy + 128, 146, { font = F.tiny, align = "center", color = C.faint })
 		end
 	end
 	y = y + 2 * 218 + 10
