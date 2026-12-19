@@ -84,7 +84,7 @@ end
 
 -- 0.6.0 lives of their own ---------------------------------------------------------------------
 st = fresh()
-check("Cast", "110 women written", #W.list == 110)
+check("Cast", "126 women written (1.5: daughters and visitors)", #W.list == 126)
 check("Cast", "ages 19 to 45 only", (function() for _, w in ipairs(W.list) do if w.age < 19 or w.age > 45 then return false end end return true end)())
 check("Cast", "8 story women with arcs", (function() local n = 0; for _ in pairs(love.ARCS) do n = n + 1 end; return n == 8 end)())
 check("Cast", "rishtas are 22+", (function() for _, w in ipairs(W.list) do if w.via == "rishta" and w.age < 22 then return false end end return true end)())

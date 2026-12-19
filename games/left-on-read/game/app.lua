@@ -215,11 +215,12 @@ end
 function M.photo(id, slot, x, y, w, h, opts)
 	opts = opts or {}
 	local fid = love.photo_id(id, slot)
-	local t = ui.photo_tex(fid)
+	local small = w <= 420 and h <= 560
+	local t = ui.photo_tex(fid, small)
 	-- a public photo that hasn't arrived yet: show another of her public photos rather than a blank
 	if not t and not love.UNLOCK[slot] and not opts.exact then
 		for _, alt in ipairs({ "p1", "p2", "p3" }) do
-			t = ui.photo_tex(love.photo_id(id, alt))
+			t = ui.photo_tex(love.photo_id(id, alt), small)
 			if t then break end
 		end
 	end

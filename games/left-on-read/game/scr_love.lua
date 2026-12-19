@@ -36,7 +36,24 @@ app.screens.swipe = function()
 	ui.background()
 	app.header()
 	ui.button("Filter", 500, 170, 130, 56, function() app.go("filter") end, { style = "secondary", font = F.small })
+	ui.button(love.paused() and "Resume" or "Pause", 360, 170, 130, 56, function()
+		local on = not love.paused()
+		love.set_paused(on)
+		app.save()
+		app.msg(on and "The app is paused. Nobody new arrives, nobody leaves the app, matches stop drifting. The women you're seeing carry on." or "The app is back on.", on and nil or "love")
+		app.refresh()
+	end, { style = love.paused() and "gold" or "secondary", font = F.small })
 	app.help_button("app")
+	if love.paused() then
+		ui.card(24, 260, 672, 420)
+		ui.icon("clock", 360, 360, 90, C.gold)
+		ui.text("The app is paused", 60, 440, 600, { font = F.head, align = "center" })
+		ui.text("Nobody new arrives and nobody on the app leaves while it's paused. Your chats and the women you're seeing carry on as usual.", 60, 500, 600, { font = F.small, align = "center", color = C.dim })
+		ui.button("Resume the app", 160, 720, 400, 80, function() love.set_paused(false); app.save(); app.refresh() end, { style = "primary" })
+		app.tabbar("swipe")
+		app.show_toasts()
+		return
+	end
 	local id = love.top()
 	if st.swipes <= 0 or not id then
 		ui.card(24, 260, 672, 400)
@@ -410,6 +427,7 @@ app.screens.her = function(args)
 	local frows = 5 + (pw and 1 or 0) + (tt and 1 or 0) + (h.nick and 1 or 0) + (h.her_nick and 1 or 0) + ((w.status == "married" and h.hub and h.stage ~= "pool") and 1 or 0)
 		+ (knows_past0 and 1 or 0) + ((h.nights or 0) >= 2 and 1 or 0)
 		+ ((function() local a, b, c = love.kids_with(id); return (a + b + c > 0) and 1 or 0 end)())
+		+ (love.family_line(id) and 1 or 0)
 	ui.card(24, y, 672, 32 + frows * 36)
 	local yy = y + 18
 	yy = app.kv("Age · height", love.age(w) .. " · " .. D.height(w.height), yy, nil, 48, 624)
@@ -426,6 +444,8 @@ app.screens.her = function(args)
 		yy = app.kv("Body count", bc == 0 and "None before you" or tostring(bc), yy, nil, 48, 624)
 	end
 	if (h.nights or 0) >= 2 then yy = app.kv("In bed", love.mould_word(w), yy, C.violet, 48, 624) end
+	local fk, fv = love.family_line(id)
+	if fk then yy = app.kv(fk, fv, yy, C.gold, 48, 624) end
 	local kb, ki, kc = love.kids_with(id)
 	if kb + ki + kc > 0 then
 		local parts = {}

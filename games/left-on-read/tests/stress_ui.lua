@@ -127,6 +127,15 @@ ui.vscrolls["profile_w29"] = { off = 0 }; ui.vscrolls["prof_w29"] = { off = 0 };
 app.go("profile", { id = "w58", from = "swipe" }); shot("watch_profile_plain")
 ui.scrolls["people"] = { page = 1 }; app.go("people"); shot("watch_notes")
 love.h("w29").leave_at = nil
+-- 9c. 1.5: the paused app, the family row, a high-intensity FWB
+love.set_paused(true); app.go("swipe"); shot("swipe_paused"); love.set_paused(false); app.go("swipe"); shot("swipe_resumed")
+local dh, mh2 = love.h("w111"), love.h("w42")
+dh.stage, dh.talks, dh.exch, mh2.stage, mh2.talks, mh2.exch = "dating", 2, 4, "dating", 3, 4
+for off = 0, 800, 400 do ui.vscrolls["her_w111"] = { off = off }; app.go("her", { id = "w111" }); shot("family_hint_" .. off) end
+dh.fam_known, mh2.fam_known = true, true
+for off = 0, 800, 400 do ui.vscrolls["her_w42"] = { off = off }; app.go("her", { id = "w42" }); shot("family_named_" .. off) end
+local fh = love.h("w20"); fh.stage, fh.rel, fh.fwb_mode, fh.tame_until = "dating", "fwb", "high", sim.sidx() + 3
+ui.vscrolls["her_w20"] = { off = 0 }; app.go("her", { id = "w20" }); shot("fwb_high")
 -- 10. every woman: her page (top and lower) and her profile
 for _, w in ipairs(W.list) do
 	local wh = love.h(w.id)

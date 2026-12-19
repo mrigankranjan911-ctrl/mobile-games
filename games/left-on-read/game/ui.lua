@@ -431,9 +431,9 @@ end
 ------------------------------------------------------------------------------
 -- The GUI holds at most 128 textures (max_dynamic_textures in main.gui). Keep well under it:
 -- drop the oldest textures the current screen isn't using, paintings first, then UI icons.
-local SOFT_CAP, HARD_CAP = 70, 110
+local SOFT_CAP, HARD_CAP = 60, 100
 -- and a memory budget: a full-screen painting is 3.5 MB of texture, so count bytes as well as textures
-local BUDGET = 110 * 1024 * 1024
+local BUDGET = 72 * 1024 * 1024
 local tex_bytes, bytes_total = {}, 0
 local tex_dims = {}
 function M.tex_dims(id) local d = tex_dims[id]; if d then return d[1], d[2] end end
@@ -496,8 +496,15 @@ end
 local function ui_tex(name) return M.texture("ui_" .. name, "/assets/ui/" .. name .. ".png") end
 M.ui_tex = ui_tex
 function M.bg_tex(name) return M.texture("bg_" .. name, "/assets/ui/" .. name .. ".jpg") end
-function M.portrait_tex(p) return M.texture("pt_" .. p, "/assets/women/" .. p .. ".jpg") end
-function M.photo_tex(p) return M.texture("ph_" .. p, "/assets/women/" .. p .. ".jpg") end
+-- small copies (assets/women_t, 480 px) for anything drawn small; the full photo only where it's drawn big
+function M.portrait_tex(p) return M.texture("pt_" .. p, "/assets/women_t/" .. p .. ".jpg") or M.texture("ph_" .. p, "/assets/women/" .. p .. ".jpg") end
+function M.photo_tex(p, small)
+	if small then
+		local t = M.texture("pt_" .. p, "/assets/women_t/" .. p .. ".jpg")
+		if t then return t end
+	end
+	return M.texture("ph_" .. p, "/assets/women/" .. p .. ".jpg")
+end
 
 ------------------------------------------------------------------------------
 -- primitives

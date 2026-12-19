@@ -197,7 +197,7 @@ M.hidden = {
 }
 
 -- who she means, by her background
-local FOREIGN = { English = true, French = true, Italian = true, German = true, American = true }
+local FOREIGN = { English = true, French = true, Italian = true, German = true, American = true, British = true, Swedish = true, Colombian = true, Mexican = true, Brazilian = true, Argentinian = true, Peruvian = true }
 local ELDER = { "my nani", "my dadi", "my bua", "my mausi", "my nana" }
 local FRIENDS = { "Ruchi", "Tara", "Neelam", "Mansi", "Pia", "Sana", "Kriti", "Ayesha", "Gauri", "Rhea" }
 local F_FRIENDS = { "Lucy", "Clara", "Sofia", "Anna", "Hannah" }

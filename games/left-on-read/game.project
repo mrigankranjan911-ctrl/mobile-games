@@ -3,8 +3,8 @@ title = Left on Read
 publisher = Mrigank Ranjan
 developer = Mrigank Ranjan
 bundle_resources = /bundle
-version = 1.4.2
-custom_resources = /assets/ui,/assets/women,/assets/player
+version = 1.5.0
+custom_resources = /assets/ui,/assets/women,/assets/women_t,/assets/player
 dependencies#0 = https://github.com/subsoap/vibrate/archive/master.zip
 
 [bootstrap]
@@ -26,7 +26,7 @@ app_icon_72x72 = /res/android/icon_72x72.png
 app_icon_96x96 = /res/android/icon_96x96.png
 app_icon_144x144 = /res/android/icon_144x144.png
 app_icon_192x192 = /res/android/icon_192x192.png
-version_code = 38
+version_code = 39
 
 [sound]
 max_sound_instances = 32

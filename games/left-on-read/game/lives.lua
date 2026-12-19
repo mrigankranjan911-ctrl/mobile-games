@@ -113,6 +113,22 @@ M.PAST = {
 	w108 = { "Rachel is from Shillong and cooks at a cafe in Hauz Khas. She's shy until she isn't, and her food says everything she doesn't. She'd like someone who'd eat what she makes and tell her honestly." },
 	w109 = { "Riddhi is a divorce lawyer who's seen every way a marriage can end, including her own. She's sharp, funny and doesn't believe in forever. She'd like something good for now." },
 	w110 = { "Navya is an air traffic controller at Delhi airport, which means she spends eight hours a day keeping strangers from crashing into each other. She's calm under pressure, nerdy about planes and looking for something that lasts." },
+	w111 = { "Anika grew up in Kanpur and then in Pune, where her mother moved after the divorce to take a principal's job. She transferred to a Delhi college for her final year, which she tells everyone was about the course. It was about being four hours from her mother's rules. She's funny, fast and allergic to being told what to do. Her mother texts her every night at ten. She replies at eleven." },
+	w112 = { "Myra is the youngest child of a CEO and a man who's always in the other room. She grew up with drivers, a nanny and a mother she sees mostly on magazine covers. She's at law school because her mother said she'd be good at it, and she is. She goes out four nights a week and is never, ever late for class." },
+	w113 = { "Kiara grew up in a Noida flat where her mother cooked three meals a day and never sat down to eat them. She's the first in the family to leave home, for a nursing course and a hostel bed. She calls her mother every day. She's never told her anything that matters." },
+	w114 = { "Zara grew up in her parents' farmhouse, at their parties, in the background of their photographs. She's at fashion school, and she's good. She learned early that her father has secrets and her mother has better ones. She doesn't judge either of them. She just wants a life that's hers." },
+	w115 = { "Sia grew up in the kitchens of her parents' restaurants, doing homework at the bar. Her mother used to fly and still talks about it like a lost love. Sia is studying hotel management because the family assumes she'll take over. She'd like, once, to be somewhere nobody knows her surname." },
+	w116 = { "Alisha spent ten years at a boarding school in the hills while her mother ran a company and her father ran embassies. She came to Delhi for college and found she didn't really know either of them. She's studying psychology, which her friends say is not a coincidence. She watches people carefully, and gives very little away." },
+	w117 = { "Olivia came to Delhi on a two-year contract with the British Council, after a breakup in London and a promotion she didn't want. She runs arts programmes, drinks too much chai and has opinions on every gin bar in Mehrauli. Her flat is full of things she's bought at Dilli Haat. She keeps saying she'll extend. She probably won't." },
+	w118 = { "Hannah is on a two-year secondment from Munich to a car plant in Manesar, the only woman on the floor who outranks the men. She's precise, dry and very good at her job. She runs on Sundays and goes home for Christmas. She treats Delhi like an adventure she's scheduled." },
+	w119 = { "Chloe is a Fulbright scholar from Boston, eighteen months into a PhD on Delhi's street food economy. She knows more about chhole bhature than most Punjabis. She's earnest, curious and talks with her hands. She flies home when the grant runs out." },
+	w120 = { "Freya runs a UN programme on women's safety, which means long days, hard stories and very little sleep. She grew up on an island near Stockholm and swims in any lake she can find. She's warm, direct and tired. Her posting ends next year, and she hasn't decided where she wants to go next." },
+	w121 = { "Giulia sources textiles for a Milan fashion house and spends her days haggling in Chandni Chowk in very bad Hindi. She's twenty-five, from Palermo, and treats every week as if it might be her last in India. It might be. Her contract is month-to-month." },
+	w122 = { "Valentina grew up dancing in Medellin and came to Delhi to teach salsa for a season. That was a year ago. She teaches five nights a week in Hauz Khas, to bankers who can't dance and couples who are pretending not to fight. Her visa runs out in eighteen months, and she lives like she knows it." },
+	w123 = { "Camila is on an exchange semester from Mexico City that turned into a year when she took an internship at a fintech. She's ambitious, funny and homesick in a way she hides with plans. She flies home when the internship ends. She's already sad about it." },
+	w124 = { "Isadora cooks for an ambassador's residence and runs a supper club on weekends for people who are tired of butter chicken. She grew up in Salvador, cooking with her grandmother. She came for two years. She's thinking about staying. She hasn't told anyone why." },
+	w125 = { "Lucia teaches Spanish at the Instituto Cervantes and argues about football in three languages. She grew up in Buenos Aires, came to Delhi for a man, and stayed for the job after he left. She's thirty in two years and says she'll go home then. She says it often." },
+	w126 = { "Mariana is travelling the world on her savings and teaching English to pay for it. Delhi was meant to be three months. She has a flatmate, a favourite chai wallah and a return ticket she keeps moving. When the money runs out, she goes on." },
 }
 
 -- the husband's share of time at home, by her life; others default to 0.5
@@ -160,6 +176,8 @@ w71 3 Upper middle class|w72 5 Self-made, NRI|w73 2 Middle class|w74 3 Expat|w75
 w81 2 Small-town|w82 2 Middle class|w83 3 Upper middle class|w84 5 Land-rich family|w85 2 Middle class|w86 4 Business family|w87 3 Academic|w88 4 Business family|w89 3 Army family|w90 5 Rich family
 w91 5 Corporate elite|w92 5 Corporate elite|w93 4 Corporate|w94 5 Corporate elite|w95 3 Upper middle class|w96 4 Business family|w97 3 Upper middle class|w98 2 Middle class|w99 3 Upper middle class|w100 4 Lawyers' family
 w101 2 Middle class|w102 4 Corporate|w103 3 Upper middle class|w104 2 Middle class|w105 5 Rich family|w106 3 Upper middle class|w107 2 Middle class|w108 2 Middle class|w109 4 Self-made|w110 3 Upper middle class
+w111 3 Academic family|w112 5 Corporate elite|w113 2 Middle class|w114 5 Old money|w115 4 Business family|w116 5 Corporate elite|w117 3 Expat|w118 3 Expat|w119 3 Expat|w120 3 Expat
+w121 3 Expat|w122 2 Expat|w123 3 Expat|w124 3 Expat|w125 2 Expat|w126 2 Backpacker
 ]]
 M.BG = {}
 for row in BGS:gmatch("[^|\n]+") do
@@ -171,6 +189,7 @@ end
 M.BODY = {
 	-- (India, owner 18 Dec: married women have almost always had only their husband; women up to 25, 0 to 2; nobody above 5)
 	w01 = 0, w04 = 0, w07 = 0, w17 = 0, w23 = 0, w28 = 0, w52 = 0, w53 = 0, w76 = 0, w85 = 0, w73 = 0, w12 = 1, w38 = 1,
+	w111 = 1, w112 = 2, w113 = 0, w114 = 1, w115 = 0, w116 = 0, w117 = 4, w118 = 3, w119 = 2, w120 = 4, w121 = 4, w122 = 5, w123 = 3, w124 = 3, w125 = 4, w126 = 4,
 	w37 = 5, w50 = 5, w67 = 4, w40 = 4, w60 = 4, w47 = 4, w43 = 4, w46 = 4, w34 = 3, w71 = 3, w72 = 3, w45 = 3, w99 = 3, w29 = 3,
 }
 -- her own sexual confidence: knowing what she likes, regardless of how many men she's known

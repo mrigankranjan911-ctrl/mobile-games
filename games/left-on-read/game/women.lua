@@ -125,13 +125,32 @@ local W = {
 	{ "Rachel", "Lyngdoh", 25, "Khasi", "Chef at a cafe", "Culinary diploma", { "BOLD", "SHY" }, nil, "casual", "long", "single", "C", via = "friends", place = "her cafe kitchen", travel = "Shillong", food = "jadoh" },
 	{ "Riddhi", "Shah", 30, "Gujarati", "Divorce lawyer", "LLB", { "DRIVEN", "WITTY" }, nil, "casual", "casual", "divorced", "C", via = "friends", place = "a friend's dinner party", travel = "Kutch", food = "dhokla and opinions" },
 	{ "Navya", "Reddy", 23, "Telugu", "Air traffic controller", "B.Tech", { "NERDY", "BOLD" }, nil, "long", "long", "single", "B", via = "friends", place = "a friend's game night", travel = "Hyderabad", food = "biryani, obviously" },
+	-- 1.5: daughters. On the app under their first names; who their mother is comes out slowly
+	{ "Anika", "Dixit", 20, "Kanpur, studied in Pune", "Economics student", "BA Economics (pursuing)", { "WITTY", "WILD" }, { "SWEET" }, "casual", "unsure", "single", "A", mother = "w42", joins = "start", place = "the college canteen", travel = "Goa", food = "momos at 2 a.m." },
+	{ "Myra", "Bhalla", 19, "Punjabi, Delhi", "Law student", "BA LLB (pursuing)", { "BOLD", "SEDUCTIVE" }, nil, "casual", "casual", "single", "A", mother = "w94", joins = "start", place = "a rooftop party", travel = "London", food = "sushi, only sushi" },
+	{ "Kiara", "Pandey", 19, "UP, grew up in Noida", "Nursing student", "B.Sc Nursing (pursuing)", { "SWEET", "SHY" }, nil, "long", "long", "single", "A", mother = "w44", joins = "y3", place = "the hostel gate", travel = "Nainital", food = "her mother's aloo paratha" },
+	{ "Zara", "Kapur", 19, "Punjabi, Delhi", "Fashion student", "B.Des (pursuing)", { "WILD", "BOLD" }, nil, "casual", "casual", "single", "A", mother = "w41", joins = "y3", place = "a gallery opening", travel = "Paris", food = "whatever's trending" },
+	{ "Sia", "Rawal", 19, "Punjabi, Delhi", "Hotel management student", "BHM (pursuing)", { "SWEET", "WILD" }, nil, "unsure", "long", "single", "A", mother = "w68", joins = "y3", place = "her parents' restaurant", travel = "Bali", food = "her dad's butter chicken" },
+	{ "Alisha", "Sen", 19, "Bengali, raised in boarding school", "Psychology student", "BA Psychology (pursuing)", { "NERDY", "SHY" }, { "BOLD" }, "unsure", "long", "single", "A", mother = "w91", joins = "y3", place = "a bookshop", travel = "Darjeeling", food = "mishti doi" },
+	-- 1.5: here for a year or two, then home
+	{ "Olivia", "Hart", 27, "British", "British Council programme manager", "MA, King's College London", { "WITTY", "BOLD" }, nil, "casual", "casual", "single", "C", temp = true, place = "a Lodhi Garden walk", travel = "the Cotswolds", food = "a proper roast" },
+	{ "Hannah", "Becker", 26, "German", "Automotive engineer on secondment", "M.Eng, TU Munich", { "NERDY", "DRIVEN" }, nil, "fwb", "casual", "single", "C", temp = true, place = "the Gurgaon brewery", travel = "Bavaria", food = "pretzels and mustard" },
+	{ "Chloe", "Martin", 28, "American", "Fulbright researcher", "PhD candidate, Columbia", { "NERDY", "WITTY" }, nil, "unsure", "long", "single", "C", temp = true, place = "a Hauz Khas bookshop", travel = "Maine", food = "pancakes" },
+	{ "Freya", "Lindqvist", 29, "Swedish", "UN Women programme officer", "MSc, Lund", { "BOLD", "SWEET" }, nil, "long", "casual", "single", "C", temp = true, place = "a lake in the Aravallis", travel = "the Stockholm archipelago", food = "cinnamon buns" },
+	{ "Giulia", "Bianchi", 25, "Italian", "Textile sourcing for a Milan house", "Fashion, Politecnico di Milano", { "SEDUCTIVE", "WILD" }, nil, "casual", "casual", "single", "B", temp = true, place = "a textile market in Chandni Chowk", travel = "Sicily", food = "cacio e pepe" },
+	{ "Valentina", "Ruiz", 27, "Colombian", "Salsa teacher", "Dance, Universidad de Antioquia", { "WILD", "SEDUCTIVE" }, nil, "casual", "fwb", "single", "C", temp = true, place = "a salsa night", travel = "Cartagena", food = "arepas" },
+	{ "Camila", "Torres", 26, "Mexican", "MBA exchange student", "MBA, ITAM", { "DRIVEN", "WITTY" }, nil, "unsure", "casual", "single", "C", temp = true, place = "a campus party", travel = "Oaxaca", food = "tacos al pastor" },
+	{ "Isadora", "Costa", 29, "Brazilian", "Chef at an embassy residence", "Culinary school, Sao Paulo", { "SWEET", "BOLD" }, nil, "long", "long", "single", "C", temp = true, place = "a supper club", travel = "Bahia", food = "feijoada" },
+	{ "Lucia", "Fernandez", 28, "Argentinian", "Spanish teacher", "Letters, Universidad de Buenos Aires", { "WITTY", "SEDUCTIVE" }, nil, "casual", "casual", "single", "C", temp = true, place = "a wine bar", travel = "Patagonia", food = "empanadas" },
+	{ "Mariana", "Vega", 25, "Peruvian", "English teacher, travelling", "BA, PUCP Lima", { "WILD", "SWEET" }, nil, "casual", "unsure", "single", "B", temp = true, place = "a hostel rooftop", travel = "Cusco", food = "ceviche" },
 }
 
 -- heights in inches: most 5'3"-5'7", a few petite, the leggy ones 5'8"+, two rare 5'11"
 local H = { 62, 68, 66, 61, 67, 62, 63, 64, 66, 64,   62, 65, 69, 63, 68, 63, 63, 71, 61, 65,
 	66, 65, 64, 66, 70, 64, 68, 61, 65, 67,   64, 68, 66, 65, 69, 62, 67, 64, 64, 65,   67, 63, 66, 62, 65, 68, 71, 64, 63, 70,
 	64, 62, 65, 67, 63,   63, 66, 67, 62, 68, 64, 65, 66, 64, 69,   64, 70, 66, 63, 62, 65, 68, 64, 67, 63,
-	64, 65, 66, 62, 68, 64, 65, 63, 67, 64, 65, 66, 64, 66, 69,   65, 66, 63, 67, 65, 64, 63, 62, 66, 64, 63, 62, 64,   61, 64, 66, 65, 62, 64, 63 }
+	64, 65, 66, 62, 68, 64, 65, 63, 67, 64, 65, 66, 64, 66, 69,   65, 66, 63, 67, 65, 64, 63, 62, 66, 64, 63, 62, 64,   61, 64, 66, 65, 62, 64, 63,
+	64, 66, 62, 67, 63, 65,   67, 69, 66, 70, 65, 64, 63, 66, 65, 62 }
 
 M.list = {}
 for i, w in ipairs(W) do
@@ -140,6 +159,7 @@ for i, w in ipairs(W) do
 		id = id, n = i, first = w[1], last = w[2], age = w[3], from = w[4], work = w[5], edu = w[6],
 		traits = w[7], shows = w[8], says = w[9], wants = w[10], status = w[11], group = w[12],
 		sugar = w.sugar or false, via = w.via, app = w.app, place = w.place, travel = w.travel, food = w.food, height = H[i],
+		mother = w.mother, joins = w.joins, temp = w.temp,
 	}
 end
 M.by_id = {}

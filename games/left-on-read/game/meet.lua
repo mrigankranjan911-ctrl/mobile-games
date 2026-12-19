@@ -88,14 +88,23 @@ function M.season(s)
 	end
 	if into >= 6 and not spoken_for and not M.rishta_running(s) then
 		local age = p.age
-		local odds = 0.25 + clamp((age - 26) * 0.04, 0, 0.3)
+		-- (1.5, owner) the rishta years: peak at 27-33, about one every two seasons, thinning to about one a year at 40
+		local odds = age < 24 and 0.08 or (age <= 26 and 0.25 or (age <= 33 and 0.5 or (age <= 36 and 0.35 or (age <= 39 and 0.25 or (age <= 44 and 0.17 or 0.1)))))
 		if chance(odds) then
-			local c = {}
+			local c, c2 = {}, {}
 			for _, w in ipairs(W.list) do
 				local h = love.h(w.id)
-				if w.via == "rishta" and W.has_photos(w) and not h.rishta_done and h.stage ~= "gone" then table.insert(c, w) end
+				local a = love.age(w)
+				-- she's younger than you, your age, or at most a year older; 22 or over
+				local fits = a >= 22 and a <= age + 1 and W.has_photos(w) and not h.rishta_done and h.stage ~= "gone"
+				if fits and w.via == "rishta" then table.insert(c, w)
+				-- families also find women from the wider world: single, Indian, wanting marriage, and not someone you know
+				elseif fits and w.status == "single" and not love.ST.foreign(w) and (w.wants == "marriage" or w.wants == "long") and h.stage == "pool" and (h.exch or 0) == 0 and not w.mother then
+					table.insert(c2, w)
+				end
 			end
-			if #c > 0 then queue(pick(c).id, "rishta", "biodata") end
+			local pool = (#c > 0 and (#c2 == 0 or chance(0.65))) and c or c2
+			if #pool > 0 then queue(pick(pool).id, "rishta", "biodata") end
 		end
 	end
 	-- office gossip about the colleagues you're seeing

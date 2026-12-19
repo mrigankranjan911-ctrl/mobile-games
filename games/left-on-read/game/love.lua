@@ -215,6 +215,7 @@ function M.top() return st().deck[1] end
 -- swipe right (true) or left (false) on the top card
 function M.swipe(right)
 	local s = st()
+	if s.app_paused then return end
 	local id = table.remove(s.deck, 1)
 	if not id then return end
 	s.swipes = s.swipes - 1
@@ -1093,7 +1094,7 @@ function M.leaving_in(id)
 	if h.leave_at then best = h.leave_at - now end
 	local arc = M.ARCS[id]
 	if arc and arc.off then
-		local now0 = now - (s.arc0 or 0)
+		local now0 = now - (s.arc0 or 0) - (s.pause_n or 0)
 		for i, b in ipairs(arc.beats) do
 			if b.leave and not (h.arc_done and h.arc_done[tostring(i)]) then
 				local due = b.at + (b.at >= arc.first and arc.off or 0) - now0
@@ -1117,6 +1118,131 @@ function M.watch_season(s)
 					table.insert(out, "Heads up: " .. w.first .. ", who you've been watching, leaves the game in " .. n .. (n == 1 and " season" or " seasons") .. ". If you want a chance, it's now.")
 				end
 			end
+		end
+	end
+	return out
+end
+
+------------------------------------------------------------------ the two kinds of friends with benefits (1.5, owner)
+-- low: she's chosen this, knows you're not the one, discreet, never makes a fuss
+-- high: she thinks she can tame you. Good for 3-4 seasons, then she drifts away or settles into low
+-- and either kind may find someone: keep seeing you on the quiet, or a clean break and back later, married
+function M.fwb_season(s)
+	local out = {}
+	for _, w in ipairs(W.list) do
+		local h = s.her[w.id]
+		if (h.stage == "dating" or h.stage == "exclusive") and M.rel(h) == "fwb" then
+			h.fwb_mode = h.fwb_mode or ((SERIOUS[w.wants] and not M.light(w)) and "high" or "low")
+			if h.fwb_mode == "high" and not h.tame_until then h.tame_until = sim.sidx() + rnd(3, 4) end
+			if h.fwb_mode == "high" and sim.sidx() >= h.tame_until then
+				-- she can't tame you: she settles into what this is, or drifts
+				if chance(0.3 + (h.pull or 0) / 200) then
+					h.fwb_mode, h.tame_until, h.fuse = "low", nil, 0
+					note(h, "She's stopped hoping you'll change. She's made her peace with what this is.")
+					table.insert(out, w.first .. " has stopped asking for more. It's simpler now, and somehow quieter.")
+				else
+					h.why = "She realised you'd never be more than this. She drifted away."
+					M.exit(h, sim.sidx() + rnd(4, 8))
+					if h.stage == "gone" and chance(0.5) then h.walk_back = "curious" end
+					table.insert(out, w.first .. " has drifted away. No fight. She just stopped replying as fast, then at all.")
+					sim.log(w.first .. ": " .. h.why)
+				end
+			elseif not h.other_man and not w.temp and M.age(w) >= 24 and w.status ~= "married" and (SERIOUS[w.wants] or M.age(w) >= 27) and chance(0.06) then
+				-- someone else comes along: a rishta, a man from the app
+				if h.fwb_mode == "low" and (h.pull or 0) >= 45 and chance(0.55) then
+					h.other_man = sim.sidx() + 3
+					note(h, "She's engaged to someone her family found. She's still seeing you.")
+					table.insert(out, w.first .. " got engaged. To someone else. \"Nothing changes between us,\" she says. \"Just be careful.\"")
+				else
+					h.why = "She's getting married. She made a clean break."
+					h.stage, h.back = "gone", sim.sidx() + rnd(3, 4)
+					h.walk_back = chance(0.6) and "married" or nil
+					table.insert(out, w.first .. " is getting married. \"I can't do this and that. I'm sorry.\" A clean break.")
+					sim.log(w.first .. ": " .. h.why)
+				end
+			end
+			if h.other_man and sim.sidx() >= h.other_man and w.status ~= "married" then
+				M.change_profile(w, h, { status = "married", wants = "discreet", says = "discreet" })
+				h.other_man = nil
+				table.insert(out, w.first .. " got married this season. She messaged you from the reception.")
+			end
+		end
+	end
+	return out
+end
+
+------------------------------------------------------------------ mothers and daughters (1.5)
+function M.daughter_of(id) for _, w in ipairs(W.list) do if w.mother == id then return w end end end
+function M.mother_of(id) local w = W.by_id[id]; return w and w.mother and W.by_id[w.mother] end
+local function involved(h) return h and (h.stage == "dating" or h.stage == "exclusive" or (h.nights or 0) > 0) end
+-- what you know about her family: nothing, a hint, or the name
+function M.family_line(id)
+	local w, h = W.by_id[id], M.h(id)
+	local mom, dau = M.mother_of(id), M.daughter_of(id)
+	if mom then
+		if h.fam_known then return "Her mother", mom.first end
+		if (h.talks or 0) >= 2 then return "Her mother", ("a " .. mom.work:lower() .. ", " .. mom.from) end
+	elseif dau and (M.h(dau.id).late == nil or M.visible(dau) or M.h(dau.id).stage ~= "pool") then
+		if h.fam_known then return "Her daughter", dau.first end
+		if (h.talks or 0) >= 3 then return "Her daughter", (dau.age .. ", studying in Delhi") end
+	end
+	return nil
+end
+local function reveal_family(a, b, why)
+	local ha, hb = M.h(a.id), M.h(b.id)
+	ha.fam_known, hb.fam_known = true, true
+	note(ha, why); note(hb, why)
+end
+function M.family_season(s)
+	local out = {}
+	for _, d in ipairs(W.list) do
+		if d.mother then
+			local m = W.by_id[d.mother]
+			local hd, hm = s.her[d.id], s.her[m.id]
+			-- enough long talks and you work it out yourself
+			if not hd.fam_known and ((hd.talks or 0) >= 4 or (hm.talks or 0) >= 5) and (hm.stage ~= "pool" or (hm.exch or 0) > 0) and (hd.stage ~= "pool" or (hd.exch or 0) > 0) then
+				reveal_family(d, m, d.first .. " is " .. m.first .. "'s daughter.")
+				table.insert(out, "It clicks: " .. d.first .. " is " .. m.first .. "'s daughter.")
+			end
+			-- seeing both, sooner or later one of them finds out
+			if involved(hd) and involved(hm) and not hd.fam_caught and chance(0.25) then
+				hd.fam_caught, hm.fam_caught = true, true
+				reveal_family(d, m, "She knows about you and her " .. "family.")
+				hm.affection = clamp(hm.affection - 25, 0, 100)
+				hd.affection = clamp(hd.affection - 15, 0, 100)
+				sim.gain("stress", 12); sim.gain("rep", -4)
+				table.insert(out, m.first .. " saw " .. d.first .. "'s phone. Your photo. They both know now: the mother and the daughter. Nobody is speaking to anybody.")
+			end
+		end
+	end
+	return out
+end
+
+------------------------------------------------------------------ pausing the app (1.5)
+function M.paused() return st().app_paused == true end
+function M.set_paused(on) st().app_paused = on or nil end
+-- each season the app is paused, the app's world waits: arrivals, visitors leaving, matches drifting
+function M.pause_season(s)
+	if not s.app_paused then return end
+	local now = sim.sidx()
+	for _, w in ipairs(W.list) do
+		local h = s.her[w.id]
+		if h.arrive and h.arrive > now then h.arrive = h.arrive + 1 end
+		if h.leave_at and h.stage == "pool" then h.leave_at = h.leave_at + 1 end
+		if h.trip_plan then h.trip_plan.s = h.trip_plan.s + 1 end
+	end
+	s.pause_n = (s.pause_n or 0) + 1
+end
+-- visitors leave on schedule, whatever you are to them
+function M.temp_season(s)
+	local out = {}
+	for _, w in ipairs(W.list) do
+		local h = s.her[w.id]
+		if w.temp and h.leave_at and sim.sidx() >= h.leave_at and h.stage ~= "gone" then
+			local contact = h.stage ~= "pool" or (h.exch or 0) > 0
+			h.stage, h.why, h.back = "gone", h.leave_why, 999
+			h.leave_at = nil
+			if contact then table.insert(out, w.first .. " has gone home. " .. (involved(h) and "She cried at the airport. So did you, a little." or "She sent a goodbye message from the gate.")) end
 		end
 	end
 	return out
@@ -1219,6 +1345,7 @@ end
 local function voice(w) return w.traits[1] end
 local function with_her(h) h.dates_season = (h.dates_season or 0) + 1 end
 local function light(w) return LIGHT[w.wants] or w.wants == "unsure" end
+M.light = light
 
 -- protection (0.4.0): who insists on it, and the odds without it
 -- (1.4.1) unmarried Indian women: having a child outside marriage is a crisis, so they're careful
@@ -1924,8 +2051,13 @@ function M.define_inner(id, what)
 		h.rel = "casual"; h.stage = "dating"
 		return true, L.DEFINE.casual_yes
 	elseif what == "fwb" then
-		if light(w) or (w.sugar and s.player.money > 2000000) then h.rel = "fwb"; h.stage = "dating"; return true, L.DEFINE.fwb_yes end
-		if (h.pull or 0) >= 50 then h.rel = "fwb"; h.stage = "dating"; return true, "\"This isn't what I wanted.\" She sighs. \"But I can't stay away from you either. Fine.\"" end
+		if light(w) or (w.sugar and s.player.money > 2000000) then h.rel = "fwb"; h.stage = "dating"; h.fwb_mode = "low"; return true, L.DEFINE.fwb_yes end
+		if (h.pull or 0) >= 50 then
+			h.rel = "fwb"; h.stage = "dating"
+			-- (1.5) she believes she can tame you
+			h.fwb_mode, h.tame_until = "high", sim.sidx() + rnd(3, 4)
+			return true, "\"This isn't what I wanted.\" She sighs. \"But I can't stay away from you either. Fine.\" Something in her face says: for now."
+		end
 		hurt(w, h, 15, "You offered her less than she wanted. She left.")
 		return false, L.DEFINE.fwb_hurt
 	elseif what == "exclusive" then
@@ -2112,6 +2244,10 @@ function M.season_end(s)
 	for _, l in ipairs(M.plan_trips(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.his_window(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.watch_season(s)) do table.insert(out, l) end
+	for _, l in ipairs(M.family_season(s)) do table.insert(out, l) end
+	for _, l in ipairs(M.temp_season(s)) do table.insert(out, l) end
+	for _, l in ipairs(M.fwb_season(s)) do table.insert(out, l) end
+	M.pause_season(s)
 	if M.on_meet_season then for _, l in ipairs(M.on_meet_season(s) or {}) do table.insert(out, l) end end
 	return out
 end
@@ -2122,7 +2258,8 @@ function M.caught(s)
 	local seeing = {}
 	for _, w in ipairs(W.list) do
 		local h = s.her[w.id]
-		if h.stage == "dating" or h.stage == "exclusive" then table.insert(seeing, w) end
+		-- (1.5) a low-key friend with benefits keeps it to herself: she doesn't count, and she won't tell
+		if (h.stage == "dating" or h.stage == "exclusive") and h.fwb_mode ~= "low" then table.insert(seeing, w) end
 	end
 	if #seeing < 2 then return out end
 	local chaos = ({ 0.6, 1, 1.5 })[s.chaos or 2] * (sim.trait("casanova") and 0.5 or 1)
@@ -2185,7 +2322,7 @@ function M.season_start(s)
 				if h.stage == "dating" then M.notify(w, "Crazy month at work, sorry if I'm slow.") end
 			end
 			if h.stage == "matched" and h.interest < 40 and chance(0.08 * chaos) then
-				M.unmatch(w, "She started seeing someone else and unmatched you.")
+				if not s.app_paused then M.unmatch(w, "She started seeing someone else and unmatched you.") end
 			elseif h.stage == "dating" and not M.ARCS[w.id] and not M.early() and not h.leave_at and chance(0.02 * chaos) then
 				-- decided now, happens in three seasons (1.4): so it can be seen coming
 				h.leave_at, h.leave_why = sim.sidx() + 3, "She got a job in Bangalore and moved."
@@ -2198,6 +2335,19 @@ function M.season_start(s)
 				M.notify(w, h.why)
 				sim.log(w.first .. ": " .. h.why)
 			end
+		elseif h.stage == "gone" and (h.back or 0) <= sim.sidx() and h.walk_back then
+			-- (1.5) she walks back in: married now, or just curious
+			local wb = h.walk_back
+			h.walk_back = nil
+			if wb == "married" then M.change_profile(w, h, { status = "married", wants = "discreet", says = "discreet" }) end
+			h.stage, h.matched, h.turn = "matched", true, "me"
+			h.affection = math.max(h.affection or 0, 60)
+			h.msgs = h.msgs or {}
+			local line = wb == "married" and "I'm married now. I know. I still think about you. Can we be careful?" or "Hey stranger. I wasn't going to message. I'm messaging."
+			table.insert(h.msgs, { f = "her", t = line })
+			h.hook = { topic = "open", text = line }
+			note(h, wb == "married" and "She came back, married, wanting it discreet." or "She drifted away, then came back.")
+			M.notify(w, line)
 		elseif h.stage == "gone" and (h.back or 0) <= sim.sidx() then
 			-- she's back on the app, a little changed
 			h.stage = "pool"
@@ -2366,7 +2516,7 @@ function M.on_load(s)
 		if not s.her[w.id] then M.init_her(s, w) end
 		local h = s.her[w.id]
 		-- 0.8.4: before year 3, only cheating takes a woman out of the game
-		if h.stage == "gone" and M.early() and not cheated(h) and not h.ask then M.exit(h, h.back or sim.sidx() + 2) end
+		if h.stage == "gone" and M.early() and not cheated(h) and not h.ask and not h.walk_back then M.exit(h, h.back or sim.sidx() + 2) end
 		if h.met_year == nil and h.stage ~= "pool" then h.met_year = s.start_year end
 		if h.ov then apply_ov(w, h) end
 	end
@@ -2438,7 +2588,7 @@ end
 
 -- her clock ticks: called at the start of each season
 function M.run_arcs(s)
-	local now0 = sim.sidx() - (s.arc0 or 0)
+	local now0 = sim.sidx() - (s.arc0 or 0) - (s.pause_n or 0)
 	for id, arc in pairs(ARCS) do
 		if not arc.off then
 			local first = 99
@@ -2507,7 +2657,13 @@ function M.run_arcs(s)
 	-- the women who joined later arrive once their photos are in, a few at a time
 	for _, w in ipairs(W.list) do
 		local h = s.her[w.id]
-		if h.late and W.has_photos(w) and not h.arrive then h.arrive = sim.sidx() + rnd(0, 12) end
+		if h.late and W.has_photos(w) and not h.arrive then
+			-- (1.5) a daughter on the app from the start, or one who joins in year 3; a visitor any time, here a year or two
+			if w.joins == "start" then h.arrive = sim.sidx()
+			elseif w.joins == "y3" then h.arrive = math.max(sim.sidx(), (s.arc0 or 0) + 12 + rnd(0, 2))
+			else h.arrive = sim.sidx() + rnd(0, 12) end
+			if w.temp then h.leave_at, h.leave_why = h.arrive + rnd(6, 12), "Her time in India was up. She flew home." end
+		end
 		if h.arrive and h.arrive == sim.sidx() then h.badge, h.badge_until = "New on the app", sim.sidx() + 4 end
 	end
 end
@@ -2726,7 +2882,7 @@ function M.bond_season(s)
 			end
 			-- the fuse: she wants more than you're giving
 			local eff = h.title and BO.TITLES[h.title] and BO.TITLES[h.title].effect
-			if short_of(w, h) and not h.ask and w.status ~= "married" then
+			if short_of(w, h) and not h.ask and w.status ~= "married" and M.rel(h) ~= "fwb" then
 				local rate = math.max(3, 12 - (h.pull or 0) / 8)
 				if eff == "fuse_fast" then rate = rate * 1.5 elseif eff == "fuse_slow" then rate = rate * 0.5 end
 				h.fuse = (h.fuse or 0) + rate

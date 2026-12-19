@@ -155,6 +155,9 @@ def main(paths):
     if missing:
         print("not complete yet:", " ".join(missing))
     print("check the cuts: /tmp/lor_import_check.jpg")
+    # (1.5) refresh the small copies used by lists and tiles
+    import subprocess
+    subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "make_thumbs.py"), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))])
 
 
 if __name__ == "__main__":
