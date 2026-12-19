@@ -6,6 +6,8 @@ local P = require("game.prompts")
 local L = require("game.lines")
 local RG = require("game.regard")
 local DS = require("game.dossier")
+local WEB = require("game.web")
+local LIFE = require("game.lifeev")
 require("game.startup")            -- (1.7) registers the company season with sim
 local M = {}
 
@@ -192,6 +194,8 @@ function M.attraction(w)
 	end
 	-- stress shows
 	if p.stress >= 70 then a = a - 4 end
+	-- (1.8) what her people have told her about you
+	a = a + WEB.attraction(h)
 	return a
 end
 
@@ -808,7 +812,7 @@ end
 function M.finish_date(date)
 	local s, w, h = st(), W.by_id[date.id], M.h(date.id)
 	local p = s.player
-	local sc = date.score + (p.stats.looks - 50) / 8 + (p.stats.charisma - 50) / 8 + (h.interest - 50) / 20 + rnd(-5, 5)
+	local sc = date.score + LIFE.date_mod(h) + (p.stats.looks - 50) / 8 + (p.stats.charisma - 50) / 8 + (h.interest - 50) / 20 + rnd(-5, 5)
 	if p.stress >= 70 then sc = sc - 4 end
 	local res = sc >= 16 and "great" or (sc >= 8 and "good" or (sc >= 1 and "meh" or "bad"))
 	local aff = ({ great = 18, good = 10, meh = 2, bad = -12 })[res]
@@ -909,6 +913,8 @@ M.RG = RG
 RG.bind(M)
 M.DS = DS
 DS.bind(M)
+M.WEB, M.LIFE = WEB, LIFE
+WEB.bind(M); LIFE.bind(M)
 function M.role(w, h)
 	if h.her_nick and VO.BY_NAME[h.her_nick] then return VO.BY_NAME[h.her_nick] end
 	if h.adopt_role then return h.adopt_role end
@@ -1803,6 +1809,11 @@ function M.answer_invite(id, yes, protect, loc)
 	if inv then RG.answered(h, "inv") end
 	h.inv = nil
 	if not inv then return false, "" end
+	-- (1.8) her life asked something of you
+	if inv.k == "plusone" then return LIFE.plusone(id, yes) end
+	if inv.life and LIFE.BY[inv.life] and LIFE.BY[inv.life].support then
+		h.affection = clamp(h.affection + (yes and 4 or -4), 0, 100)
+	end
 	if not yes then
 		local by = 3
 		if inv.k == "talk" and (W.has(w, "SHY") or W.has(w, "SWEET")) then by = 5 end
@@ -2272,6 +2283,8 @@ function M.season_end(s)
 	for _, l in ipairs(STYLE.season(s.player)) do table.insert(out, l) end
 	for _, l in ipairs(M.bond_season(s)) do table.insert(out, l) end
 	for _, l in ipairs(RG.season(s)) do table.insert(out, l) end
+	for _, l in ipairs(WEB.season(s)) do table.insert(out, l) end       -- (1.8) her people
+	for _, l in ipairs(LIFE.season(s)) do table.insert(out, l) end      -- (1.8) her life
 	for _, l in ipairs(M.plan_trips(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.his_window(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.watch_season(s)) do table.insert(out, l) end
@@ -3026,5 +3039,20 @@ sim.on_tick = function(s) M.tick(s); M.invites(s) end
 sim.on_load = function(s) M.on_load(s) end
 sim.on_season = function(s) return M.season_end(s) end
 sim.on_new_season = function(s) M.season_start(s) end
+
+------------------------------------------------------------------ (1.8) her people show up in talks, with her friends and her family
+do
+	local talk, friends, family = M.deep_talk, M.meet_friends, M.meet_family
+	local function with(f, extra)
+		return function(id)
+			local ok, t = f(id)
+			if ok then local x = extra(id); if x then t = (t or "") .. "\n\n" .. x end end
+			return ok, t
+		end
+	end
+	M.deep_talk = with(talk, function(id) return WEB.on_talk(id) end)
+	M.meet_friends = with(friends, function(id) return WEB.on_meet(id, "friends") end)
+	M.meet_family = with(family, function(id) return WEB.on_meet(id, "family") end)
+end
 
 return M

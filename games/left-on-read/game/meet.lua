@@ -245,6 +245,8 @@ function M.next_meet()
 				return "Polite smile, back to her desk. Awkward."
 			end },
 			{ "Leave it", nil } } }
+	elseif m.how == "tie" then
+		return love.WEB.setup_popup(m, M.connect)
 	elseif m.how == "friends" then
 		local friend = pick(FRIENDS)
 		return { title = who, text = friend .. " says you should meet " .. w.first .. ", a " .. w.work:lower() .. ". \"Trust me on this one.\"", photo = { m.id, "p1" }, buttons = {

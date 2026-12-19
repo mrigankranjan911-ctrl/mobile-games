@@ -167,6 +167,20 @@ do
 	for pg = 1, 6 do ui.scrolls["me"] = { page = pg }; app.go("me"); shot("me_17_" .. pg) end
 	SU.close(0)
 end
+-- 9f. 1.8: her people, her mood, the plus-one card, a setup popup
+do
+	local WEB, LIFE = love.WEB, love.LIFE
+	WEB.build(st)
+	local ph = love.h("w22"); ph.stage, ph.affection, ph.dates, ph.id = "dating", 80, 4, "w22"
+	for b, t in pairs(WEB.ties("w22")) do t.known = true; WEB.tie(b, "w22").known = true end
+	ph.lmood = { id = "worried", till = sim.sidx() + 1 }
+	ph.inv = { k = "plusone", t = LIFE.BY.wedding.text, life = "wedding" }
+	for off = 0, 900, 300 do ui.vscrolls["her_w22"] = { off = off }; app.go("her", { id = "w22" }); shot("web_" .. off) end
+	ph.inv = nil
+	local b1 = next(WEB.ties("w22"))
+	st.meets = { { id = b1, how = "tie", by = "w22", kind = WEB.tie("w22", b1).kind } }
+	app.go("life"); app.after(); shot("pop_setup"); closeall(); st.meets = {}
+end
 -- 10. every woman: her page (top and lower) and her profile
 for _, w in ipairs(W.list) do
 	local wh = love.h(w.id)

@@ -428,7 +428,13 @@ app.screens.her = function(args)
 		+ (knows_past0 and 1 or 0) + ((h.nights or 0) >= 2 and 1 or 0)
 		+ ((function() local a, b, c = love.kids_with(id); return (a + b + c > 0) and 1 or 0 end)())
 		+ (love.family_line(id) and 1 or 0)
-	ui.card(24, y, 672, 32 + frows * 36)
+		+ (love.LIFE.mood(h) and 1 or 0)
+	-- (1.8) her people, wrapped under the facts
+	local people, unknown = love.WEB.known_line(id)
+	local ptext = people and (people .. (unknown > 0 and (" · " .. unknown .. " more you haven't met") or "")) or ((unknown or 0) > 0 and (unknown .. " people in her life you haven't heard about yet") or nil)
+	local pth = ptext and ui.text_height(ptext, 624, F.small) or 0
+	local pextra = ptext and (pth + 44) or 0
+	ui.card(24, y, 672, 32 + frows * 36 + pextra)
 	local yy = y + 18
 	yy = app.kv("Age · height", love.age(w) .. " · " .. D.height(w.height), yy, nil, 48, 624)
 	yy = app.kv("Where you are", love.stage_name(h), yy, C.violet, 48, 624)
@@ -455,8 +461,13 @@ app.screens.her = function(args)
 		yy = app.kv("Babies with you", table.concat(parts, " "), yy, C.love, 48, 624)
 	end
 	if w.status == "married" and h.hub and h.stage ~= "pool" then yy = app.kv("Her husband", love.husband_home(w, h) and "Home this week" or "Away this week", yy, love.husband_home(w, h) and C.bad or C.good, 48, 624) end
+	do local mid, md = love.LIFE.mood(h); if md then yy = app.kv("This season", md.name, yy, md.good and C.good or (md.bad and C.bad or C.gold), 48, 624) end end
 	yy = app.kv("Dates", tostring(h.dates), yy, nil, 48, 624)
-	y = y + 48 + frows * 36
+	if ptext then
+		ui.text("Her people", 48, yy + 4, 624, { font = F.tiny, color = C.dim })
+		ui.text(ptext, 48, yy + 34, 624, { font = F.small, color = people and C.text or C.faint })
+	end
+	y = y + 48 + frows * 36 + pextra
 	-- (1.6) how she really sees you: what she shows, what she's settled for, her verdict, and how she rates you
 	if h.stage == "dating" or h.stage == "exclusive" then
 		local RG = love.RG
@@ -626,15 +637,15 @@ app.screens.her = function(args)
 	-- she's reached out
 	if h.inv and love.together(id) then
 		local k = h.inv.k
-		local yes = ({ come = "Go over", gift = "Pick a gift", talk = "Call her", date = "Plan it" })[k]
-		local no = ({ come = "Not tonight", gift = "Ignore it", talk = "Not tonight", date = "Not this week" })[k]
+		local yes = ({ come = "Go over", gift = "Pick a gift", talk = "Call her", date = "Plan it", plusone = "Go (" .. sim.money(love.LIFE.PLUSONE_COST) .. " gift)" })[k]
+		local no = ({ come = "Not tonight", gift = "Ignore it", talk = "Not tonight", date = "Not this week", plusone = "Can't make it" })[k]
 		ask_card(w.first .. " messaged:", h.inv.t, {
 			{ yes, function()
 				if k == "come" then
 					app.night_then(id, function(pr, loc) local ok, t, u = love.answer_invite(id, true, pr, loc); result(ok, t, u, ok and "Tonight" or "Not tonight") end)
 				elseif k == "gift" then love.answer_invite(id, true); app.go("gift", { id = id })
 				elseif k == "date" then love.answer_invite(id, true); app.go("date_pick", { id = id, back = "her" })
-				else local ok, t = love.answer_invite(id, true); result(ok, t, nil, "A long talk") end
+				else local ok, t = love.answer_invite(id, true); result(ok, t, nil, k == "plusone" and "The wedding" or "A long talk") end
 			end },
 			{ no, function() local ok, t = love.answer_invite(id, false); result(ok, t, nil, w.first) end },
 		})
