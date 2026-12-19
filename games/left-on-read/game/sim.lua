@@ -347,10 +347,11 @@ function M.appraisal(off_year)
 	local sum, n = 0, 0
 	for _, r in ipairs(p.ratings) do sum = sum + r; n = n + 1 end
 	local avg = n > 0 and sum / n or 3
+	local boost = p.boss_boost; p.boss_boost = nil       -- (1.6) a boss lady who put a word in for you
 	if off_year and avg < 3.6 then return { "Review: not strong enough for a promotion yet." } end
 	if avg >= 3.6 and p.tenure >= ((M.trait("workaholic") and p.rung < 8) and 4 or 5) and p.rung < 10 then
 		local s = p.stats
-		local pchance = 0.3 + (avg - 3.6) * 0.45 + (p.ambition == "top" and 0.08 or 0) + (s.intel + s.charisma + s.looks - 150) / 400 + (s.rep - 50) / 300
+		local pchance = (boost and 0.1 or 0) + 0.3 + (avg - 3.6) * 0.45 + (p.ambition == "top" and 0.08 or 0) + (s.intel + s.charisma + s.looks - 150) / 400 + (s.rep - 50) / 300
 		if math.random() < clamp(pchance, 0.1, 0.9) then
 			p.rung = p.rung + 1
 			p.tenure = 0

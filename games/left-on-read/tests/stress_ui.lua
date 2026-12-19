@@ -136,6 +136,18 @@ dh.fam_known, mh2.fam_known = true, true
 for off = 0, 800, 400 do ui.vscrolls["her_w42"] = { off = off }; app.go("her", { id = "w42" }); shot("family_named_" .. off) end
 local fh = love.h("w20"); fh.stage, fh.rel, fh.fwb_mode, fh.tame_until = "dating", "fwb", "high", sim.sidx() + 3
 ui.vscrolls["her_w20"] = { off = 0 }; app.go("her", { id = "w20" }); shot("fwb_high")
+-- 9d. 1.6: how she sees you, at every level of knowing, and the naming popup with all 11 names
+do
+	local qh = love.h("w33")
+	qh.stage, qh.rel, qh.affection, qh.pull, qh.dates, qh.good, qh.her_nick = "dating", "fwb", 84, 60, 5, 5, "my queen"
+	qh.prov, qh.cons, qh.cons_n, qh.id = 34, 41, 5, "w33"
+	for _, rd in ipairs({ 0, 30, 60, 90 }) do
+		qh.rd = rd
+		for off = 600, 1400, 400 do ui.vscrolls["her_w33"] = { off = off }; app.go("her", { id = "w33" }); shot("regard_" .. rd .. "_" .. off) end
+	end
+	qh.name_next = 0
+	ui.vscrolls["her_w33"] = { off = 1800 }; app.go("her", { id = "w33" })
+end
 -- 10. every woman: her page (top and lower) and her profile
 for _, w in ipairs(W.list) do
 	local wh = love.h(w.id)

@@ -294,10 +294,92 @@ M.ROLES = {
 			"\"Good morning, jaan. I hope your day is half as good as you.\"",
 		},
 	},
+	queen = {
+		you = "darling",
+		night_raw = {
+			"\"Kneel, darling. Your queen wants nothing between you and her tonight.\"",
+			"\"Worship me properly. All of me.\"",
+			"\"Tell me I'm the most beautiful woman you've ever touched. Then prove it.\"",
+			"\"A queen doesn't ask twice, darling. Come here.\"",
+			"\"Tonight you serve, and I decide. That's the deal.\"",
+		},
+		night_safe = {
+			"\"Slowly, darling. A queen is never rushed.\"",
+			"\"Look at me like that again. Just like that.\"",
+			"\"Every inch of me, darling. Don't you dare skip any.\"",
+			"\"You may touch. Gently, at first.\"",
+			"\"I dressed for you. Tell me how I look before you undress me.\"",
+		},
+		at = {
+			hotel = { "\"The suite, the view, the champagne. This is how a queen is treated.\"", "\"Rose petals? Darling. You've learned.\"", "\"Run me a bath. Then wait for me, on your knees.\"", "\"Nobody's ever booked the best room for me. Now come and earn it.\"" },
+			mine = { "\"Your little flat, darling. I'll allow it. This once.\"", "\"Candles? For me? Good. You may continue.\"", "\"Your queen has come to visit. Make it worth her drive.\"", "\"I've decided I like your bed. Don't let it go to your head.\"" },
+			hers = { "\"My palace, my rules. Shoes off, darling.\"", "\"I chose these sheets for tonight. Tell me you noticed.\"", "\"In my home, you wait to be invited. You're invited.\"", "\"Pour me a glass. Then pour all of yourself into me.\"" },
+		},
+		date = {
+			"\"Tell me I'm the most beautiful woman in this room. Louder.\"",
+			"\"Everyone's looking at me, darling. Good. Let them.\"",
+			"\"You chose well tonight. A queen notices.\"",
+			"\"Hold my chair. Hold my hand. Hold my attention.\"",
+			"\"Compliment me, darling. You're running behind.\"",
+		},
+		date_at = {
+			fine = { "\"Champagne. Not prosecco, darling. I'll know.\"", "\"They gave us the best table. They know who I am.\"", "\"Order for me. Impress me.\"", "\"This is the right restaurant for a woman like me. Well done.\"" },
+			getaway = { "\"A whole weekend of being adored. I could get used to this.\"", "\"Breakfast in bed, darling. Then the spa. Then you.\"", "\"Look at this view. Now tell me it's not as beautiful as me.\"", "\"Two days of you worshipping me. Perfect.\"" },
+			cheap = { "\"Street food? For your queen? ...Fine. It's actually delicious. Don't tell anyone.\"", "\"Hold my dupatta while I eat, darling.\"", "\"You make even a chaat cart feel like a palace.\"", "\"Feed me the first one. I don't do messy.\"" },
+		},
+		call = {
+			"\"Darling. Tell me something beautiful about me. I'll wait.\"",
+			"\"Three men complimented me today. None of them did it like you.\"",
+			"\"I bought a new dress. You'll have to see it to believe it.\"",
+			"\"I'm bored. Adore me.\"",
+			"\"Did you miss me today, darling? Prove it.\"",
+		},
+	},
+	yaar = {
+		you = "yaar",
+		night_raw = {
+			"\"Yaar, don't make it weird. Just come here.\"",
+			"\"Same as always? Same as always.\"",
+			"\"No feelings, no drama, nothing in the way. Best deal in Delhi.\"",
+			"\"You know exactly what I like. That's why it's you.\"",
+			"\"Come on, yaar. I've had a week.\"",
+		},
+		night_safe = {
+			"\"Drawer, yaar. Left side. You know where.\"",
+			"\"Friends who look out for each other. Come here.\"",
+			"\"You're the only one I don't have to explain anything to.\"",
+			"\"After this, we're ordering momos. Non-negotiable.\"",
+			"\"Easy, comfortable, no questions. Why can't everything be like this?\"",
+		},
+		at = {
+			mine = { "\"Your place, yaar. Your sofa, your Netflix, your everything.\"", "\"I'm stealing your hoodie again. Don't argue.\"", "\"Same couch, same us. Love it.\"", "\"Your flat smells like Maggi and you. Weirdly, that works.\"" },
+			hers = { "\"My flatmate's out. You've got till midnight, yaar.\"", "\"Kick your shoes off. You live here half the time anyway.\"", "\"I made too much dal again. Stay.\"", "\"Lock the door. She comes back early on Thursdays.\"" },
+			risky = { "\"If anyone asks, we were watching a movie.\"", "\"I've got your alibi, yaar. I always do.\"", "\"Quick. And quiet. And then we've never met.\"", "\"Best friends cover for each other. Remember that.\"" },
+		},
+		date = {
+			"\"Is this a date or just dinner? Doesn't matter, yaar. You're paying.\"",
+			"\"Tell me everything. Who are you seeing? I won't be jealous. Promise.\"",
+			"\"You're my favourite person to do nothing with.\"",
+			"\"Split the bill? Fine, next time.\"",
+			"\"Do you know how rare this is? No pressure, no games. Just us.\"",
+		},
+		date_at = {
+			cheap = { "\"Two plates of chole bhature and your secrets. Go.\"", "\"This is our place, yaar. Nobody fancy ever comes here.\"", "\"Extra butter. Extra everything. We're friends, nobody's judging.\"", "\"Remember when you burnt your tongue here? Best night ever.\"" },
+			movies = { "\"I'm talking through the whole film. You know this.\"", "\"Share the popcorn. All of it. I'm holding it.\"", "\"If it's boring, we leave and get food.\"", "\"Back row, yaar. Obviously.\"" },
+			drive = { "\"Aux cord, yaar. Mine now.\"", "\"Murthal at 2am? That's the friendship.\"", "\"Windows down, nobody asking us what we are.\"", "\"This is my favourite kind of night.\"" },
+		},
+		call = {
+			"\"Yaar. You won't believe what my boss did today.\"",
+			"\"Free tonight? No reason. Fine, a reason.\"",
+			"\"Your other girl seems nice. Don't screw it up. And don't stop coming over.\"",
+			"\"I need a drink and zero advice. You in?\"",
+			"\"Covering for you on Saturday. You owe me momos.\"",
+		},
+	},
 }
 
 -- the dynamic between you: what you call her first, then how she sees you
-M.BY_NAME = { mummy = "mommy", princess = "princess", wifey = "wifey", trouble = "trouble", ["my little baby"] = "baby", ["boss lady"] = "boss", jaan = "jaan", babe = "jaan" }
+M.BY_NAME = { mummy = "mommy", princess = "princess", ["baby girl"] = "princess", ["my queen"] = "queen", yaar = "yaar", wifey = "wifey", trouble = "trouble", ["my little baby"] = "baby", ["boss lady"] = "boss", jaan = "jaan", babe = "jaan" }
 M.BY_TITLE = {
 	indulge = "mommy", toy = "mommy", daddy = "princess", hubby = "wifey", rehearse = "wifey",
 	detour = "trouble", mistake = "trouble", first = "baby", harbour = "baby", equal = "boss",

@@ -119,7 +119,10 @@ function M.draw_popup(p)
 	local tw, lx0 = 600, 60
 	local has_pt = p.photo ~= nil
 	local th = p.text and ui.text_height(p.text, tw, F.body) or 0
-	local bh = #(p.buttons or {}) * 88
+	-- (1.6) p.cols = 2 lays the buttons out in two columns (a last odd one spans both)
+	local nb = #(p.buttons or {})
+	local rows_n = p.cols == 2 and math.ceil(nb / 2) or nb
+	local bh = rows_n * 88
 	local fixed = 92 + bh + (p.title and 62 or 0) + (has_pt and 200 or 0)
 	local max_h = ui.H - 90
 	local text_h = th
@@ -151,8 +154,13 @@ function M.draw_popup(p)
 	end
 	local by = y + h - bh - 26
 	for i, b in ipairs(p.buttons or {}) do
-		ui.button(b[1], 40, by + (i - 1) * 88, 640, 76, function() close(b[2]) end,
-			{ enabled = b.enabled ~= false, style = b.style or (i == 1 and "primary" or "secondary") })
+		local bx, bw, row = 40, 640, i - 1
+		if p.cols == 2 then
+			row = math.floor((i - 1) / 2)
+			if not (i == nb and nb % 2 == 1) then bx, bw = 40 + ((i - 1) % 2) * 328, 312 end
+		end
+		ui.button(b[1], bx, by + row * 88, bw, 76, function() close(b[2]) end,
+			{ enabled = b.enabled ~= false, style = b.style or (i == 1 and "primary" or "secondary"), fit = p.cols == 2 or nil })
 	end
 	ui.group_end()
 	if not p._shown then

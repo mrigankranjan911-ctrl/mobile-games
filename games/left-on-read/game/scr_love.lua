@@ -457,6 +457,46 @@ app.screens.her = function(args)
 	if w.status == "married" and h.hub and h.stage ~= "pool" then yy = app.kv("Her husband", love.husband_home(w, h) and "Home this week" or "Away this week", yy, love.husband_home(w, h) and C.bad or C.good, 48, 624) end
 	yy = app.kv("Dates", tostring(h.dates), yy, nil, 48, 624)
 	y = y + 48 + frows * 36
+	-- (1.6) how she really sees you: what she shows, what she's settled for, her verdict, and how she rates you
+	if h.stage == "dating" or h.stage == "exclusive" then
+		local RG = love.RG
+		local rows = {}
+		local r, dyn = RG.dyn(w, h)
+		if dyn then table.insert(rows, { "Your dynamic: " .. dyn.name, dyn.rule, C.gold }) end
+		table.insert(rows, { "What she shows", RG.OUTER[RG.outer(w, h)], C.text })
+		local mm, _, inner = RG.mismatch(w, h)
+		if RG.knows(h, "inner") then
+			table.insert(rows, { "What she really thinks", RG.INNER[inner].name .. (mm == "hiding_less" and ". It isn't what she shows." or (mm == "hiding_more" and ". More than she shows." or ".")), mm and C.bad or C.good })
+		elseif RG.knows(h, "hint") then
+			table.insert(rows, { "What she really thinks", mm and "Something doesn't add up. Keep talking." or "She seems to mean what she shows. Keep talking.", mm and C.bad or C.dim })
+		else
+			table.insert(rows, { "What she really thinks", "You don't know her well enough yet. Messages, dates and long talks tell you.", C.faint })
+		end
+		if RG.knows(h, "verdict") then table.insert(rows, { "Her verdict on you", RG.VERDICT[RG.verdict(w, h)], C.violet })
+		else table.insert(rows, { "Her verdict on you", "Not yet. Get to know her better.", C.faint }) end
+		local hgt = 32
+		for _, rw in ipairs(rows) do rw.th = ui.text_height(rw[2], 624, F.small); hgt = hgt + 30 + rw.th + 12 end
+		local bars = (h.prov and (h.dates or 0) >= 1) and 1 or 0
+		local cbar = (h.cons_n or 0) >= 2 and 1 or 0
+		hgt = hgt + (bars + cbar) * 36
+		ui.card(24, y, 672, hgt)
+		local yy = y + 18
+		for _, rw in ipairs(rows) do
+			ui.text(rw[1], 48, yy, 624, { font = F.tiny, color = C.dim })
+			ui.text(rw[2], 48, yy + 30, 624, { font = F.small, color = rw[3] })
+			yy = yy + 30 + rw.th + 12
+		end
+		if bars == 1 then yy = app.kv_bar("As a provider", RG.accuracy_word(w), RG.dots(h.prov), yy, 48, 624) end
+		if cbar == 1 then yy = app.kv_bar("Consistency", RG.cons_word(h), RG.dots(h.cons), yy, 48, 624) end
+		y = y + hgt + 16
+		if RG.can_talk(id) then
+			ui.button("Talk about where this is really going", 24, y, 672, 70, function()
+				local ok, t = RG.talk_it_out(id); app.save()
+				app.popup({ title = w.first, text = t, photo = { id, "p1" }, mood = "love", buttons = { { "OK" } } }); app.after()
+			end, { style = "primary", font = F.small, icon = "chat" })
+			y = y + 84
+		end
+	end
 	if h.why then
 		ui.card(24, y, 672, 80, C.card2)
 		ui.text(h.why, 48, y + 24, 624, { font = F.small, color = C.dim, fit = true })
@@ -638,7 +678,7 @@ app.screens.her = function(args)
 					table.insert(btns, { "\"" .. n.name:sub(1, 1):upper() .. n.name:sub(2) .. "\"", function() local ok, t = love.name_her(id, n.id); result(ok, t, nil, w.first) end })
 				end
 				table.insert(btns, { "Never mind", nil, style = "secondary" })
-				app.popup({ title = "What do you call her?", text = "Get it right and it becomes yours. Get it wrong and she'll let you know.", buttons = btns })
+				app.popup({ title = "What do you call her?", text = "Get it right and it becomes yours. Get it wrong and she'll let you know.", buttons = btns, cols = 2 })
 			end, love.can_name(id) },
 		}
 		local shown = {}

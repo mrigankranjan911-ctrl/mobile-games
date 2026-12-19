@@ -4,6 +4,7 @@ local D = require("game.data")
 local W = require("game.women")
 local P = require("game.prompts")
 local L = require("game.lines")
+local RG = require("game.regard")
 local M = {}
 
 local clamp, rnd, chance, pick = sim.clamp, sim.rnd, sim.chance, sim.pick
@@ -485,6 +486,8 @@ end
 function M.reply(id, tone)
 	local s, w, h = st(), W.by_id[id], M.h(id)
 	if h.turn ~= "me" then return end
+	h.id = h.id or id
+	if h.stage == "dating" or h.stage == "exclusive" then RG.answered(h, "msg"); RG.learn(h, 2) end
 	local text = h.opt_cache and h.opt_cache[tone] or fill(pick(L.REPLY[(h.hook and h.hook.topic) or "open"][tone]), w)
 	say(h, "me", text)
 	h.last_topic = h.hook and h.hook.topic or "open"
@@ -625,6 +628,7 @@ end
 
 -- every slot: replies land, chats go cold, ghosts come back
 function M.tick(s)
+	RG.tick(s)
 	for _, w in ipairs(W.list) do
 		local h = s.her[w.id]
 		if h.stage == "matched" or h.stage == "dating" or h.stage == "exclusive" then
@@ -816,6 +820,7 @@ function M.finish_date(date)
 	local vt = M.venue_taste(w, date.venue.id)
 	h.venues = h.venues or {}
 	h.venues[date.venue.id] = vt >= 3 and "loved" or (vt <= -2 and "hated" or "fine")
+	RG.date(w, h, date.venue.id)
 	local out = { res = res, text = pick(L.DATE_RESULT[res]) }
 	if res == "great" or res == "good" then
 		h.good = h.good + 1
@@ -897,8 +902,15 @@ end
 ------------------------------------------------------------------ her voice (1.2): the dynamic between you
 local VO = require("game.voice")
 M.VO = VO
+M.RG = RG
+RG.bind(M)
 function M.role(w, h)
-	return (h.her_nick and VO.BY_NAME[h.her_nick]) or h.adopt_role or (h.title and VO.BY_TITLE[h.title]) or nil
+	if h.her_nick and VO.BY_NAME[h.her_nick] then return VO.BY_NAME[h.her_nick] end
+	if h.adopt_role then return h.adopt_role end
+	-- (1.6) a low-key friend with benefits is your yaar; a woman whose drive is to be adored, your queen
+	if h.fwb_mode == "low" then return "yaar" end
+	if h.title == "confidant" and M.rel(h) == "fwb" then return "yaar" end
+	return (h.title and VO.BY_TITLE[h.title]) or nil
 end
 -- a line for the situation: "night" {raw, at}, "date" {at = venue}, "call". Places and venues override when they fit.
 function M.voice(w, h, sit, o)
@@ -1538,6 +1550,7 @@ local function night(w, h, protect, loc)
 	local matched = place_effects(w, h, protect, loc or "mine", pre_extra)
 	M.mould_night(w, h, protect, loc or "mine", pre_extra)
 	M.his_night(w, h, protect, loc or "mine")
+	RG.night(w, h, loc or "mine")
 	h.jo_night = M.johari_night(w, h, matched and 1 or 0)
 	sim.gain("stress", -math.floor(12 * k + 0.5))
 	h.affection = clamp(h.affection + math.floor((light(w) and 6 or 3) * k + 0.5), 0, 100)
@@ -1644,6 +1657,7 @@ function M.gift(id, gid)
 	end
 	if h.hinted then d = d + 3; h.hinted = nil end
 	if sim.trait("generous") then d = d + 3 end
+	d = RG.gift(w, h, d)
 	h.affection = clamp(h.affection + d, 0, 100)
 	if h.ask == "gift" then h.ask = nil end
 	local tailline = (h.gift_n >= 3 and not w.sugar) and ("\n\n" .. pick(L.GIFT_TOO_MANY)) or ""
@@ -1657,6 +1671,7 @@ function M.deep_talk(id)
 	local s, w, h = st(), W.by_id[id], M.h(id)
 	sim.spend_evening(1); with_her(h)
 	h.talk_s = (h.talk_s or 0) + 1
+	RG.talk(w, h)
 	-- some women only want so many heart-to-hearts in a season
 	if h.talk_s >= 4 and (W.has(w, "WILD") or W.has(w, "BOLD")) then
 		h.affection = clamp(h.affection - 2, 0, 100)
@@ -1777,6 +1792,8 @@ end
 function M.answer_invite(id, yes, protect, loc)
 	local w, h = W.by_id[id], M.h(id)
 	local inv = h.inv
+	h.id = h.id or id
+	if inv then RG.answered(h, "inv") end
 	h.inv = nil
 	if not inv then return false, "" end
 	if not yes then
@@ -2061,10 +2078,14 @@ function M.define_inner(id, what)
 		hurt(w, h, 15, "You offered her less than she wanted. She left.")
 		return false, L.DEFINE.fwb_hurt
 	elseif what == "exclusive" then
+		local okc, why = RG.commit_check(w, h, "exclusive")
+		if not okc and h.affection < 90 then h.affection = clamp(h.affection - 2, 0, 100); return false, why end
 		local ok, line = M.ask_exclusive(id)
 		return ok, "\"" .. line .. "\""
 	elseif what == "livein" then
 		if w.wants == "discreet" then return false, L.DEFINE.married_no end
+		local okc, why = RG.commit_check(w, h, "livein")
+		if not okc then h.affection = clamp(h.affection - 2, 0, 100); return false, why end
 		local ok = (SERIOUS[w.wants] and h.affection + rnd(-8, 8) >= 75) or (w.wants == "unsure" and h.affection >= 88)
 		if ok then
 			h.rel = "livein"
@@ -2077,6 +2098,8 @@ function M.define_inner(id, what)
 	elseif what == "propose" then
 		if s.player.money < 200000 then return false, "You can't afford a ring yet (" .. sim.money(200000) .. ")." end
 		if w.wants == "discreet" then return false, L.DEFINE.married_no end
+		local okc, why = RG.commit_check(w, h, "propose")
+		if not okc then h.affection = clamp(h.affection - 3, 0, 100); return false, why end
 		s.player.money = s.player.money - 200000
 		local ok = (w.wants == "marriage" or w.wants == "long" or w.wants == "seen") and h.affection + rnd(-10, 8) >= 82
 		if ok then
@@ -2241,6 +2264,7 @@ function M.season_end(s)
 	for _, line in ipairs(M.weddings(s)) do table.insert(out, line) end
 	for _, l in ipairs(STYLE.season(s.player)) do table.insert(out, l) end
 	for _, l in ipairs(M.bond_season(s)) do table.insert(out, l) end
+	for _, l in ipairs(RG.season(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.plan_trips(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.his_window(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.watch_season(s)) do table.insert(out, l) end
@@ -2259,10 +2283,12 @@ function M.caught(s)
 	for _, w in ipairs(W.list) do
 		local h = s.her[w.id]
 		-- (1.5) a low-key friend with benefits keeps it to herself: she doesn't count, and she won't tell
-		if (h.stage == "dating" or h.stage == "exclusive") and h.fwb_mode ~= "low" then table.insert(seeing, w) end
+		if (h.stage == "dating" or h.stage == "exclusive") and h.fwb_mode ~= "low" and M.role(w, h) ~= "yaar" then table.insert(seeing, w) end
+		if (h.stage == "dating" or h.stage == "exclusive") and M.role(w, h) == "yaar" then s._yaar = true end
 	end
 	if #seeing < 2 then return out end
-	local chaos = ({ 0.6, 1, 1.5 })[s.chaos or 2] * (sim.trait("casanova") and 0.5 or 1)
+	local chaos = ({ 0.6, 1, 1.5 })[s.chaos or 2] * (sim.trait("casanova") and 0.5 or 1) * (s._yaar and 0.7 or 1)
+	s._yaar = nil
 	for _, w in ipairs(seeing) do
 		local h = s.her[w.id]
 		local close = (M.rel(h) == "livein" or M.rel(h) == "married") and 2 or 1
@@ -2882,8 +2908,8 @@ function M.bond_season(s)
 			end
 			-- the fuse: she wants more than you're giving
 			local eff = h.title and BO.TITLES[h.title] and BO.TITLES[h.title].effect
-			if short_of(w, h) and not h.ask and w.status ~= "married" and M.rel(h) ~= "fwb" then
-				local rate = math.max(3, 12 - (h.pull or 0) / 8)
+			if short_of(w, h) and not h.ask and w.status ~= "married" and M.rel(h) ~= "fwb" and M.role(w, h) ~= "yaar" then
+				local rate = math.max(3, 12 - (h.pull or 0) / 8) * RG.fuse_mult(w, h)
 				if eff == "fuse_fast" then rate = rate * 1.5 elseif eff == "fuse_slow" then rate = rate * 0.5 end
 				h.fuse = (h.fuse or 0) + rate
 				if h.fuse >= 70 and not h.fuse_warned then
@@ -2952,6 +2978,8 @@ function M.name_her(id, nid)
 	if n.easy then score = score + 10 end
 	if n.serious and not fit and not (SERIOUS[w.wants] or COMMITTED[M.rel(h)]) then score = score - 25 end
 	if n.older and M.age(w) - st().player.age < n.older then score = score - 40 end
+	if n.younger and st().player.age - M.age(w) < n.younger then score = score - 40 end   -- (1.6) daddy needs the years
+	if n.light and SERIOUS[w.wants] and COMMITTED[M.rel(h)] then score = score - 25 end   -- "yaar" to the woman who wants to marry you
 	if score >= 75 then
 		h.her_nick = n.name
 		h.affection = clamp(h.affection + 3, 0, 100); h.pull = clamp((h.pull or 0) + 4, 0, 100)
