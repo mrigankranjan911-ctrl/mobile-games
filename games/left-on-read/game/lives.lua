@@ -129,6 +129,9 @@ M.PAST = {
 	w124 = { "Isadora cooks for an ambassador's residence and runs a supper club on weekends for people who are tired of butter chicken. She grew up in Salvador, cooking with her grandmother. She came for two years. She's thinking about staying. She hasn't told anyone why." },
 	w125 = { "Lucia teaches Spanish at the Instituto Cervantes and argues about football in three languages. She grew up in Buenos Aires, came to Delhi for a man, and stayed for the job after he left. She's thirty in two years and says she'll go home then. She says it often." },
 	w126 = { "Mariana is travelling the world on her savings and teaching English to pay for it. Delhi was meant to be three months. She has a flatmate, a favourite chai wallah and a return ticket she keeps moving. When the money runs out, she goes on." },
+	w127 = { "Catherine runs the whole company from London and flies to Delhi twice a year to frighten everyone. She married a banker at twenty-six and divorced him at forty, when she noticed she hadn't seen him in a month and didn't miss him. She has no children, a flat in Chelsea, a house in Ravello, and a reputation for remembering the name of every junior who ever impressed her." },
+	w128 = { "Ritu built the sales team from six people to six hundred and still closes the biggest deals herself. She married her college boyfriend, who runs his father's garment export business and keeps a separate calendar from hers. She drinks with clients, laughs louder than anyone in the room, and has never once lost a quarter." },
+	w129 = { "Tara was a television reporter for ten years before she crossed over to run communications, and she still reads a room like a news editor. She left a two-year marriage at thirty-one and has been happily, ferociously single since. Every CEO she's worked for has been a little afraid of her." },
 }
 
 -- the husband's share of time at home, by her life; others default to 0.5
@@ -178,6 +181,7 @@ w91 5 Corporate elite|w92 5 Corporate elite|w93 4 Corporate|w94 5 Corporate elit
 w101 2 Middle class|w102 4 Corporate|w103 3 Upper middle class|w104 2 Middle class|w105 5 Rich family|w106 3 Upper middle class|w107 2 Middle class|w108 2 Middle class|w109 4 Self-made|w110 3 Upper middle class
 w111 3 Academic family|w112 5 Corporate elite|w113 2 Middle class|w114 5 Old money|w115 4 Business family|w116 5 Corporate elite|w117 3 Expat|w118 3 Expat|w119 3 Expat|w120 3 Expat
 w121 3 Expat|w122 2 Expat|w123 3 Expat|w124 3 Expat|w125 2 Expat|w126 2 Backpacker
+w127 5 Corporate elite|w128 4 Corporate|w129 4 Media family
 ]]
 M.BG = {}
 for row in BGS:gmatch("[^|\n]+") do
@@ -189,7 +193,7 @@ end
 M.BODY = {
 	-- (India, owner 18 Dec: married women have almost always had only their husband; women up to 25, 0 to 2; nobody above 5)
 	w01 = 0, w04 = 0, w07 = 0, w17 = 0, w23 = 0, w28 = 0, w52 = 0, w53 = 0, w76 = 0, w85 = 0, w73 = 0, w12 = 1, w38 = 1,
-	w111 = 1, w112 = 2, w113 = 0, w114 = 1, w115 = 0, w116 = 0, w117 = 4, w118 = 3, w119 = 2, w120 = 4, w121 = 4, w122 = 5, w123 = 3, w124 = 3, w125 = 4, w126 = 4,
+	w111 = 1, w112 = 2, w113 = 0, w114 = 1, w115 = 0, w116 = 0, w117 = 4, w118 = 3, w119 = 2, w120 = 4, w121 = 4, w122 = 5, w123 = 3, w124 = 3, w125 = 4, w126 = 4, w127 = 3, w128 = 1, w129 = 3,
 	w37 = 5, w50 = 5, w67 = 4, w40 = 4, w60 = 4, w47 = 4, w43 = 4, w46 = 4, w34 = 3, w71 = 3, w72 = 3, w45 = 3, w99 = 3, w29 = 3,
 }
 -- her own sexual confidence: knowing what she likes, regardless of how many men she's known

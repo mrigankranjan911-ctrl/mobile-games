@@ -175,6 +175,7 @@ app.screens.me = function()
 		add("Your profile, honestly", DS.profile_honesty())
 		add("Spent on love", DS.money_on_love(), C.money)
 		for _, e in ipairs(DS.exes() or {}) do add(e[1] .. " says", e[2], C.dim) end
+		for _, r in ipairs(love.POWER.office_rows()) do add("At the office: " .. r[1], r[2], C.gold) end
 		y = app.section("You and women", y)
 		if #rows == 0 then
 			ui.card(24, y, 672, 90)

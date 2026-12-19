@@ -193,6 +193,17 @@ do
 	nh.spark = 20
 	for off = 600, 900, 300 do ui.vscrolls["her_w27"] = { off = off }; app.go("her", { id = "w27" }); shot("spark_" .. off) end
 end
+-- 9h. 1.10: the power women's three beats, and the office on Me
+do
+	local POWER = love.POWER
+	for _, beat in ipairs({ "notice", "simmer", "move" }) do
+		st.meets = { { id = "w94", how = "power", beat = beat } }
+		app.go("life"); app.after(); shot("pop_power_" .. beat); closeall()
+	end
+	st.meets = {}
+	love.h("w91").simmer = 40; love.h("w95").simmer = 12
+	for pg = 2, 4 do ui.scrolls["me"] = { page = pg }; app.go("me"); shot("me_110_" .. pg) end
+end
 -- 10. every woman: her page (top and lower) and her profile
 for _, w in ipairs(W.list) do
 	local wh = love.h(w.id)

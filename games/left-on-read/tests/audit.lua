@@ -33,7 +33,7 @@ check("Core", "16 traits to pick from", #D.TRAITS == 16)
 check("Core", "the app deck has women in it", love.top() ~= nil)
 local photos = 0; for _, v in pairs(PI) do photos = photos + 1 end
 local complete = 0; for _, w in ipairs(W.list) do if W.has_photos(w) then complete = complete + 1 end end
-check("Photos", "8 photos a woman; 109 of 110 women complete (Bianca waits for her redo)", complete == 109, complete .. " complete")
+check("Photos", "8 photos a woman; 126 of 129 women complete (the 3 new power women wait for art pack v7)", complete == 126, complete .. " complete")
 check("Photos", "Bianca (w60) stays hidden", not love.visible(W.by_id.w60))
 check("Core", "distance shown in km", type(love.km("w13")) == "number")
 do
@@ -84,7 +84,7 @@ end
 
 -- 0.6.0 lives of their own ---------------------------------------------------------------------
 st = fresh()
-check("Cast", "126 women written (1.5: daughters and visitors)", #W.list == 126)
+check("Cast", "129 women written (1.10: power women)", #W.list == 129)
 check("Cast", "ages 19 to 45 only", (function() for _, w in ipairs(W.list) do if w.age < 19 or w.age > 45 then return false end end return true end)())
 check("Cast", "8 story women with arcs", (function() local n = 0; for _ in pairs(love.ARCS) do n = n + 1 end; return n == 8 end)())
 check("Cast", "rishtas are 22+", (function() for _, w in ipairs(W.list) do if w.via == "rishta" and w.age < 22 then return false end end return true end)())

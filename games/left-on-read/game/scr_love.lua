@@ -426,7 +426,7 @@ app.screens.her = function(args)
 	local knows_past0 = (h.nights or 0) >= 2 or ((h.talks or 0) >= 3 and love.trusts(h))
 	local frows = 5 + (pw and 1 or 0) + (tt and 1 or 0) + (h.nick and 1 or 0) + (h.her_nick and 1 or 0) + ((w.status == "married" and h.hub and h.stage ~= "pool") and 1 or 0)
 		+ (knows_past0 and 1 or 0) + ((h.nights or 0) >= 2 and 1 or 0)
-		+ ((function() local a, b, c = love.kids_with(id); return (a + b + c > 0) and 1 or 0 end)())
+		+ 1   -- (1.9.1) children, always
 		+ (love.family_line(id) and 1 or 0)
 		+ (love.LIFE.mood(h) and 1 or 0)
 		+ (((h.nights or 0) >= 2 and h.spark) and 1 or 0)
@@ -454,14 +454,7 @@ app.screens.her = function(args)
 	if (h.nights or 0) >= 2 and h.spark then local sw, sk = love.SC.spark_word(h, w); yy = app.kv("The spark", sw, yy, sk == "flat" and C.bad or (sk == "fire" and C.love or C.gold), 48, 624) end
 	local fk, fv = love.family_line(id)
 	if fk then yy = app.kv(fk, fv, yy, C.gold, 48, 624) end
-	local kb, ki, kc = love.kids_with(id)
-	if kb + ki + kc > 0 then
-		local parts = {}
-		if kb + ki > 0 then table.insert(parts, tostring(kb + ki)) end
-		if ki > 0 then table.insert(parts, "(" .. ki .. " raised as his)") end
-		if kc > 0 then table.insert(parts, (kb + ki > 0 and "· " or "") .. kc .. " on the way") end
-		yy = app.kv("Babies with you", table.concat(parts, " "), yy, C.love, 48, 624)
-	end
+	do local kl, yours = love.kids_line(w); yy = app.kv("Children", kl, yy, yours and C.love or nil, 48, 624) end
 	if w.status == "married" and h.hub and h.stage ~= "pool" then yy = app.kv("Her husband", love.husband_home(w, h) and "Home this week" or "Away this week", yy, love.husband_home(w, h) and C.bad or C.good, 48, 624) end
 	do local mid, md = love.LIFE.mood(h); if md then yy = app.kv("This season", md.name, yy, md.good and C.good or (md.bad and C.bad or C.gold), 48, 624) end end
 	yy = app.kv("Dates", tostring(h.dates), yy, nil, 48, 624)

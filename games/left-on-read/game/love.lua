@@ -9,6 +9,7 @@ local DS = require("game.dossier")
 local WEB = require("game.web")
 local LIFE = require("game.lifeev")
 local SC = require("game.scenes")
+local POWER = require("game.power")
 require("game.startup")            -- (1.7) registers the company season with sim
 local M = {}
 
@@ -918,6 +919,7 @@ DS.bind(M)
 M.WEB, M.LIFE = WEB, LIFE
 WEB.bind(M); LIFE.bind(M)
 M.SC = SC; SC.bind(M)
+M.POWER = POWER; POWER.bind(M)
 function M.role(w, h)
 	if h.her_nick and VO.BY_NAME[h.her_nick] then return VO.BY_NAME[h.her_nick] end
 	if h.adopt_role then return h.adopt_role end
@@ -1278,6 +1280,9 @@ end
 local LV = require("game.lives")
 M.LV = LV
 function M.on_trip(h)
+	-- (1.10) the global CEO is only in India two seasons a year
+	local pw = h and h.id and W.by_id[h.id]
+	if pw and pw.power then local a = POWER.away(pw); if a then return a end end
 	if not (h and h.trip and h.trip.till >= sim.sidx()) then return nil end
 	-- a holiday is half the season; a work stint is all of it
 	if h.trip.half then
@@ -1927,6 +1932,30 @@ function M.kids_with(id)
 	end
 	return born, illicit, coming
 end
+-- (1.9.1) her own children, not yours: from her backstory where it says, her daughter if she's in the cast,
+-- otherwise some older married women have one or two
+local OWN_KIDS = { w44 = 2, w71 = 1, w80 = 1, w92 = 1, w94 = 2, w95 = 1, w42 = 1, w41 = 1, w68 = 1, w91 = 1 }
+function M.her_kids(w)
+	local n = OWN_KIDS[w.id]
+	if not n then
+		n = 0
+		local x = 0; for i = 1, #w.id do x = x * 31 + w.id:byte(i) end
+		if w.status == "married" and M.age(w) >= 33 then n = (x % 10 < 6) and (x % 3 == 0 and 2 or 1) or 0
+		elseif (w.status == "divorced" or w.status == "separated") and M.age(w) >= 35 then n = (x % 10 < 4) and 1 or 0 end
+	end
+	if w.kid then n = math.max(n, 1) end   -- a story change gave her a child
+	return n
+end
+function M.kids_line(w)
+	local own = M.her_kids(w)
+	local kb, ki, kc = M.kids_with(w.id)
+	local parts = {}
+	if own > 0 then table.insert(parts, own .. " of her own") end
+	if kb + ki > 0 then table.insert(parts, (kb + ki) .. " with you" .. (ki > 0 and (" (" .. ki .. " raised as his)") or "")) end
+	if kc > 0 then table.insert(parts, kc .. " on the way") end
+	if #parts == 0 then return "None", false end
+	return table.concat(parts, " · "), kb + ki + kc > 0
+end
 -- children raised as someone else's
 function M.kids_illicit()
 	local n = 0
@@ -2289,6 +2318,7 @@ function M.season_end(s)
 	for _, l in ipairs(WEB.season(s)) do table.insert(out, l) end       -- (1.8) her people
 	for _, l in ipairs(LIFE.season(s)) do table.insert(out, l) end      -- (1.8) her life
 	SC.season(s)                                                          -- (1.9) time apart rekindles
+	POWER.season(s)                                                       -- (1.10) the women at the top
 	for _, l in ipairs(M.plan_trips(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.his_window(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.watch_season(s)) do table.insert(out, l) end

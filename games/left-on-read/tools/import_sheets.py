@@ -20,7 +20,7 @@ SINGLE = re.compile(r"(w\d{2,3})[_-]?(p[1-3]|u[1-5])\.(png|jpe?g|webp)$", re.I)
 SHEET = re.compile(r"w(\d{2,3})(?!\d)", re.I)
 EXT = re.compile(r"\.(png|jpe?g|webp)$", re.I)
 LONG = 1024
-WOMEN = 110
+WOMEN = 126
 
 
 def decode(data):

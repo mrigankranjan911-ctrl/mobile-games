@@ -29,7 +29,7 @@ local function candidates(via, also_app)
 	local out = {}
 	for _, w in ipairs(W.list) do
 		if fresh(w) then
-			if w.via == via then table.insert(out, w)
+			if w.via == via and not w.power then table.insert(out, w)      -- (1.10) power women come through the simmer
 			elseif also_app and not w.via and love.visible(w) then table.insert(out, w) end
 		end
 	end
@@ -245,6 +245,8 @@ function M.next_meet()
 				return "Polite smile, back to her desk. Awkward."
 			end },
 			{ "Leave it", nil } } }
+	elseif m.how == "power" then
+		return love.POWER.popup(m, M.connect)
 	elseif m.how == "tie" then
 		return love.WEB.setup_popup(m, M.connect)
 	elseif m.how == "friends" then

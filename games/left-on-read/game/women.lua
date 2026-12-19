@@ -105,11 +105,11 @@ local W = {
 	{ "Mitali", "Desai", 22, "Gujarati", "Final-year law student", "BA LLB (pursuing)", { "WILD", "BOLD" }, { "SWEET" }, "marriage", "casual", "single", "B", via = "rishta", place = "the law college library", travel = "Goa", food = "khandvi" },
 	{ "Kirti", "Negi", 28, "Pahadi, Dehradun", "Army doctor, captain", "MBBS", { "BOLD", "SWEET" }, nil, "marriage", "marriage", "single", "C", via = "rishta", place = "a military hospital", travel = "Dehradun", food = "aloo ke gutke" },
 	{ "Tanvi", "Kapoor", 32, "Punjabi, Delhi", "Investment banker", "MBA, IIM", { "DRIVEN", "SEDUCTIVE" }, nil, "marriage", "long", "single", "D", via = "rishta", place = "her office in Cyber City", travel = "London", food = "omakase" },
-	{ "Aparna", "Sen", 45, "Bengali", "Chief Operating Officer", "MBA, IIM", { "DRIVEN", "SEDUCTIVE" }, nil, "discreet", "discreet", "married", "E", via = "work", place = "the boardroom", travel = "Lisbon", food = "fish curry, done properly" },
+	{ "Aparna", "Sen", 45, "Bengali", "Chief Operating Officer", "MBA, IIM", { "DRIVEN", "SEDUCTIVE" }, nil, "discreet", "discreet", "married", "E", via = "work", power = true, place = "the boardroom", travel = "Lisbon", food = "fish curry, done properly" },
 	{ "Rohini", "Kapoor", 42, "Punjabi", "Chief Financial Officer", "CA, CFA", { "BOLD", "WITTY" }, nil, "discreet", "discreet", "married", "E", via = "work", place = "her corner office", travel = "New York", food = "single malt" },
 	{ "Lakshmi", "Iyer", 39, "Tamil", "VP Strategy", "MBA, ISB", { "SHY", "SEDUCTIVE" }, nil, "discreet", "discreet", "married", "E", via = "work", place = "the strategy floor", travel = "Kyoto", food = "filter coffee, black" },
-	{ "Monica", "Bhalla", 45, "Punjabi", "CEO, India", "MBA, Wharton", { "DRIVEN", "BOLD" }, nil, "discreet", "discreet", "married", "E", via = "work", place = "the top floor", travel = "the Riviera", food = "nothing she has to cook" },
-	{ "Divya", "Rana", 36, "Himachali", "Head of HR", "MA Psychology", { "SWEET", "WITTY" }, nil, "long", "long", "divorced", "E", via = "work", place = "the HR floor", travel = "Manali", food = "siddu" },
+	{ "Monica", "Bhalla", 45, "Punjabi", "CEO, India", "MBA, Wharton", { "DRIVEN", "BOLD" }, nil, "discreet", "discreet", "married", "E", via = "work", power = true, place = "the top floor", travel = "the Riviera", food = "nothing she has to cook" },
+	{ "Divya", "Rana", 36, "Himachali", "Chief Human Resources Officer", "MA Psychology", { "SWEET", "WITTY" }, nil, "long", "long", "divorced", "E", via = "work", power = true, place = "the HR floor", travel = "Manali", food = "siddu" },
 	{ "Kriti", "Sood", 24, "Punjabi", "Management trainee", "MBA (fresh)", { "WILD", "WITTY" }, nil, "casual", "casual", "single", "B", via = "work", place = "the trainee bay", travel = "Goa", food = "chips at her desk" },
 	{ "Prachi", "Goel", 27, "Delhi", "Product manager", "B.Tech, MBA", { "DRIVEN", "NERDY" }, nil, "long", "unsure", "single", "C", via = "work", place = "the product floor", travel = "Bhutan", food = "cold brew" },
 	{ "Sneha", "Patil", 25, "Marathi", "UX designer", "B.Des", { "SHY", "SWEET" }, nil, "long", "long", "single", "C", via = "work", place = "the design studio", travel = "Pune", food = "misal pav" },
@@ -143,6 +143,10 @@ local W = {
 	{ "Isadora", "Costa", 29, "Brazilian", "Chef at an embassy residence", "Culinary school, Sao Paulo", { "SWEET", "BOLD" }, nil, "long", "long", "single", "C", temp = true, place = "a supper club", travel = "Bahia", food = "feijoada" },
 	{ "Lucia", "Fernandez", 28, "Argentinian", "Spanish teacher", "Letters, Universidad de Buenos Aires", { "WITTY", "SEDUCTIVE" }, nil, "casual", "casual", "single", "C", temp = true, place = "a wine bar", travel = "Patagonia", food = "empanadas" },
 	{ "Mariana", "Vega", 25, "Peruvian", "English teacher, travelling", "BA, PUCP Lima", { "WILD", "SWEET" }, nil, "casual", "unsure", "single", "B", temp = true, place = "a hostel rooftop", travel = "Cusco", food = "ceviche" },
+	-- (1.10) power women at your company: met through the simmer track, not the usual office route
+	{ "Catherine", "Hale", 45, "British", "Global CEO (visits India twice a year)", "MBA, INSEAD", { "DRIVEN", "SEDUCTIVE" }, nil, "discreet", "fwb", "divorced", "E", via = "work", power = true, place = "the boardroom, when she's in town", travel = "the Amalfi coast", food = "oysters and Chablis" },
+	{ "Ritu", "Sabharwal", 39, "Punjabi", "Head of Sales", "MBA, MDI", { "BOLD", "SEDUCTIVE" }, nil, "discreet", "discreet", "married", "E", via = "work", power = true, place = "the sales floor, loudly", travel = "Dubai", food = "butter chicken at 1am" },
+	{ "Tara", "Mehrotra", 37, "Delhi", "Head of Corporate Communications", "MA, Columbia Journalism", { "WITTY", "DRIVEN" }, nil, "casual", "long", "divorced", "E", via = "work", power = true, place = "the press room", travel = "Paris", food = "a perfect flat white" },
 }
 
 -- heights in inches: most 5'3"-5'7", a few petite, the leggy ones 5'8"+, two rare 5'11"
@@ -150,7 +154,7 @@ local H = { 62, 68, 66, 61, 67, 62, 63, 64, 66, 64,   62, 65, 69, 63, 68, 63, 63
 	66, 65, 64, 66, 70, 64, 68, 61, 65, 67,   64, 68, 66, 65, 69, 62, 67, 64, 64, 65,   67, 63, 66, 62, 65, 68, 71, 64, 63, 70,
 	64, 62, 65, 67, 63,   63, 66, 67, 62, 68, 64, 65, 66, 64, 69,   64, 70, 66, 63, 62, 65, 68, 64, 67, 63,
 	64, 65, 66, 62, 68, 64, 65, 63, 67, 64, 65, 66, 64, 66, 69,   65, 66, 63, 67, 65, 64, 63, 62, 66, 64, 63, 62, 64,   61, 64, 66, 65, 62, 64, 63,
-	64, 66, 62, 67, 63, 65,   67, 69, 66, 70, 65, 64, 63, 66, 65, 62 }
+	64, 66, 62, 67, 63, 65,   67, 69, 66, 70, 65, 64, 63, 66, 65, 62,   68, 65, 66 }
 
 M.list = {}
 for i, w in ipairs(W) do
@@ -159,7 +163,7 @@ for i, w in ipairs(W) do
 		id = id, n = i, first = w[1], last = w[2], age = w[3], from = w[4], work = w[5], edu = w[6],
 		traits = w[7], shows = w[8], says = w[9], wants = w[10], status = w[11], group = w[12],
 		sugar = w.sugar or false, via = w.via, app = w.app, place = w.place, travel = w.travel, food = w.food, height = H[i],
-		mother = w.mother, joins = w.joins, temp = w.temp,
+		mother = w.mother, joins = w.joins, temp = w.temp, power = w.power,
 	}
 end
 M.by_id = {}
