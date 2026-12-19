@@ -8,6 +8,7 @@ local RG = require("game.regard")
 local DS = require("game.dossier")
 local WEB = require("game.web")
 local LIFE = require("game.lifeev")
+local SC = require("game.scenes")
 require("game.startup")            -- (1.7) registers the company season with sim
 local M = {}
 
@@ -635,6 +636,7 @@ end
 -- every slot: replies land, chats go cold, ghosts come back
 function M.tick(s)
 	RG.tick(s)
+	SC.tick(s)
 	for _, w in ipairs(W.list) do
 		local h = s.her[w.id]
 		if h.stage == "matched" or h.stage == "dating" or h.stage == "exclusive" then
@@ -915,6 +917,7 @@ M.DS = DS
 DS.bind(M)
 M.WEB, M.LIFE = WEB, LIFE
 WEB.bind(M); LIFE.bind(M)
+M.SC = SC; SC.bind(M)
 function M.role(w, h)
 	if h.her_nick and VO.BY_NAME[h.her_nick] then return VO.BY_NAME[h.her_nick] end
 	if h.adopt_role then return h.adopt_role end
@@ -1443,6 +1446,7 @@ function M.places(id)
 	end
 	for _, o in ipairs(out) do
 		if o.blocked then o.tag = nil
+		elseif h.req_next and h.req_next.loc == o.id then o.tag = "she asked for this"
 		elseif k.drive and wants_place(w, o.id) then o.tag = "what she wants"
 		elseif o.id == hint then o.tag = "she hinted at this" end
 	end
@@ -1637,10 +1641,9 @@ function M.hookup(id, protect, invited, loc)
 	-- her voice, in the dynamic you two have
 	local vl = M.voice(w, h, "night", { raw = not protect, at = loc })
 	if vl then open = open .. "\n\n" .. vl end
-	if first then
-		return true, pre .. open .. "\n\n" .. pick(L.NIGHT) .. tail(extra)
-	end
-	return true, pre .. open .. "\n\n" .. pick(L.HOOK_AFTER) .. tail(extra)
+	-- (1.9) the night as a scene: how she arrives, how you meet her, the fade; the after comes next
+	local scene = SC.night(w, h, protect, loc, first, { voice = vl ~= nil, extra = #extra })
+	return true, pre .. open .. "\n\n" .. scene .. tail(extra)
 end
 
 function M.gift(id, gid)
@@ -2285,6 +2288,7 @@ function M.season_end(s)
 	for _, l in ipairs(RG.season(s)) do table.insert(out, l) end
 	for _, l in ipairs(WEB.season(s)) do table.insert(out, l) end       -- (1.8) her people
 	for _, l in ipairs(LIFE.season(s)) do table.insert(out, l) end      -- (1.8) her life
+	SC.season(s)                                                          -- (1.9) time apart rekindles
 	for _, l in ipairs(M.plan_trips(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.his_window(s)) do table.insert(out, l) end
 	for _, l in ipairs(M.watch_season(s)) do table.insert(out, l) end

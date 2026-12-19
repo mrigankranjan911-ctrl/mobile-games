@@ -429,6 +429,7 @@ app.screens.her = function(args)
 		+ ((function() local a, b, c = love.kids_with(id); return (a + b + c > 0) and 1 or 0 end)())
 		+ (love.family_line(id) and 1 or 0)
 		+ (love.LIFE.mood(h) and 1 or 0)
+		+ (((h.nights or 0) >= 2 and h.spark) and 1 or 0)
 	-- (1.8) her people, wrapped under the facts
 	local people, unknown = love.WEB.known_line(id)
 	local ptext = people and (people .. (unknown > 0 and (" · " .. unknown .. " more you haven't met") or "")) or ((unknown or 0) > 0 and (unknown .. " people in her life you haven't heard about yet") or nil)
@@ -450,6 +451,7 @@ app.screens.her = function(args)
 		yy = app.kv("Body count", bc == 0 and "None before you" or tostring(bc), yy, nil, 48, 624)
 	end
 	if (h.nights or 0) >= 2 then yy = app.kv("In bed", love.mould_word(w), yy, C.violet, 48, 624) end
+	if (h.nights or 0) >= 2 and h.spark then local sw, sk = love.SC.spark_word(h, w); yy = app.kv("The spark", sw, yy, sk == "flat" and C.bad or (sk == "fire" and C.love or C.gold), 48, 624) end
 	local fk, fv = love.family_line(id)
 	if fk then yy = app.kv(fk, fv, yy, C.gold, 48, 624) end
 	local kb, ki, kc = love.kids_with(id)

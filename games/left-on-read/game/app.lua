@@ -447,6 +447,21 @@ function M.after()
 		end
 		M.popup({ title = spec.title, text = spec.text, photo = { cc.id, "p1" }, mood = "bad", buttons = btns })
 	end
+	-- (1.9) the after: hold her and talk, sleep, or go
+	if cc then st.after_night = nil end
+	local an = st.after_night
+	if an and not cc then
+		local SC = love.SC
+		local btns = {}
+		for i, o in ipairs(SC.AFTER) do
+			table.insert(btns, { o.label, function()
+				local txt = SC.after_choose(an.id, o.id)
+				M.save()
+				M.popup({ title = "After", text = txt, photo = { an.id, "p1" }, mood = o.id == "go" and nil or "love", buttons = { { "OK", function() M.refresh() end } } })
+			end, style = i > 1 and "secondary" or nil })
+		end
+		M.popup({ title = "After", text = "What now?", photo = { an.id, "p1" }, buttons = btns })
+	end
 	-- private photos she's just sent you
 	local fresh = love.fresh_unlocks()
 	if st.quiet_unlocks then st.quiet_unlocks = nil; fresh = {} end
@@ -513,6 +528,7 @@ M.HELP = {
 	{ "Time", "A year has six seasons. Each season has eight day slots. Working, the gym, reading or a night out with friends take a slot. Evenings are for her: dates, nights in, long talks and meeting her people. There's no limit on evenings. Swiping and texting are free. When the slots run out, the season ends: you're paid, rent goes out, and your work is rated." },
 	{ "How she sees you", "Every woman shows you one face and may think something else: smitten on the outside, settled for less inside. Messages, dates and long talks reveal what she really thinks, and her verdict on you. She also rates you as a provider and on how fast you answer her: a week or two is dependable, a whole season is flaky. Both decide whether she'll move in or marry you." },
 	{ "Her people and her life", "Every woman has people: a best friend, sisters, a flatmate, a boss, a rival, sometimes a mother or daughter. Long talks and meeting her friends and family tell you who they are. Word travels: see two friends and they may warn each other off; rivals compete; a happy woman sets you up with her friend; a woman you hurt tells her people. Her life moves too: promotions, layoffs, family pressure, a sister's wedding. Being there when she needs you counts." },
+	{ "Nights", "Each night is a scene, and afterwards you choose: talk till it's light (her heart), sleep, or leave before morning. The spark wears with sameness: some women want fire and get bored of the same night twice; others turn it into comfort. Something new, or a season apart, brings it back. She texts the morning after, sometimes asking for something next time; give it to her within a few weeks. Too many late nights and work notices." },
 	{ "Your own company", "On Me, you can quit your job and start a company with ₹10 L of your savings. Work slots grow its revenue; it takes 4 work points a season just to stand still. The valuation follows revenue, rounds dilute your stake, and you can sell it any time and go back to a job, or start again." },
 	{ "Risks", "Nights without protection can mean a pregnancy, and what happens next is her call as much as yours. Gifts drain your account and mean less the more you give. A woman who wants something real won't stay happy with nights and no dates. Debt and children both cost you every season." },
 	{ "She reaches out", "Once she's comfortable, she starts things herself: come over, a hint about a gift, a long talk, a date somewhere she likes. It depends on who she is. Answer on her notes. Saying no costs a little; ignoring her costs more." },

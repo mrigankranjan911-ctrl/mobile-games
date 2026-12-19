@@ -429,7 +429,7 @@ M.BREAKUP = { hurt = "She went very quiet. Then she blocked you.", fine = "\"Yea
 
 ------------------------------------------------------------------ 0.4.0: no cap on evenings, and the risks that come with it
 M.INSIST = { "\"Not without protection. Non-negotiable.\"", "She handed you a condom without a word. Fair.", "\"Protection, or you're sleeping on the couch.\"" }
-M.COME_YES = { "You were at her door in twenty minutes.", "She opened the door before you knocked.", "\"Took you long enough.\" She pulled you inside." }
+M.COME_YES = { "She'd asked for tonight. You didn't make her wait.", "Her message said one word: \"Tonight?\" You said yes before she'd finished typing.", "She wanted you tonight. She got you." }
 M.USED = { "\"Do we ever actually go out anymore? Or am I just your late-night thing?\"", "She went quiet afterwards. \"Is this all we are?\"" }
 M.GIFT_TOO_MANY = { "\"Another one? You don't have to keep buying me things.\"", "\"Okay, stop. I like you, not your credit card.\"" }
 M.GIFT_SPOILT = { "\"Oh. Cute.\" She's had better, and she let you know it.", "She posted the last one. Not this one." }

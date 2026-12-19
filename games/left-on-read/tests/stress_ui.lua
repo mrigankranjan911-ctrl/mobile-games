@@ -181,6 +181,18 @@ do
 	st.meets = { { id = b1, how = "tie", by = "w22", kind = WEB.tie("w22", b1).kind } }
 	app.go("life"); app.after(); shot("pop_setup"); closeall(); st.meets = {}
 end
+-- 9g. 1.9: a night as a scene, the after, the spark on her page
+do
+	local nh = love.h("w27"); nh.stage, nh.affection, nh.dates, nh.good, nh.intimate, nh.nights, nh.ready_after, nh.id = "dating", 80, 4, 4, true, 3, 0, "w27"
+	nh.her_nick = "trouble"
+	local ok, t = love.hookup("w27", false, true, "risky")
+	st.close_call = nil
+	app.popup({ title = "Tonight", text = t, photo = { "w27", "p1" }, mood = "love", buttons = { { "OK" } } }); shot("night_scene"); closeall()
+	st.after_night = { id = "w27" }
+	app.after(); shot("pop_after"); closeall()
+	nh.spark = 20
+	for off = 600, 900, 300 do ui.vscrolls["her_w27"] = { off = off }; app.go("her", { id = "w27" }); shot("spark_" .. off) end
+end
 -- 10. every woman: her page (top and lower) and her profile
 for _, w in ipairs(W.list) do
 	local wh = love.h(w.id)
