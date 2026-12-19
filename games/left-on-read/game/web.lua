@@ -171,7 +171,6 @@ function M.season(s)
 							table.insert(out, string.format(pick(COMPETE), wa.first, wb.first))
 						elseif t.kind == "boss" or t.kind == "report" then
 							sim.gain("rep", -4)
-							s.player.perf = math.max(0, (s.player.perf or 0) - 1)
 							table.insert(out, "The office knows you're seeing both " .. wa.first .. " and " .. wb.first .. ". One of them is the other's boss. It's all anyone's talking about.")
 						elseif (W.has(wa, "WILD") or W.has(wb, "WILD")) and ha.affection >= 70 and hb.affection >= 70 and chance(0.2) then
 							for _, hh in ipairs({ ha, hb }) do hh.pull = clamp((hh.pull or 0) + 5, 0, 100); hh.affection = clamp(hh.affection - 2, 0, 100) end

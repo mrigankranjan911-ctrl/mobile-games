@@ -74,11 +74,11 @@ s.tick = s.tick + 2
 aff = hf.affection
 love.tick(s)
 check("forgetting it costs a little", hf.req_next == nil and hf.affection == aff - 2)
--- too many nights: work notices
+-- too many nights: no work cost any more (1.10.2, owner)
 s.player.perf = 2
-hf.nights_s = 4
+hf.nights_s = 6
 local _, txt = love.hookup(fire.id, true, true, "mine")
-check("the fifth night in a season costs you at work", s.player.perf < 2 and txt:find("work"), tostring(s.player.perf))
+check("late nights no longer cost work points", s.player.perf == 2 and not txt:find("at work tomorrow"), tostring(s.player.perf))
 -- nothing explicit: the scenes are fade-to-black
 local banned = { "naked", "nude", "topless", "orgasm" }
 local clean = true

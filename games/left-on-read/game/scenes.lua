@@ -164,11 +164,7 @@ function M.night(w, h, protect, loc, first, o)
 		table.insert(parts, "She'd asked for this. You remembered. She hasn't stopped smiling.")
 		h.cons = clamp((h.cons or 60) * 0.8 + 20, 0, 100)     -- she asked, you delivered
 	end
-	-- too many late nights: work notices
-	if (h.nights_s or 0) >= 4 or wk >= 3 then
-		s.player.perf = math.max(0, (s.player.perf or 0) - 0.25)
-		table.insert(parts, "Another late one. You'll feel it at work tomorrow.")
-	end
+	-- (1.10.2, owner) late nights no longer cost work points; to be revisited later
 	s.nights_wk = (s.nights_wk or 0) + 1
 	-- the after is yours to choose
 	s.after_night = { id = w.id }

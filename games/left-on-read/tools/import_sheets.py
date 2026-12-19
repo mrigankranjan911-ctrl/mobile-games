@@ -43,6 +43,27 @@ def finish(tile):
     return tile
 
 
+NATURAL = False      # --natural: for photos that have been through an AI edit already
+
+
+def finish_natural(tile):
+    """(1.10.2) For sheets that have already been through an AI edit: enlarge without sharpening, calm the fake
+    micro-texture, take the edge off the warm cast, and add fine grain so it reads as a phone photo."""
+    h, w = tile.shape[:2]
+    k = LONG / max(h, w)
+    if abs(k - 1) > 0.02:
+        tile = cv2.resize(tile, (round(w * k), round(h * k)), interpolation=cv2.INTER_LANCZOS4 if k > 1 else cv2.INTER_AREA)
+    tile = cv2.bilateralFilter(tile, 7, 22, 5)
+    hsv = cv2.cvtColor(tile, cv2.COLOR_BGR2HSV).astype(np.float32)
+    hsv[:, :, 1] *= 0.93
+    tile = cv2.cvtColor(np.clip(hsv, 0, 255).astype(np.uint8), cv2.COLOR_HSV2BGR)
+    rng = np.random.default_rng(len(tile.tobytes()) % 99991)
+    g = rng.normal(0, 4.0, tile.shape[:2]).astype(np.float32)
+    g = cv2.GaussianBlur(g, (0, 0), 0.7)
+    tile = np.clip(tile.astype(np.float32) + g[:, :, None], 0, 255).astype(np.uint8)
+    return tile
+
+
 def save(name, im):
     cv2.imwrite(os.path.join(OUT, name + ".jpg"), im, [cv2.IMWRITE_JPEG_QUALITY, 82])
 
@@ -93,7 +114,7 @@ def import_sheet(num, data, done):
         if f.startswith(wid + "_") and f.endswith(".jpg"):
             os.remove(os.path.join(OUT, f))
     for slot, t in zip(SLOTS, tiles):
-        save(f"{wid}_{slot}", finish(t))
+        save(f"{wid}_{slot}", (finish_natural if NATURAL else finish)(t))
     th, tw = tiles[0].shape[:2]
     print(f"{wid}: sheet {im.shape[1]}x{im.shape[0]} -> 8 photos (~{tw}x{th} each before enlarging)")
     done.append(wid)
@@ -105,7 +126,7 @@ def handle(name, data, done):
         return
     m = SINGLE.search(base)
     if m:
-        save(m.group(1).lower() + "_" + m.group(2).lower(), finish(decode(data)))
+        save(m.group(1).lower() + "_" + m.group(2).lower(), (finish_natural if NATURAL else finish)(decode(data)))
         done.append(m.group(1).lower())
         return
     m = SHEET.search(base)
@@ -130,6 +151,10 @@ def contact(wids):
 
 
 def main(paths):
+    global NATURAL
+    if "--natural" in paths:
+        NATURAL = True
+        paths = [x for x in paths if x != "--natural"]
     os.makedirs(OUT, exist_ok=True)
     done = []
     for p in paths:
