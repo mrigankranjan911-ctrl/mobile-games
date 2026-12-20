@@ -29,6 +29,7 @@ function M.queue(sk)
 		if q.k == "event" then local e = sim.idx(K.events, q.id); sim.choose(e, pick(e, sk))
 		elseif q.k == "arc" then local b = sim.idx(K.arcs, q.a).beats[q.n]; sim.choose(b, pick(b, sk))
 		elseif q.k == "child" then S.askkid = q.i; for _, m in ipairs(K.childs) do if m.age == q.age then sim.choose(m, pick(m, sk)) end end; S.askkid = nil
+		elseif q.k == "tell" or q.k == "womb" or q.k == "duty" then sim.about(q); local m = q.k == "tell" and sim.tell_matter(q) or q.k == "womb" and sim.idx(K.womb, q.e) or K.duty[S.phase == 3 and 3 or S.phase == 1 and 1 or 2]; sim.choose(m, pick(m, sk))
 		elseif q.k == "grown" then if not S.heir then S.heir = q.i end; if rnd() < sk then S.kids[q.i].post = "bengal" end
 		elseif q.k == "leave" then if S.purse > 60 then S.purse = S.purse - 60 end; sim.leave(q.id)
 		elseif q.k == "go_bengal" then sim.to_bengal(true) S.queue = {} elseif q.k == "offer" then if rnd() < .8 then sim.to_bengal() S.queue = {} end

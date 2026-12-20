@@ -125,7 +125,7 @@ M.HELP = {
 	{ "Iqbal", "The fortune of kings. Great works, just rulings and victories raise it. It's what keeps an upstart on a throne." },
 	{ "Dharma and Sulh", "You're a Hindu on a Mughal throne. Lean to dharma and the temples and Rajputs love you. Lean to Sulh, peace with all, and the whole court holds together. Go too far either way and it splits." },
 	{ "The harem", "Wives are Hindu, Buddhist or Jain, from houses of rank, and there's no limit. Women of any faith or family can be concubines, with a household and an income. Nobody's bought, and nobody's made to stay. Win her heart first. She'll ask you to stay when she wants you to. An evening with her costs no moves, and you can have one with each woman every season. She notices who you're becoming: your skills, looks and fame all count, and each woman admires something different." },
-	{ "Your sons", "They're raised in the harem, and they learn from what they see you do. One day you'll be the old man at the window." },
+	{ "Your children", "Any night with a woman of your house can bring a child, from your first days in Arrah. She'll tell you herself, at the season's end, and it's due about nine months on. A child born early is a grown heir when you need one. They're raised in your house, and they learn from what they see you do. One day you'll be the old man at the window." },
 	{ "Danger", "The Danger bar on the throne room's page is the chance that somebody moves against you. It rises with unpaid debts, angry factions, a hungry people and a harem with one ruler. It's shown, always, before it happens." },
 }
 return M

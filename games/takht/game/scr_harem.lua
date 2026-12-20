@@ -14,7 +14,7 @@ S.women = function(a)
 	local y0 = ui.vscroll_begin("women_" .. tab, 0, y, 720, 1168 - y); local yy = y0
 	for i, id in ipairs(L) do local w, d = st.w[id], W.by[id]; local x = 24 + ((i - 1) % 3) * 228; local top = yy + math.floor((i - 1) / 3) * 308; app.photo(app.thumb(id), x, top, 216, 252); ui.img(ui.ui_tex("fade"), x, top + 130, 216, 122); ui.panel("outline", x - 1, top - 1, 218, 254, w.st and C.gold or C.line); ui.text(d.short, x + 8, top + 186, 200, { font = F.bold, fit = true, align = "center" }); ui.text(title(id), x + 8, top + 220, 200, { font = F.tiny, fit = true, align = "center", color = C.gold }); ui.icon("heart", x + 14, top + 272, 22, C.love); ui.bar(x + 30, top + 266, 184, 11, w.love, 100, C.love); if w.st then ui.icon("lotus", x + 14, top + 292, 20, app.mood(w.hap)); ui.bar(x + 30, top + 286, 184, 9, w.hap, 100, app.mood(w.hap)) end
 		if sim.evening_free(id) then ui.img(ui.ui_tex("circle"), x + 176, top + 6, 34, 34, vmath.vector4(.05, .05, .1, .8)); ui.icon("moon", x + 193, top + 23, 22, C.gold) end
-		if w.due then ui.panel("bar", x + 8, top + 8, 106, 28, C.love); ui.text("With child", x + 10, top + 10, 102, { font = F.tiny, align = "center", fit = true }) end; ui.hit(x, top, 216, 300, function() app.go("woman", { id = id }) end, "w " .. id) end
+		if w.dm and w.told then ui.panel("bar", x + 8, top + 8, 106, 28, C.love); ui.text("With child", x + 10, top + 10, 102, { font = F.tiny, align = "center", fit = true }) end; ui.hit(x, top, 216, 300, function() app.go("woman", { id = id }) end, "w " .. id) end
 	ui.vscroll_end(math.ceil(#L / 3) * 308 + 20); app.tabbar("women")
 end
 function S._mahals(y)
@@ -34,6 +34,7 @@ S.woman = function(a)
 	local y = 646
 	if w.gone then ui.text("She's gone. You kept the portrait.", 40, y + 60, 640, { align = "center", color = C.dim }); app.tabbar("women") return end
 	ui.text(D.TRAITN[d.trait] .. ". " .. d.look, 30, y, 660, { font = F.small, color = C.dim }); y = y + ui.text_height(D.TRAITN[d.trait] .. ". " .. d.look, 660, F.small) + 12
+	if w.dm and w.told then ui.panel("bar", 24, y, 672, 44, vmath.vector4(.3, .12, .2, 1)); ui.icon("heart", 50, y + 22, 24, C.love); ui.text("She's with child. It's due " .. sim.due_in(w) .. ".", 72, y + 8, 610, { font = F.small, fit = true }); y = y + 54 end
 	-- what she wants
 	local wi = sim.WISH[d.wish]; if w.love >= 40 or w.wish then local th = ui.text_height(d.want, w.wish and 620 or 400, F.small); ui.card(24, y, 672, math.max(84, th + 46), w.wish and vmath.vector4(.1, .18, .14, 1) or C.card); ui.text(w.wish and "She has what she wanted" or "What she wants", 44, y + 10, 400, { font = F.tiny, color = C.gold }); ui.text(d.want, 44, y + 36, w.wish and 620 or 400, { font = F.small }); if not w.wish then ui.button(d.wish == "time" and (wi[2](w) and "Give it" or "Evenings: " .. math.min(sim.EVES, w.eves or 0) .. " of " .. sim.EVES) or "Give it  (" .. wi[1] .. ")", 462, y + 12, 222, 62, function() local t = sim.grant(id); app.save(); app.popup({ pic = app.pic(id), title = d.short, text = t, mood = "love", buttons = { { "Go on" } } }) end, { font = F.tiny, enabled = wi[2](w) and true or false, name = "grant" }) end; y = y + math.max(84, th + 46) + 10 else ui.text("She hasn't told you what she wants yet. (At 40.)", 30, y, 660, { font = F.tiny, color = C.faint }); y = y + 34 end
 	-- time together

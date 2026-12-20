@@ -1,7 +1,7 @@
 -- App shell: navigation, pop-ups, saving, portraits, the header, the tab dock and the queue of things waiting.
 local ui = require("game.ui"); local sim = require("game.sim"); local W = require("game.women"); local D = require("game.data"); local K = require("game.matters")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.2.0" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.3.0" }
 local popups, current = {}, nil
 M.SAVE = sys.get_save_file("takht", "save1"); M.SETTINGS = sys.get_save_file("takht", "settings"); M.LEGACY = sys.get_save_file("takht", "legacy")
 M.opts = { chaos = "normal", janta = false, frame = { z = 1, u = .5, v = .3 } }
@@ -232,6 +232,11 @@ end
 
 ------------------------------------------------------------------ a matter: somebody wants a decision
 local function sub(t, c) if not c then return t end; local w = c.boy and { "him", "he", "him", "He" } or { "her", "she", "her", "She" }; t = t:gsub("{c}", c.name):gsub("{s}", w[1]):gsub("{h}", w[2]):gsub("{o}", w[3]); return (t:gsub("^%l", string.upper):gsub("([%.%?!]['\"]? +)(%l)", function(a, b) return a .. b:upper() end)) end
+-- a family matter with its two women's names written in
+function M.named(m, q)
+	local a, b = W.by[q.id].short, q.r and W.by[q.r].short or "her"; local function f(t) return t and (t:gsub("{w}", a):gsub("{r}", b)) end
+	local n = { t = f(m.t), s = f(m.s), w = q.id }; for i, o in ipairs(m) do n[i] = { l = f(o.l), tr = o.tr, d = o.d, g = f(o.g), gx = o.gx, b = f(o.b), bx = o.bx, cost = o.cost } end; return n
+end
 function M.matter(m, after, kid, do_it)
 	local b = {}
 	for i = 1, #m do local o = m[i]; local tag = o.tr and "  (" .. D.TN[o.tr] .. ", " .. sim.chance(o.tr, o.d) .. "%)" or o.cost and "  (" .. sim.cost_text(o.cost) .. ")" or ""
@@ -253,7 +258,13 @@ function M.next()
 	elseif q.k == "arc" then local a = sim.idx(K.arcs, q.a); local b = a.beats[q.n]; local m = { t = b.t, s = b.s, man = a.man, w = a.w }; for i = 1, #b do m[i] = b[i] end; M.matter(m, go)
 	elseif q.k == "child" then local c = S.kids[q.i]; S.askkid = q.i; for _, m in ipairs(K.childs) do if m.age == q.age then M.matter(m, function() S.askkid = nil; go() end, c) end end
 	elseif q.k == "meet" then msg(d.name, d.meet, "love", { pic = M.pic(q.id), buttons = { { "Remember her", go } } })
-	elseif q.k == "birth" then local c = S.kids[q.i]; msg(c.boy and "A son" or "A daughter", d.short .. " puts " .. (c.boy and "him" or "her") .. " into your arms without a word. There are drums on every wall of the city. You don't hear them.\n\n" .. c.name .. " will be raised in the harem, by " .. (c.boy and "his" or "her") .. " mother and everybody else's.", "love", { pic = M.pic(q.id) })
+	elseif q.k == "tell" then sim.about(q); M.matter(sim.tell_matter(q), go)
+	elseif q.k == "womb" then sim.about(q); M.matter(M.named(sim.idx(K.womb, q.e), q), go)
+	elseif q.k == "duty" then sim.about(q); M.matter(M.named(K.duty[S.phase == 3 and 3 or S.phase == 1 and 1 or 2], q), go)
+	elseif q.k == "birth" then local c = S.kids[q.i]; local him, his = c.boy and "him" or "her", c.boy and "his" or "her"
+		local t = q.gone and "It's a letter, and it isn't long. " .. d.short .. "'s well. The child's called " .. c.name .. ". When " .. (c.boy and "he" or "she") .. "'s old enough to ride, " .. (c.boy and "he" or "she") .. "'ll be sent to you, to see what you're like." or c.away and "You come home to it. " .. d.short .. " doesn't get up. She moves the blanket, so that you can see.\n\n" .. c.name .. " looks at you for a long time, politely, as one looks at a visitor."
+			or d.short .. " puts " .. him .. " into your arms without a word. " .. (S.phase == 3 and "There are drums on every wall of the city. You don't hear them." or "There aren't any drums. The cook's hitting a pan with a spoon, and crying.") .. "\n\n" .. c.name .. " will be raised " .. (S.phase == 3 and "in the harem, by " .. his .. " mother and everybody else's." or "here, by " .. his .. " mother, the cook, and whoever's passing.")
+		msg(c.boy and "A son" or "A daughter", t, "love", { pic = M.pic(q.id) })
 	elseif q.k == "leave" then local w = S.w[q.id]; local cost = S.phase == 3 and 80 or 20
 		msg(d.short .. " would like to go", "'You haven't done anything,' she says. 'That's rather it. You haven't done anything at all.' Her boxes are by the door.", "bad", { pic = M.pic(q.id), buttons = {
 			{ "Ask her to stay  (Charisma, " .. sim.chance("cha", 66 - w.love / 3) .. "%)", function() if sim.roll("cha", 66 - w.love / 3) then w.hap = 55; w.love = sim.clamp(w.love + 6); msg("She sits down on the box", "'One season,' she says. She doesn't unpack. Then, one by one, the things come out of the boxes.", "love") else sim.leave(q.id); msg("She's gone", "She hears you out, to the end. Then she kisses your forehead, and goes.", "bad") end end, style = "secondary" },

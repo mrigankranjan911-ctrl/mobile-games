@@ -135,8 +135,8 @@ end
 
 ------------------------------------------------------------------ you
 S.me = function(a)
-	local st = sim.state(); ui.background(); app.header(); local y = app.HH + 12; local tab = a.t or S.mt or "you"; if tab == "kids" and st.phase ~= 3 then tab = "you" end; S.mt = tab
-	local T = { { "you", "You" }, { "arms", "Armoury" } }; if st.phase == 3 then T[3] = { "kids", "Children (" .. #st.kids .. ")" } end
+	local st = sim.state(); ui.background(); app.header(); local y = app.HH + 12; local tab = a.t or S.mt or "you"; if tab == "kids" and st.phase ~= 3 and #st.kids == 0 then tab = "you" end; S.mt = tab
+	local T = { { "you", "You" }, { "arms", "Armoury" } }; if st.phase == 3 or #st.kids > 0 then T[3] = { "kids", "Children (" .. #st.kids .. ")" } end
 	y = app.subtabs(T, tab, y, function(t) app.go("me", { t = t }) end)
 	if tab == "you" then
 		ui.panel("card", 24, y, 250, 296, C.card); local ph = require("game.photo").tex("me"); if ph then app.my_photo(ph, 28, y + 4, 242, 288) else ui.clip_begin(28, y + 4, 242, 288); app.me(st.face, 20, y - 4, 258); ui.clip_end() end
@@ -153,7 +153,7 @@ S.me = function(a)
 	else
 		if #st.kids == 0 then ui.text("No children yet. The astrologers are very tactful about it.", 40, y + 60, 640, { align = "center", color = C.dim }) end
 		local y0 = ui.vscroll_begin("kids", 0, y, 720, 1168 - y); local yy = y0
-		for i, c in ipairs(st.kids) do local m = W.by[c.mom]; local ch = sim.character(c); ui.card(24, yy, 672, 188); if m then app.photo(app.thumb(c.mom), 34, yy + 10, 96, 112) end; ui.text(c.name .. ", " .. sim.kid_age(c) .. (st.heir == i and "  ·  your heir" or ""), 146, yy + 10, 534, { font = F.head, fit = true, color = st.heir == i and C.gold or C.text }); ui.text((c.boy and "Son" or "Daughter") .. (m and " of " .. m.short or ", by choice") .. (c.post and ". Governs " .. sim.pname(c.post) or ""), 146, yy + 50, 534, { font = F.tiny, color = C.dim, fit = true }); ui.text(sim.kid_age(c) >= 5 and sim.CHAR[ch] or "Has your nose, poor thing.", 146, yy + 76, 534, { font = F.tiny, color = (ch == "crue" or ch == "trea") and C.warn or C.good }); app.stat("Loves you", c.love, 34, yy + 136, 180, app.mood(c.love)); app.stat("Able", c.sk, 232, yy + 136, 180, C.info)
+		for i, c in ipairs(st.kids) do local m = W.by[c.mom]; local ch = sim.character(c); ui.card(24, yy, 672, 188); if m then app.photo(app.thumb(c.mom), 34, yy + 10, 96, 112) end; ui.text(c.name .. ", " .. (sim.kid_age(c) < 1 and "newborn" or sim.kid_age(c)) .. (st.heir == i and "  ·  your heir" or ""), 146, yy + 10, 534, { font = F.head, fit = true, color = st.heir == i and C.gold or C.text }); ui.text((c.boy and "Son" or "Daughter") .. (m and " of " .. m.short or ", by choice") .. (c.post and ". Governs " .. sim.pname(c.post) or ""), 146, yy + 50, 534, { font = F.tiny, color = C.dim, fit = true }); ui.text(sim.kid_age(c) >= 5 and sim.CHAR[ch] or "Has your nose, poor thing.", 146, yy + 76, 534, { font = F.tiny, color = (ch == "crue" or ch == "trea") and C.warn or C.good }); app.stat("Loves you", c.love, 34, yy + 136, 180, app.mood(c.love)); app.stat("Able", c.sk, 232, yy + 136, 180, C.info)
 			ui.button("Spend time", 428, yy + 124, 252, 54, function() if app.need_move() then return end; S._kid(i) end, { style = "secondary", font = F.small, name = "kid " .. i }); yy = yy + 198 end
 		ui.vscroll_end(yy - y0 + 10)
 	end
@@ -161,7 +161,7 @@ S.me = function(a)
 end
 function S._kid(i)
 	local st = sim.state(); local c = st.kids[i]; local b = {}; local age = sim.kid_age(c)
-	if age < 4 then app.popup({ title = c.name, text = "You hold " .. (c.boy and "him" or "her") .. " up at the window to see the elephants. You're both sick on the same robe.", mood = "love", buttons = { { "Go on", function() st.moves = st.moves - 1; c.love = sim.clamp(c.love + 12); app.save(); app.refresh() end } } }) return end
+	if age < 4 then app.popup({ title = c.name, text = "You hold " .. (c.boy and "him" or "her") .. " up at the window to see " .. (st.phase == 3 and "the elephants" or "the boats") .. ". You're both sick on the same robe.", mood = "love", buttons = { { "Go on", function() st.moves = st.moves - 1; c.love = sim.clamp(c.love + 12); app.save(); app.refresh() end } } }) return end
 	for _, t in ipairs(sim.TEACH) do b[#b + 1] = { t.name, function() local x = sim.teach(i, t.id); app.save(); app.msg(x, "love", c.name) end, style = "secondary" } end
 	if age >= 14 and st.heir ~= i and (c.boy or c.sk >= 40) then b[#b + 1] = { "Name " .. c.name .. " your heir", function() local old = st.heir and st.kids[st.heir]; st.heir = i; if old then old.love = sim.clamp(old.love - 25) end; st.moves = st.moves - 1; c.love = sim.clamp(c.love + 12); for k, o in ipairs(st.kids) do if k ~= i then o.love = sim.clamp(o.love - 6) end end; app.save(); app.msg("It's read out in the Hall of Audience. " .. c.name .. " doesn't smile. The others do, beautifully.", "level", "The heir") end, style = "secondary" } end
 	if age >= 18 and not c.post then b[#b + 1] = { "Give " .. c.name .. " a province", function() local used, p = {}, nil; for _, k in ipairs(st.kids) do if k.post then used[k.post] = true end end; for _, q in ipairs(st.prov) do if not q.lost and not used[q.id] and q.id ~= "agra" then p = q break end end; if p then c.post = p.id; c.sk = sim.clamp(c.sk + 8); c.love = sim.clamp(c.love + 10); p.order = sim.clamp(p.order + (c.sk - 30) / 5); st.moves = st.moves - 1 end; app.save(); app.msg(p and c.name .. " rides for " .. sim.pname(p.id) .. ", and looks back once." or "There's no province free.", "good", "A governor") end, style = "secondary" } end

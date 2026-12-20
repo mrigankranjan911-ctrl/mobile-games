@@ -94,6 +94,10 @@ function M.apply(fx)
 		elseif k == "dh" then S.dh = clamp(S.dh + v, -100, 100); note(v > 0 and "toward Dharma" or "toward Sulh", math.abs(v))
 		elseif k == "love" then for _, w in pairs(S.w) do if w.st then w.hap = clamp(w.hap + v * 2) end end; note("The harem", v)
 		elseif k == "sonlove" then if S.askkid and S.kids[S.askkid] then local c = S.kids[S.askkid]; c.love = clamp(c.love + v * 2) else for _, c in ipairs(S.kids) do c.love = clamp(c.love + v) end end
+		elseif k == "her" then local w = S.askw and S.w[S.askw]; if w then w.love = clamp(w.love + v); note(W.by[S.askw].short .. "'s heart", v) end
+		elseif k == "herhap" then local w = S.askw and S.w[S.askw]; if w then w.hap = clamp(w.hap + v) end
+		elseif k == "riv" then local w = S.askr and S.w[S.askr]; if w then w.hap = clamp(w.hap + v); w.love = clamp(w.love + v / 3) end
+		elseif k == "babe" or k == "away" then local c = S.askbabe and S.kids[S.askbabe]; if c then if k == "away" then c.away = true; c.love = clamp(c.love - 15) else c.love = clamp(c.love + v) end end
 		elseif k == "mar_c" then if S.askkid and S.kids[S.askkid] then S.kids[S.askkid].sk = S.kids[S.askkid].sk + 5 end
 		else S.flags[k] = (S.flags[k] or 0) + v end
 	end
@@ -254,10 +258,10 @@ end
 function M.night(id)
 	local w = S.w[id]; w.nt = S.turn; w.nights = w.nights + 1; S.stats.nights = S.stats.nights + 1; w.hap = clamp(w.hap + 18); w.love = clamp(w.love + 5); w.seen = S.turn
 	local n = 0; for _, c in ipairs(S.kids) do if c.mom == id then n = n + 1 end end
-	if S.phase == 3 and not w.due and n < 4 and M.w_age(id) < 43 and rnd(100) <= 22 - n * 4 then w.due = S.pt + 1 end
+	if not w.dm and n < 4 and M.w_age(id) >= 21 and M.w_age(id) < 43 and rnd(100) <= (S.phase == 3 and 18 or 12) - n * 4 then w.dm = S.mon + 9; w.told = nil; w.wev = nil end    -- dm: the month the child is due
 	return D.NIGHT[(w.nights - 1) % #D.NIGHT + 1]
 end
-function M.leave(id) local w = S.w[id]; if w then w.gone = S.mon; w.st = nil; w.due = nil end end
+function M.leave(id) local w = S.w[id]; if w then w.gone = S.mon; w.st = nil end end
 function M.suggest_mahal(id, m) local w = S.w[id]; w.mt = S.turn; local ok = M.roll("cha", 44 + (W.by[id].region == m and -30 or 10) + (W.by[id].trait == "proud" and 10 or 0)); if ok then w.mahal = m end; return ok end
 local RV = { C = 1, N = 2, P = 3, R = 4 }
 function M.mahals()
@@ -279,7 +283,36 @@ function M.birth(id)
 	local boy = rnd(100) <= 54; local t = boy and BOYS or GIRLS; local name, g = t[rnd(#t)], 0
 	local function taken() for _, c in ipairs(S.kids) do if c.name == name then return true end end end
 	while taken() and g < 40 do name = t[rnd(#t)]; g = g + 1 end
-	local c = { name = name, boy = boy, mom = id, born = S.mon, love = 60, sk = 5, les = {}, asked = {} }; S.kids[#S.kids + 1] = c; S.w[id].hap = clamp(S.w[id].hap + 20); S.w[id].due = nil; return c, #S.kids
+	local c = { name = name, boy = boy, mom = id, born = min(S.mon, S.w[id].dm or S.mon), love = 60, sk = 5, les = {}, asked = {} }; S.kids[#S.kids + 1] = c; local w = S.w[id]; w.hap = clamp(w.hap + 20); w.dm = nil; w.told = nil; w.wev = nil; return c, #S.kids
+end
+-- she's with child: she tells you at the end of that season, something happens on the way, and then there's the birth
+local function kids_of(id) local n = 0; for _, c in ipairs(S.kids) do if c.mom == id then n = n + 1 end end; return n end
+function M.rival(id) local t = {}; for _, o in ipairs(M.harem()) do if o ~= id then local tr = W.by[o].trait; for _ = 1, (tr == "ambitious" or tr == "proud") and 3 or 1 do t[#t + 1] = o end end end; return #t > 0 and t[rnd(#t)] or nil end
+local function womb(id)
+	S.wused = S.wused or {}; local r, pool = M.rival(id), {}
+	for pass = 1, 2 do for _, m in ipairs(K.womb) do if not S.wused[m.id] and (not m.rival or r) then pool[#pool + 1] = m.id end end; if #pool > 0 then break end; S.wused = {} end
+	local e = pool[rnd(#pool)]; S.wused[e] = true; return { k = "womb", id = id, e = e, r = r }
+end
+function M.due_in(w) local n = math.ceil((w.dm - S.mon) / (S.phase == 3 and 6 or 3)); local t = S.phase == 3 and "harvest" or "season"; return n <= 1 and "this " .. t or n == 2 and "next " .. t or "in " .. n .. " " .. t .. "s" end
+function M.family()
+	local q = {}
+	for _, d in ipairs(W.list) do local id, w = d.id, S.w[d.id]
+		if w and w.due then w.due = nil; w.dm = S.mon; w.told = true; w.wev = true end    -- a life saved before 1.3
+		if w and w.dm then
+			local born, home = S.mon >= w.dm, w.st and not w.gone
+			if not w.told then w.told = true; if home then w.hap = clamp(w.hap + 10); q[#q + 1] = { k = "tell", id = id, n = kids_of(id) } end
+			elseif home and not w.wev then w.wev = true; if not born or rnd() < .5 then q[#q + 1] = womb(id) else q[#q + 1] = { k = "duty", id = id, i = #S.kids + 1 } end
+			elseif home and born and S.phase ~= 3 and rnd() < .6 then q[#q + 1] = { k = "duty", id = id, i = #S.kids + 1 } end
+			if born then local c, i = M.birth(id); if not home then c.love = 35 end; q[#q + 1] = { k = "birth", id = id, i = i, gone = not home or nil } end
+		end end
+	for i = #q, 1, -1 do table.insert(S.queue, 1, q[i]) end
+end
+-- who a family matter is about, for its effects
+function M.about(q) S.askw, S.askr, S.askbabe = q.id, q.r, q.i end
+function M.tell_matter(q) local d = W.by[q.id]; local t = K.tell[d.trait]; local s = q.n > 0 and K.again[(q.n - 1) % #K.again + 1] or t.s; local w = S.w[q.id]; return { t = d.short .. " has news", s = s .. "\n\nShe's with child" .. (w and w.dm and ". It's due " .. M.due_in(w) or "") .. ".", w = q.id, K.tell_reply[t.loud and "loud1" or "quiet1"], K.tell_reply[t.loud and "loud2" or "quiet2"], K.tell_reply.ask } end
+-- growing up, in every part of your life
+local function raise(k)
+	for i, c in ipairs(S.kids) do local a = M.kid_age(c); for _, m in ipairs(K.childs) do if a >= m.age and a < m.age + 2 and (S.phase == 3 or not m.throne) and not c.asked[m.age] and #S.queue < 4 then c.asked[m.age] = true; table.insert(S.queue, { k = "child", i = i, age = m.age }) break end end; if S.phase == 3 and a >= 18 and not c.grown then c.grown = true; table.insert(S.queue, { k = "grown", i = i }) end; if a < 22 then c.sk = min(100, c.sk + (S.works.done.university and 1.4 or .7) * k); c.love = clamp(c.love - .8 * k) end end
 end
 function M.character(c)
 	local b, v = "quiet", 0; for _, k in ipairs({ "merc", "just", "crue", "trea" }) do if (c.les[k] or 0) > v then b, v = k, c.les[k] end end
@@ -363,6 +396,7 @@ function M.war_month()
 	local w = S.war; w.m = w.m + 1; S.mon = S.mon + 1; S.turn = S.turn + 1; local out = {}
 	local up = (S.men * .28); S.khaz = S.khaz - up + (S.ppl / 100) * 3
 	if S.khaz < 0 then S.khaz = 0; S.men = S.men * .88; out[#out + 1] = "There's no pay. One man in eight goes home in the night." end
+	for _, d in ipairs(W.list) do local w = S.w[d.id]; if w and w.dm and w.told and S.mon >= w.dm then local home = w.st and not w.gone; local c, i = M.birth(d.id); c.away = true; c.love = home and 45 or 35; table.insert(S.queue, { k = "birth", id = d.id, i = i, gone = not home or nil }) end end
 	for _, c in ipairs(CLASH) do
 		local a, b = c[2], c[3]
 		if c[1] == w.m and not S.fallen and not dead(a) and not dead(b) and S.pstr[a] > 12 and S.pstr[b] > 12 and a ~= S.ally and b ~= S.ally then
@@ -493,7 +527,8 @@ function M.end_season()
 		if S.fallen then if S.mon >= S.second then table.insert(S.queue, { k = "second" }) end elseif S.mon >= 10 * 12 + 8 then table.insert(S.queue, { k = "illness" }) elseif S.mon >= 10 * 12 + 2 and not S.flags.warned then S.flags.warned = 1; say("A merchant from Agra says that the Emperor's tired. He says it very quietly. Be ready by autumn.") end
 	elseif S.phase == 3 then M.harvest(L) end
 	for _, id in ipairs(M.harem()) do local w = S.w[id]; w.hap = clamp(w.hap - (S.phase == 3 and 4 or 2) + (S.works.done.garden and 3 or 0) + (S.first == id and 2 or 0) + (S.purse < 0 and -8 or 0)); w.love = clamp(w.love - (w.love > 70 and .5 or .2))
-		if w.due and S.pt >= w.due then local c, i = M.birth(id); table.insert(S.queue, { k = "birth", id = id, i = i }) elseif w.hap < 16 and not w.asked then w.asked = true; table.insert(S.queue, { k = "leave", id = id }) elseif w.hap > 40 then w.asked = nil end end
+		if w.hap < 16 and not w.asked and not w.dm then w.asked = true; table.insert(S.queue, { k = "leave", id = id }) elseif w.hap > 40 then w.asked = nil end end
+	if S.phase ~= 3 then raise(.5) end; M.family()
 	-- word gets round: as you grow, the women who admire it think better of you
 	local best, up; for id, w in pairs(S.w) do if not w.gone then local i = M.impress(id); local was = w.imp or i; w.imp = i; if i > was then local g = (i - was) * .5; w.love = clamp(w.love + g); w.grew = (w.grew or 0) + g; if w.grew >= 2 and (not up or w.grew > up) then best, up = id, w.grew end end end end
 	if best then local a = M.admires(best); say(W.by[best].short .. "'s been hearing about you. She's always admired " .. (a == "Fame" and "a name that people know" or a:lower()) .. ". Her heart +" .. floor(up) .. "."); S.w[best].grew = 0 end
@@ -533,7 +568,7 @@ function M.harvest(L)
 	if S.pt == 1 then M.meet("roshanara") elseif S.pt == 3 then M.meet("gauharara") end
 	for _, id in ipairs({ "nadira", "ranadil", "udaipuri", "piari", "nawabbai" }) do if S.pt >= 3 and M.available(id) and rnd() < .3 and #S.queue < 4 then M.meet(id) break end end
 	chance_meet(.35)
-	for i, c in ipairs(S.kids) do local a = M.kid_age(c); for _, m in ipairs(K.childs) do if a >= m.age and a < m.age + 2 and not c.asked[m.age] and #S.queue < 4 then c.asked[m.age] = true; table.insert(S.queue, { k = "child", i = i, age = m.age }) break end end; if a >= 18 and not c.grown then c.grown = true; table.insert(S.queue, { k = "grown", i = i }) end; if a < 22 then c.sk = min(100, c.sk + (S.works.done.university and 1.4 or .7)) end; c.love = clamp(c.love - .8) end
+	raise(1)
 	-- a move against you
 	if S.pt > 2 and rnd(100) <= M.coup_chance() then table.insert(S.queue, { k = "coup" }) elseif M.danger() >= 45 and not S.flags.dwarn then S.flags.dwarn = 1; say("Zorawar Khan's started tasting your food himself. The Danger's high. Look at why, and soon.") end
 	if M.danger() < 35 then S.flags.dwarn = nil end
