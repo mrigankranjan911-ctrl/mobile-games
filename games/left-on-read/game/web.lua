@@ -21,70 +21,62 @@ M.KIND = {
 	mother = { name = "Mother", close = true },
 	daughter = { name = "Daughter", close = true },
 	boss = { name = "Her boss", close = false },
+	colleague = { name = "Colleague", close = false },
+	friend = { name = "Old friend", close = true },
 	report = { name = "Reports to her", close = false },
 	rival = { name = "Rival", close = false },
 }
-local OTHER_SIDE = { best = "best", sister = "sister", cousin = "cousin", flatmate = "flatmate", mother = "daughter", daughter = "mother", boss = "report", report = "boss", rival = "rival" }
+local OTHER_SIDE = { colleague = "colleague", friend = "friend", best = "best", sister = "sister", cousin = "cousin", flatmate = "flatmate", mother = "daughter", daughter = "mother", boss = "report", report = "boss", rival = "rival" }
 
 ------------------------------------------------------------------ building the web (once per game, the same every load)
 local function lcg(seed) local x = seed % 2147483647; if x <= 0 then x = x + 2147483646 end; return function(n) x = (x * 16807) % 2147483647; return (x % n) + 1 end end
 local SENIOR = { "Chief", "CEO", "COO", "CFO", "VP", "Head" }
 local function senior(w) for _, k in ipairs(SENIOR) do if (w.work or ""):find(k) then return true end end return false end
+-- (1.10.3, owner) far fewer ties: in a city of millions, most of these women don't know each other.
+-- Mothers and daughters, the people you work with, a few hand-picked friendships, and a handful of others.
+M.VERSION = 2
+local CURATED = {
+	-- the leadership team
+	{ "w127", "w94", "colleague" }, { "w94", "w91", "colleague" }, { "w94", "w95", "colleague" }, { "w91", "w92", "colleague" }, { "w94", "w128", "colleague" },
+	-- who reports to whom
+	{ "w128", "w99", "report" }, { "w129", "w103", "report" }, { "w95", "w96", "report" }, { "w92", "w102", "report" }, { "w92", "w101", "report" },
+	{ "w93", "w97", "report" }, { "w91", "w100", "report" },
+	-- the global CEO's world: private equity, fintech, and her India CEO
+	{ "w127", "w43", "friend" }, { "w127", "w32", "friend" }, { "w94", "w32", "friend" },
+}
 function M.build(s)
-	s.ties = s.ties or {}
+	s.ties, s.ties_v = {}, M.VERSION
 	local T = s.ties
 	local r = lcg((s.start_year or 2020) * 131 + 7)
 	local function n(id) local c = 0; for _ in pairs(T[id] or {}) do c = c + 1 end; return c end
-	local function link(a, b, kind)
-		if a == b then return end
+	local function link(a, b, kind, cap)
+		if a == b or not W.by_id[a] or not W.by_id[b] then return false end
 		T[a] = T[a] or {}; T[b] = T[b] or {}
-		if T[a][b] or n(a) >= 4 or n(b) >= 4 then return end
+		if T[a][b] or (cap and (n(a) >= cap or n(b) >= cap)) then return false end
 		T[a][b] = { kind = kind }
 		T[b][a] = { kind = OTHER_SIDE[kind] }
+		return true
 	end
-	local list = W.list
-	-- mothers and daughters
-	for _, w in ipairs(list) do if w.mother then link(w.mother, w.id, "daughter") end end
-	-- sisters and cousins: the same family name, close enough in age
-	for i, a in ipairs(list) do
-		for j = i + 1, #list do
-			local b = list[j]
-			if a.last == b.last and not (a.mother == b.id or b.mother == a.id) and math.abs(a.age - b.age) <= 12 then
-				link(a.id, b.id, math.abs(a.age - b.age) <= 5 and r(2) == 1 and "sister" or "cousin")
-			end
+	for _, w in ipairs(W.list) do if w.mother then link(w.mother, w.id, "daughter") end end
+	for _, c in ipairs(CURATED) do link(c[1], c[2], c[3]) end
+	-- a handful of others among the women on the app: nobody with more than one of these
+	local free = {}
+	for _, w in ipairs(W.list) do if not w.via and not w.mother and not T[w.id] then table.insert(free, w) end end
+	local function some(kind, pairs_n, ok)
+		local made, tries = 0, 0
+		while made < pairs_n and tries < 400 do
+			tries = tries + 1
+			local a, b = free[r(#free)], free[r(#free)]
+			if a ~= b and not T[a.id] and not T[b.id] and ok(a, b) and link(a.id, b.id, kind, 1) then made = made + 1 end
 		end
 	end
-	-- the office: juniors report to a senior woman
-	local seniors, juniors = {}, {}
-	for _, w in ipairs(list) do if w.via == "work" then table.insert(senior(w) and seniors or juniors, w) end end
-	if #seniors > 0 then for _, w in ipairs(juniors) do link(seniors[r(#seniors)].id, w.id, "report") end end
-	-- flatmates: single women in their twenties
-	local flat = {}
-	for _, w in ipairs(list) do if w.status ~= "married" and w.age >= 22 and w.age <= 30 and not w.mother then table.insert(flat, w) end end
-	for i = 1, math.floor(#flat * 0.3) do
-		local a, b = flat[r(#flat)], flat[r(#flat)]
-		if math.abs(a.age - b.age) <= 4 then link(a.id, b.id, "flatmate") end
-	end
-	-- rivals: two of a kind, close in age
-	local hot = {}
-	for _, w in ipairs(list) do if W.has(w, "SEDUCTIVE") or W.has(w, "DRIVEN") or W.has(w, "BOLD") then table.insert(hot, w) end end
-	for i = 1, 30 do
-		local a, b = hot[r(#hot)], hot[r(#hot)]
-		if a ~= b and math.abs(a.age - b.age) <= 5 then link(a.id, b.id, "rival") end
-	end
-	-- everyone has a best friend, and at least two people
-	for pass = 1, 3 do
-		for _, a in ipairs(list) do
-			if n(a.id) < 2 then
-				for _ = 1, 30 do
-					local b = list[r(#list)]
-					if b ~= a and math.abs(a.age - b.age) <= 5 and n(b.id) < 4 then link(a.id, b.id, "best"); break end
-				end
-			end
-		end
-	end
+	local foreign = require("game.stories").foreign
+	some("best", 3, function(a, b) return math.abs(a.age - b.age) <= 3 and foreign(a) == foreign(b) end)
+	some("flatmate", 1, function(a, b) return a.status ~= "married" and b.status ~= "married" and a.age <= 30 and b.age <= 30 and math.abs(a.age - b.age) <= 3 end)
+	some("rival", 2, function(a, b) return math.abs(a.age - b.age) <= 4 and (W.has(a, "SEDUCTIVE") or W.has(a, "DRIVEN")) and (W.has(b, "SEDUCTIVE") or W.has(b, "DRIVEN")) end)
+	some("cousin", 1, function(a, b) return a.from == b.from and math.abs(a.age - b.age) <= 6 and not foreign(a) end)
 end
-function M.ties(id) local s = st(); if not s.ties then M.build(s) end; return s.ties[id] or {} end
+function M.ties(id) local s = st(); if not s.ties or s.ties_v ~= M.VERSION then M.build(s) end; return s.ties[id] or {} end
 function M.tie(a, b) return M.ties(a)[b] end
 
 ------------------------------------------------------------------ finding out who's who
@@ -149,7 +141,7 @@ local CATFIGHT = { "%s and %s had it out at a party. Loudly. About you.", "%s an
 local SETUP_LINE = { "%s wants you to meet her %s, %s. \"You two would be perfect. Trust me.\"" }
 function M.season(s)
 	local out = {}
-	if not s.ties then M.build(s) end
+	if not s.ties or s.ties_v ~= M.VERSION then M.build(s) end
 	local done = {}
 	for _, wa in ipairs(W.list) do
 		local ha = s.her[wa.id]
@@ -169,9 +161,9 @@ function M.season(s)
 						if t.kind == "rival" then
 							for _, hh in ipairs({ ha, hb }) do hh.affection = clamp(hh.affection + 4, 0, 100); hh.pull = clamp((hh.pull or 0) + 5, 0, 100) end
 							table.insert(out, string.format(pick(COMPETE), wa.first, wb.first))
-						elseif t.kind == "boss" or t.kind == "report" then
+						elseif t.kind == "boss" or t.kind == "report" or t.kind == "colleague" then
 							sim.gain("rep", -4)
-							table.insert(out, "The office knows you're seeing both " .. wa.first .. " and " .. wb.first .. ". One of them is the other's boss. It's all anyone's talking about.")
+							table.insert(out, "The office knows you're seeing both " .. wa.first .. " and " .. wb.first .. "." .. (t.kind == "colleague" and " They sit in the same leadership meetings." or " One of them is the other's boss.") .. " It's all anyone's talking about.")
 						elseif (W.has(wa, "WILD") or W.has(wb, "WILD")) and ha.affection >= 70 and hb.affection >= 70 and chance(0.2) then
 							for _, hh in ipairs({ ha, hb }) do hh.pull = clamp((hh.pull or 0) + 5, 0, 100); hh.affection = clamp(hh.affection - 2, 0, 100) end
 							table.insert(out, string.format(pick(SHARE), wa.first, k.name:lower(), wb.first))

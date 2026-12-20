@@ -1401,6 +1401,16 @@ local function insists(w, h)
 	end
 	return typed, typed
 end
+-- (1.10.3) already expecting your child, or had one in the last two seasons: she can't conceive again yet
+function M.carrying(id)
+	local h = M.h(id)
+	if h.preg then return true end
+	local now = sim.sidx()
+	for _, k in ipairs(st().player.kids or {}) do
+		if k.mom == id and k.born > now - 2 then return true end
+	end
+	return false
+end
 function M.preg_odds(w, protect)
 	local k = sim.trait("lucky") and 0.5 or 1
 	if protect then return 0.003 * k end
@@ -1592,7 +1602,7 @@ local function night(w, h, protect, loc)
 	end
 	if not protect and pill > 0 and chance(pill) then
 		if chance(0.35) then table.insert(extra, "The next morning she took a pill. \"Just to be safe.\" She didn't make a thing of it.") end
-	elseif not h.preg and not s.janta and chance(M.preg_odds(w, protect)) then
+	elseif not h.preg and not M.carrying(w.id) and not s.janta and chance(M.preg_odds(w, protect)) then
 		h.preg = { tell = sim.sidx() + 1 }
 	end
 	if h.jo_night then table.insert(extra, h.jo_night); h.jo_night = nil end

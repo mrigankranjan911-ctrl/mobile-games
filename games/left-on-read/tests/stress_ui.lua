@@ -171,14 +171,14 @@ end
 do
 	local WEB, LIFE = love.WEB, love.LIFE
 	WEB.build(st)
-	local ph = love.h("w22"); ph.stage, ph.affection, ph.dates, ph.id = "dating", 80, 4, "w22"
-	for b, t in pairs(WEB.ties("w22")) do t.known = true; WEB.tie(b, "w22").known = true end
+	local ph = love.h("w94"); ph.stage, ph.affection, ph.dates, ph.id = "dating", 80, 4, "w94"
+	for b, t in pairs(WEB.ties("w94")) do t.known = true; WEB.tie(b, "w94").known = true end
 	ph.lmood = { id = "worried", till = sim.sidx() + 1 }
 	ph.inv = { k = "plusone", t = LIFE.BY.wedding.text, life = "wedding" }
-	for off = 0, 900, 300 do ui.vscrolls["her_w22"] = { off = off }; app.go("her", { id = "w22" }); shot("web_" .. off) end
+	for off = 0, 900, 300 do ui.vscrolls["her_w94"] = { off = off }; app.go("her", { id = "w94" }); shot("web_" .. off) end
 	ph.inv = nil
-	local b1 = next(WEB.ties("w22"))
-	st.meets = { { id = b1, how = "tie", by = "w22", kind = WEB.tie("w22", b1).kind } }
+	local b1 = next(WEB.ties("w94"))
+	st.meets = { { id = b1, how = "tie", by = "w94", kind = WEB.tie("w94", b1).kind } }
 	app.go("life"); app.after(); shot("pop_setup"); closeall(); st.meets = {}
 end
 -- 9g. 1.9: a night as a scene, the after, the spark on her page

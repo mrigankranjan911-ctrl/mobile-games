@@ -25,7 +25,7 @@ end
 ------------------------------------------------------------------ the web
 local s = new(3)
 WEB.build(s)
-local lo, hi, asym, kinds = 99, 0, 0, {}
+local with, hi, asym, kinds = 0, 0, 0, {}
 for _, w in ipairs(W.list) do
 	local n = 0
 	for b, t in pairs(WEB.ties(w.id)) do
@@ -33,10 +33,12 @@ for _, w in ipairs(W.list) do
 		kinds[t.kind] = (kinds[t.kind] or 0) + 1
 		if not WEB.tie(b, w.id) then asym = asym + 1 end
 	end
-	lo, hi = math.min(lo, n), math.max(hi, n)
+	if n > 0 then with = with + 1 end
+	if not w.via then hi = math.max(hi, n) end
 end
 local ks = {}; for k, v in pairs(kinds) do table.insert(ks, k .. " " .. v) end; table.sort(ks)
-check("every woman has 2-4 people, and every tie goes both ways", lo >= 2 and hi <= 4 and asym == 0, lo .. "-" .. hi .. "; " .. table.concat(ks, ", "))
+check("only some women know each other (1.10.3), and every tie goes both ways", with <= #W.list * 0.4 and asym == 0, with .. " of " .. #W.list .. "; " .. table.concat(ks, ", "))
+check("the global CEO knows the India CEO, the PE CFO and the fintech VP", WEB.tie("w127", "w94") and WEB.tie("w127", "w43") and WEB.tie("w127", "w32"))
 check("mothers and daughters are tied", WEB.tie("w42", "w111") and WEB.tie("w42", "w111").kind == "daughter" and WEB.tie("w111", "w42").kind == "mother")
 local s2 = new(3); WEB.build(s2)
 local same = true
@@ -44,7 +46,7 @@ for _, w in ipairs(W.list) do for b, t in pairs(s.ties[w.id] or {}) do if not (s
 check("the web is the same every time for the same game", same)
 -- finding out
 local s3 = new(4); WEB.build(s3)
-local a = "w22"
+local a = "w94"
 local wa, ha = dating(s3, a, 70)
 check("you don't know her people at first", WEB.known_line(a) == nil)
 local told = 0
@@ -53,7 +55,7 @@ local line, more = WEB.known_line(a)
 check("long talks tell you about them", told >= 2 and line ~= nil, line)
 -- warn each other off
 local function pair_of(kind)
-	for _, w in ipairs(W.list) do for b, t in pairs(s3.ties[w.id]) do if t.kind == kind and W.has_photos(w) and W.has_photos(W.by_id[b]) and not W.by_id[b].mother and not w.mother then return w.id, b end end end
+	for _, w in ipairs(W.list) do for b, t in pairs(s3.ties[w.id] or {}) do if t.kind == kind and W.has_photos(w) and W.has_photos(W.by_id[b]) and not W.by_id[b].mother and not w.mother then return w.id, b end end end
 end
 local x, y = pair_of("best")
 local warned, kept = 0, 0
@@ -75,22 +77,24 @@ for i = 1, 30 do if s3.ties[r1][r2].found then break end; WEB.season(s3) end
 check("rivals compete instead of leaving", s3.ties[r1][r2].found and (h1.pull or 0) > p0, tostring(h1.pull))
 -- a happy woman sets you up
 local s4 = new(6); WEB.build(s4)
+local bf
+for _, w in ipairs(W.list) do for b, t in pairs(s4.ties[w.id] or {}) do if (t.kind == "best" or t.kind == "friend") and not bf and W.by_id[b].status ~= "married" then bf = w.id end end end
 local setups = 0
 for i = 1, 300 do
 	for _, w in ipairs(W.list) do s4.her[w.id].set_up = nil end
-	local _, hh = dating(s4, "w33", 90)
+	local _, hh = dating(s4, bf, 90)
 	s4.meets = {}
 	WEB.season(s4)
 	for _, m in ipairs(s4.meets) do if m.how == "tie" then setups = setups + 1 end end
 end
 check("a happy woman sometimes sets you up with her friend", setups > 5, setups .. " in 300 seasons")
 -- word travels after you hurt her
-local wb, hb = dating(s4, "w33", 70)
+local wb, hb = dating(s4, bf, 70)
 hb.stage, hb.why = "gone", "She caught you cheating and told the others."
-for b, t in pairs(s4.ties["w33"]) do s4.her[b].stage = "pool" end
+for b, t in pairs(s4.ties[bf] or {}) do s4.her[b].stage = "pool" end
 WEB.season(s4)
 local heard = 0
-for b, t in pairs(s4.ties["w33"]) do if WEB.KIND[t.kind].close and s4.her[b].heard == "bad" then heard = heard + 1 end end
+for b, t in pairs(s4.ties[bf] or {}) do if WEB.KIND[t.kind].close and s4.her[b].heard == "bad" then heard = heard + 1 end end
 check("her close people hear what you did", heard >= 1, heard .. " heard")
 check("and like you less for it", WEB.attraction({ heard = "bad" }) < 0 and WEB.attraction({ heard = "good" }) > 0)
 

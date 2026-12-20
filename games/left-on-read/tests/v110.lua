@@ -85,5 +85,25 @@ local none = 0
 for _, w in ipairs(W.list) do if love.kids_line(w) == "None" then none = none + 1 end end
 check("most women have none", none > #W.list * 0.8, none .. " of " .. #W.list)
 
+------------------------------------------------------------------ (1.10.3) one pregnancy at a time
+local s8 = new(30, 12)
+local wp = W.by_id["w30"]                       -- married: no pill, no insisting
+local hp = s8.her["w30"]
+hp.stage, hp.matched, hp.affection, hp.dates, hp.good, hp.intimate, hp.nights, hp.ready_after, hp.id = "dating", true, 90, 5, 5, true, 3, 0, "w30"
+s8.player.money = 5000000
+local second, kept = 0, false
+for i = 1, 400 do
+	hp.nights_s, hp.stage = 0, "dating"
+	love.hookup("w30", false, true, "hers")
+	if hp.preg and not kept then
+		-- she tells you, keeps it: the flag clears but the baby is 4 seasons away
+		love.preg_decide("w30", "in"); kept = true
+	elseif hp.preg and kept then second = second + 1; hp.preg = nil end
+end
+local due = 0
+for _, k in ipairs(s8.player.kids or {}) do if k.mom == "w30" then due = due + 1 end end
+check("a woman expecting your child can't get pregnant again before the birth", kept and second == 0 and due == 1, "kept " .. tostring(kept) .. ", second " .. second .. ", babies " .. due)
+check("and is carrying until two seasons after the birth", love.carrying("w30"))
+
 W.has_photos = real_has
 print(fails == 0 and "v110 ok" or ("v110: " .. fails .. " failed"))
