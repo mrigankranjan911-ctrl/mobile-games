@@ -77,7 +77,7 @@ S.battle = function()
 	ui.img(ui.bg_tex("battle"), -40, -60, 800, 1200); ui.box(-200, -400, 1120, 2080, vmath.vector4(.06, .04, .05, .55))
 	ui.text(b.place or "The field", 40, 24, 640, { font = F.title, align = "center", fit = true, shadow = true })
 	local function side(x, w, name, v, full, col, right) ui.text(name, x, 222, w, { font = F.small, fit = true, align = right and "right" or nil, shadow = true }); ui.bar(x, 256, w, 22, v, full, col); ui.text(math.floor(v + .5) .. " thousand", x, 284, w, { font = F.tiny, color = C.dim, align = right and "right" or nil, shadow = true }) end
-	ui.box(24, 96, 112, 120, C.card3); local t = require("game.photo").tex("me"); if t then ui.cover(t, 24, 96, 112, 120) else ui.clip_begin(24, 96, 112, 120); app.me(st.face, -6, 78, 172); ui.clip_end() end; app.man(b.man or "bhairav", 584, 96, 112, 120)
+	ui.box(24, 96, 112, 120, C.card3); local t = require("game.photo").tex("me"); if t then app.my_photo(t, 24, 96, 112, 120) else ui.clip_begin(24, 96, 112, 120); app.me(st.face, -6, 78, 172); ui.clip_end() end; app.man(b.man or "bhairav", 584, 96, 112, 120)
 	side(24, 320, "You", b.you, b.yfull, C.good); side(376, 320, b.name, b.str, b.full, C.bad, true)
 	if b.round == 1 and not b.over then
 		ui.card(24, 326, 672, 118); ui.text("Where will you lead from?", 44, 338, 630, { font = F.tiny, color = C.dim })

@@ -11,16 +11,16 @@ local function pick(m, sk)
 		if not bv or v > bv then b, bv = i, v end end end
 	return b or 1
 end
-local function women(sk)
-	local S = sim.state(); local best, bl
-	for id, w in pairs(S.w) do if not w.gone and w.love < 90 then local v = w.love + (w.st and (w.hap < 45 and 60 or 0) or 0); if not bl or v > bl then best, bl = id, v end end end
-	if not best then return false end
-	local w = S.w[best]; local d = W.by[best]
-	if not w.st and S.purse > 60 then local k = sim.can_wed(best) and "rani" or "conc"; if w.love >= sim.ask_need(best, k) and S.purse >= sim.ask_cost(best, k) then sim.ask(best, k) return true end end
-	if w.st and w.love >= 62 and rnd() < .5 then sim.night(best) return true end
-	if not w.wish and w.love >= 40 and sim.WISH[d.wish][2]() and S.moves >= 2 and rnd() < .4 then sim.grant(best) return true end
-	local how, hv = "talk", -9; for _, o in ipairs(D.WOO) do local v = D.LIKES[d.trait][o.id] * sk + rnd() * 2 - (w.last == o.id and 1 or 0); if (not o.purse or S.purse >= o.purse) and v > hv then how, hv = o.id, v end end
-	sim.woo(best, how); return true
+local function women(sk)    -- costs no moves: an evening each with the few you like best
+	local S = sim.state(); local L = {}; for id, w in pairs(S.w) do if not w.gone then L[#L + 1] = id end end
+	table.sort(L, function(a, b) local x, y = S.w[a].love, S.w[b].love; if x ~= y then return x > y end; return a < b end)
+	if S.phase == 3 and S.purse > 120 and rnd() < .3 then sim.search(D.MAHAL[rnd(4)].id) end
+	for i = 1, math.min(#L, 3 + math.floor(sk * 3)) do local id = L[i]; local w, d = S.w[id], W.by[id]
+		if not w.st then local k = sim.can_wed(id) and "rani" or "conc"; if w.love >= sim.ask_need(id, k) and S.purse >= sim.ask_cost(id, k) + 30 and #sim.harem() < 12 then sim.ask(id, k) end end
+		if w.st and w.love >= 62 and rnd() < .4 then sim.night(id) end
+		if not w.wish and w.love >= 40 and sim.WISH[d.wish][2](w) and rnd() < .4 then sim.grant(id) end
+		if sim.evening_free(id) then local how, hv = "talk", -9; for _, o in ipairs(D.WOO) do local v = D.LIKES[d.trait][o.id] * sk + rnd() * 2 - (w.last == o.id and 1 or 0); if (not o.purse or S.purse >= o.purse + 40) and v > hv then how, hv = o.id, v end end; sim.woo(id, how) end
+	end
 end
 -- answer everything waiting; returns false when the life has ended
 function M.queue(sk)
@@ -77,13 +77,14 @@ function M.season(sk)
 		for _, g2 in ipairs(D.GEAR) do local l = S.gear[g2.id]; if l < 4 and S.purse > g2.lv[l + 1][2] + 150 then sim.buy(g2.id) break end end
 		for i, t in ipairs(D.THRONE) do if i > S.throne and i ~= 4 and S.purse > t[2] + 200 then sim.buy_throne(i) break end end
 	end
+	women(sk)
 	while S.moves > 0 and g < 12 do g = g + 1; local r = rnd()
 		if S.phase < 3 then
 			if S.phase == 2 and S.khaz > 18 and r < .25 * (.6 + sk) then sim.recruit()
 			elseif S.phase == 2 and S.khaz > 14 and S.inv.ports < 3 and r < .4 and S.khaz >= sim.inv_cost("ports") then sim.invest("ports")
 			elseif S.phase == 2 and r < .55 then local f = D.F[rnd(4)]; sim.sit(f.id)
 			elseif r < .75 and #S.jobs > 0 then local j = sim.job(S.jobs[1]); sim.do_job(j.id, pick(j, sk))
-			elseif r < .85 and women(sk) then else sim.train(tk[rnd(#tk)]) end
+			else sim.train(tk[rnd(#tk)]) end
 		else
 			if S.crown < 50 and S.resumed ~= S.pt and rnd() < .4 then sim.resume() end
 			if S.men < 40 and S.khaz > 70 and rnd() < .4 then sim.levy() end
@@ -91,12 +92,10 @@ function M.season(sk)
 			local low; for _, f in ipairs(D.F) do if not low or S.f[f.id] < S.f[low] then low = f.id end end
 			if od and rnd() < .5 + sk * .5 then local o = sim.debt_options(S.ledger[od]); sim.settle(od, o.ok and "pay" or (S.ledger[od].late and "break" or "delay"))
 			elseif S.jhar >= 1 and rnd() < .35 + sk * .5 and S.jhd ~= S.pt then sim.jharokha()
-			elseif r < .32 and women(sk) then
 			elseif r < .5 and #S.jobs > 0 then local j = sim.job(S.jobs[1]); sim.do_job(j.id, pick(j, sk))
 			elseif r < .66 and S.khaz > 60 then local best; for _, x in ipairs(D.REFORM) do if S.ref[x.id] < 5 and S.khaz >= sim.reform_cost(x.id) + 20 and (not best or S.ref[x.id] < S.ref[best]) then best = x.id end end; if best then sim.reform(best) else sim.sit(low) end
 			elseif r < .72 and S.decturn ~= S.pt then local c = { "toll", "slave", "merit" }; local x; for _, v in ipairs(c) do if not S.dec[v] then x = v end end; if x then sim.decree(x) else sim.sit(low) end
 			elseif r < .8 and #S.kids > 0 then sim.teach(rnd(#S.kids), sim.TEACH[rnd(4)].id)
-			elseif r < .85 and S.purse > 80 then if not sim.search(D.MAHAL[rnd(4)].id) then sim.sit(low) end
 			elseif S.khaz > 80 and S.f[low] < 45 then sim.gift(low); sim.sit(low) else sim.sit(low) end
 		end
 	end

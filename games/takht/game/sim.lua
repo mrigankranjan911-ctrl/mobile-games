@@ -23,7 +23,7 @@ function M.date()
 	if S.phase == "war" then return MON[m + 1] .. " " .. M.year() end
 	return (SEA[m] or (m < 3 and "Spring" or m < 6 and "Summer rains" or m < 9 and "Autumn" or "Winter")) .. " " .. M.year()
 end
-function M.moves_max() return S.phase == 1 and 3 or 4 end
+function M.moves_max() return 4 end
 function M.rank()
 	if S.phase == 1 then return S.fame >= 30 and "Right hand of the Babu" or "Hand to the Babu of Arrah" end
 	if S.phase == 2 then return S.fallen and "Rebel lord of Bengal" or S.fame >= 72 and "Diwan of Bengal" or S.fame >= 55 and "Karori of the delta" or "Clerk at Rajmahal" end
@@ -35,7 +35,7 @@ end
 function M.new(p, legacy, opts)
 	opts = opts or {}
 	S = { v = 1, chaos = opts.chaos or "normal", janta = opts.janta == true, name = p.name, face = p.face or {}, birth = p.birth, gift = p.gift, flaw = p.flaw,
-		phase = 1, pt = 0, turn = 0, mon = 2, moves = 3, tr = { cha = 22, loo = 24, mar = 22, sub = 20, lrn = 22 }, fame = 0, purse = 20, trust = 30, ppl = 50,
+		phase = 1, pt = 0, turn = 0, mon = 2, moves = 4, tr = { cha = 22, loo = 24, mar = 22, sub = 20, lrn = 22 }, fame = 0, purse = 20, trust = 30, ppl = 50,
 		f = {}, backed = {}, p = {}, pstr = {}, x = {}, xdone = {}, men = 0, drill = 0, khaz = 0, iqb = 0, dh = 0, les = {}, dtemp = 0, w = {}, ledger = {}, kids = {}, queue = {}, news = {}, seen = {},
 		works = { done = {} }, ref = {}, dec = {}, gear = {}, throne = 1, rate = 33, crown = 58, salary = 1, courtcost = 40, used = {}, evcd = {}, arc = {}, flags = {}, jobs = {}, inv = { ports = 0, bund = 0, guns = 0 }, stats = { battles = 0, won = 0, works = 0, nights = 0, paid = 0, broken = 0, buried = 0 } }
 	for _, f in ipairs(D.F) do S.f[f.id] = 35 end
@@ -198,8 +198,16 @@ function M.match_for(f)
 end
 
 ------------------------------------------------------------------ women
+-- how you strike her, 0-100: what she admires most, what she admires next, your looks, and your name
+function M.renown() return S.phase == 3 and min(100, max(S.fame * .7, 40 + S.iqb * .5)) or S.fame end
+local function mine(k) return k == "fame" and M.renown() or M.trait(k) end
+M.mine = mine
+function M.impress(id) local a = D.ADMIRE[W.by[id].trait]; return floor(clamp(mine(a[1]) * .4 + mine(a[2]) * .22 + M.trait("loo") * .18 + M.renown() * .2)) end
+function M.admires(id) local a = D.ADMIRE[W.by[id].trait]; local n = function(k) return k == "fame" and "Fame" or D.TN[k] end; return n(a[1]), n(a[2]) end
+function M.evening_free(id) return S.w[id].eve ~= S.turn end
+function M.night_free(id) return S.w[id].nt ~= S.turn end
 function M.meet(id, quiet)
-	if not S.w[id] then S.w[id] = { love = rnd(8, 16) + floor(M.trait("loo") / 12), hap = 60, nights = 0, met = S.mon, known = {}, mahal = W.by[id].region }; if not quiet then table.insert(S.queue, { k = "meet", id = id }) end end
+	if not S.w[id] then S.w[id] = { love = rnd(3, 9) + floor(M.impress(id) * .22), imp = M.impress(id), eves = 0, hap = 60, nights = 0, met = S.mon, known = {}, mahal = W.by[id].region }; if not quiet then table.insert(S.queue, { k = "meet", id = id }) end end
 	return S.w[id]
 end
 function M.w_age(id) local d, w = W.by[id], S.w[id]; if d.rank == "R" then return d.age + M.year() - 1658 end; return d.age + (w and floor((S.mon - w.met) / 12) or 0) end
@@ -216,40 +224,41 @@ function M.available(id)
 	return true
 end
 function M.pool(region) local t = {}; for _, d in ipairs(W.list) do if d.rank ~= "R" and (not region or d.region == region) and M.available(d.id) then t[#t + 1] = d.id end end; return t end
-function M.search(region) local p = M.pool(region); if #p == 0 then return nil end; S.moves = S.moves - 1; S.purse = S.purse - 30; local id = p[rnd(#p)]; M.meet(id); return id end
+function M.search(region) local p = M.pool(region); if #p == 0 then return nil end; S.searched = S.turn; S.purse = S.purse - 30; local id = p[rnd(#p)]; M.meet(id); return id end
 function M.can_wed(id) local d = W.by[id]; return (d.faith == "H" or d.faith == "B" or d.faith == "J") and d.rank ~= "C" end
 function M.harem() local t = {}; for _, d in ipairs(W.list) do local w = S.w[d.id]; if w and w.st and not w.gone then t[#t + 1] = d.id end end; return t end
 function M.known() local t = {}; for _, d in ipairs(W.list) do local w = S.w[d.id]; if w and not w.gone and not w.st then t[#t + 1] = d.id end end; return t end
 function M.woo(id, how)
-	local d, w = W.by[id], S.w[id]; local o = idx(D.WOO, how); S.moves = S.moves - 1; if o.purse then S.purse = S.purse - o.purse end
+	local d, w = W.by[id], S.w[id]; local o = idx(D.WOO, how); w.eve = S.turn; w.eves = (w.eves or 0) + 1; if o.purse then S.purse = S.purse - o.purse end
 	local like = D.LIKES[d.trait][how]; w.known[how] = like
 	local same = w.last == how; w.last = how
-	local g = ({ [-1] = 0, [0] = 4, [1] = 8, [2] = 12 })[like] + M.trait(o.trait) / 22; if same then g = g * .6 end; g = floor(g + .5)
+	local g = ({ [-1] = 0, [0] = 3, [1] = 6, [2] = 9 })[like] + M.trait(o.trait) / 30; g = g * (.55 + M.impress(id) / 75); if same then g = g * .6 end; g = floor(g + .5)
 	w.love = clamp(w.love + g); w.hap = clamp(w.hap + 12 + like * 4); w.seen = S.turn
 	local ask = w.st and w.nights == 0 and w.love >= 62
 	return D.HEARD[how][like] .. (same and "\n\nIt's what you did last time. She's noticed." or ""), g, ask
 end
+M.EVES = 4    -- evenings together before a wish for your time is granted
 M.WISH = { purse = { "150 mohurs", function() return S.purse >= 150 end, function() S.purse = S.purse - 150 end }, state = { "20 lakh", function() return S.khaz >= 20 end, function() S.khaz = S.khaz - 20 end }, iqbal = { "3 Iqbal of your standing", function() return S.phase == 3 and S.iqb >= 20 end, function() S.iqb = S.iqb - 3 end },
-	army = { "1,000 of your men", function() return S.men >= (S.phase == 3 and 12 or 4) end, function() S.men = S.men - 1 end }, time = { "2 moves", function() return S.moves >= 2 end, function() S.moves = S.moves - 1 end } }
-function M.grant(id) local d, w = W.by[id], S.w[id]; M.WISH[d.wish][3](); S.moves = S.moves - 1; w.wish = true; w.love = clamp(w.love + 25); w.hap = clamp(w.hap + 30); if S.phase == 3 then S.iqb = S.iqb + 1 end; S.fame = clamp(S.fame + 2); M.say(d.short .. " has what she wanted."); return d.granted end
-function M.ask_need(id, kind) local d = W.by[id]; local n = kind == "rani" and 48 or 55; if d.trait == "proud" then n = n + 7 elseif d.trait == "warm" or d.trait == "bold" then n = n - 4 end; if d.rank == "R" then n = n + 14 end; if kind == "conc" and M.can_wed(id) then n = n + 12 end; return n end
+	army = { "1,000 of your men", function() return S.men >= (S.phase == 3 and 12 or 4) end, function() S.men = S.men - 1 end }, time = { "your time", function(w) return (w.eves or 0) >= M.EVES end, function() end } }
+function M.grant(id) local d, w = W.by[id], S.w[id]; M.WISH[d.wish][3](); w.wish = true; w.love = clamp(w.love + 25); w.hap = clamp(w.hap + 30); if S.phase == 3 then S.iqb = S.iqb + 1 end; S.fame = clamp(S.fame + 2); M.say(d.short .. " has what she wanted."); return d.granted end
+function M.ask_need(id, kind) local d = W.by[id]; local n = kind == "rani" and 48 or 55; if d.trait == "proud" then n = n + 7 elseif d.trait == "warm" or d.trait == "bold" then n = n - 4 end; if d.rank == "R" then n = n + 14 end; if kind == "conc" and M.can_wed(id) then n = n + 12 end; return floor(max(30, n - max(-6, (M.impress(id) - 40) * .25))) end
 function M.ask_cost(id, kind) local r = ({ R = 400, P = 260, N = 110, C = 40 })[W.by[id].rank]; if S.phase ~= 3 then r = floor(r / 4) end; return kind == "rani" and r or floor(r * .5) end
 function M.ask(id, kind)
-	local d, w = W.by[id], S.w[id]; S.moves = S.moves - 1
-	if w.love < M.ask_need(id, kind) then w.love = clamp(w.love - 4); return false end
+	local d, w = W.by[id], S.w[id]
+	if w.love < M.ask_need(id, kind) then w.love = clamp(w.love - 4); w.asked_t = S.turn; return false end
 	S.purse = S.purse - M.ask_cost(id, kind); w.st = kind; w.since = S.mon; w.hap = clamp(w.hap + 25)
 	if kind == "rani" and S.phase == 3 then S.iqb = S.iqb + (d.rank == "P" and 5 or 1); if d.x then S.x[d.x] = clamp(S.x[d.x] + 30) end; if d.region == "H" and d.rank ~= "N" then S.f.raj = clamp(S.f.raj + 10) end end
 	if d.rank == "R" and S.phase == 3 then S.iqb = S.iqb + 12; S.f.ula = clamp(S.f.ula - 14); S.f.tur = clamp(S.f.tur + 8); S.f.ira = clamp(S.f.ira + 8); S.f.pan = clamp(S.f.pan - 6) end
 	M.say(S.name .. (kind == "rani" and " marries " or " brings home ") .. d.name .. "."); return true
 end
 function M.night(id)
-	local w = S.w[id]; S.moves = S.moves - (w.nights > 0 and 1 or 0); w.nights = w.nights + 1; S.stats.nights = S.stats.nights + 1; w.hap = clamp(w.hap + 18); w.love = clamp(w.love + 5); w.seen = S.turn
+	local w = S.w[id]; w.nt = S.turn; w.nights = w.nights + 1; S.stats.nights = S.stats.nights + 1; w.hap = clamp(w.hap + 18); w.love = clamp(w.love + 5); w.seen = S.turn
 	local n = 0; for _, c in ipairs(S.kids) do if c.mom == id then n = n + 1 end end
-	if S.phase == 3 and not w.due and n < 4 and M.w_age(id) < 43 and rnd(100) <= 38 - n * 6 then w.due = S.pt + 1 end
+	if S.phase == 3 and not w.due and n < 4 and M.w_age(id) < 43 and rnd(100) <= 22 - n * 4 then w.due = S.pt + 1 end
 	return D.NIGHT[(w.nights - 1) % #D.NIGHT + 1]
 end
 function M.leave(id) local w = S.w[id]; if w then w.gone = S.mon; w.st = nil; w.due = nil end end
-function M.suggest_mahal(id, m) local w = S.w[id]; S.moves = S.moves - 1; local ok = M.roll("cha", 44 + (W.by[id].region == m and -30 or 10) + (W.by[id].trait == "proud" and 10 or 0)); if ok then w.mahal = m end; return ok end
+function M.suggest_mahal(id, m) local w = S.w[id]; w.mt = S.turn; local ok = M.roll("cha", 44 + (W.by[id].region == m and -30 or 10) + (W.by[id].trait == "proud" and 10 or 0)); if ok then w.mahal = m end; return ok end
 local RV = { C = 1, N = 2, P = 3, R = 4 }
 function M.mahals()
 	local p, tot, lead, cnt = {}, 0, {}, {}
@@ -325,7 +334,7 @@ function M.buy_throne(i) S.purse = S.purse - D.THRONE[i][2]; S.iqb = S.iqb + max
 ------------------------------------------------------------------ danger: always shown before it bites
 function M.danger()
 	if S.phase ~= 3 then return 0 end
-	local t = { { "An upstart on the throne", max(6, 42 - S.iqb * .24) } }
+	local t = { { "An upstart on the throne", max(8, 45 - S.iqb * .24) } }
 	local a = 0; for _, f in ipairs(D.F) do a = a + max(0, 46 - S.f[f.id]) * (f.men / 12 + .35) * .5 end; t[#t + 1] = { "Angry factions", a }
 	t[#t + 1] = { "Debts overdue", M.overdue() * 6 }; t[#t + 1] = { "An unhappy people", max(0, 45 - S.ppl) * .5 }
 	local _, tot, _, top, used = M.mahals(); if tot >= 10 then local p = M.mahals(); local sh = p[top] / tot; if sh > .6 then t[#t + 1] = { "One mahal rules the harem", (sh - .6) * 40 } elseif used >= 3 and sh < .46 then t[#t + 1] = { "A balanced harem", -5 } end end
@@ -485,6 +494,9 @@ function M.end_season()
 	elseif S.phase == 3 then M.harvest(L) end
 	for _, id in ipairs(M.harem()) do local w = S.w[id]; w.hap = clamp(w.hap - (S.phase == 3 and 4 or 2) + (S.works.done.garden and 3 or 0) + (S.first == id and 2 or 0) + (S.purse < 0 and -8 or 0)); w.love = clamp(w.love - (w.love > 70 and .5 or .2))
 		if w.due and S.pt >= w.due then local c, i = M.birth(id); table.insert(S.queue, { k = "birth", id = id, i = i }) elseif w.hap < 16 and not w.asked then w.asked = true; table.insert(S.queue, { k = "leave", id = id }) elseif w.hap > 40 then w.asked = nil end end
+	-- word gets round: as you grow, the women who admire it think better of you
+	local best, up; for id, w in pairs(S.w) do if not w.gone then local i = M.impress(id); local was = w.imp or i; w.imp = i; if i > was then local g = (i - was) * .5; w.love = clamp(w.love + g); w.grew = (w.grew or 0) + g; if w.grew >= 2 and (not up or w.grew > up) then best, up = id, w.grew end end end end
+	if best then local a = M.admires(best); say(W.by[best].short .. "'s been hearing about you. She's always admired " .. (a == "Fame" and "a name that people know" or a:lower()) .. ". Her heart +" .. floor(up) .. "."); S.w[best].grew = 0 end
 	S.moves = M.moves_max(); if S.flaw == "wine" and rnd() < .14 then S.moves = S.moves - 1; say("You lose a morning, and you're not sure which one. One move fewer.") end
 	if S.phase ~= "war" then M.deal() end
 	return L
@@ -510,7 +522,7 @@ function M.harvest(L)
 	local n = 0; for _, d in ipairs(S.ledger) do if S.pt >= d.due then S.f[d.f] = clamp(S.f[d.f] - 5); n = n + 1 end end; if n > 0 then say(n == 1 and "Somebody you owe is still waiting." or n .. " people you owe are still waiting.") end
 	local p, tot, _, top, used = M.mahals(); if tot >= 10 and p[top] / tot > .6 then local b2 = idx(D.MAHAL, top); S.f[b2.back] = clamp(S.f[b2.back] + 2) end
 	S.courtcost = S.courtcost + 1.5; S.crown = clamp(S.crown - .5, 10, 90)
-	S.dtemp = S.dtemp * .6; S.iqb = max(0, S.iqb - .4 - S.iqb * .012 + floor(S.ref.learn / 2) + (S.gear.sword == 4 and .5 or 0) + (S.gear.robe == 4 and .5 or 0))
+	S.dtemp = S.dtemp * .6; S.iqb = max(0, S.iqb - .4 - S.iqb * .019 + floor(S.ref.learn / 2) + (S.gear.sword == 4 and .5 or 0) + (S.gear.robe == 4 and .5 or 0))
 	for _, x in ipairs(D.X) do if not S.xdone[x.id] then local tgt = (x.id == "maratha" or x.id == "persia") and 27 or 38; S.x[x.id] = clamp(S.x[x.id] + (tgt - S.x[x.id]) * .07 + rnd(-4, 3))
 		if S.x[x.id] < 24 and #S.queue < 3 and (S.lastinv or -9) < S.pt - 3 and rnd() < .28 * chaos() then S.lastinv = S.pt; table.insert(S.queue, { k = "invade", id = x.id }) end end end
 	-- the great work

@@ -435,6 +435,7 @@ local SOFT_CAP, HARD_CAP = 60, 100
 local BUDGET = 72 * 1024 * 1024
 local tex_bytes, bytes_total = {}, 0
 local tex_dims = {}
+function M.set_dims(id, w, h) tex_dims[id] = { w, h } end
 function M.tex_dims(id) local d = tex_dims[id]; if d then return d[1], d[2] end end
 local CHROME = { ui_bar = true, ui_card = true, ui_card_edge = true, ui_btn = true, ui_btn_grad = true, ui_hair = true, ui_sheet = true, ui_sheet_hair = true,
 	ui_pmask = true, ui_pmask_circle = true, ui_tile_grad = true, ui_pill = true, ui_outline = true, ui_round = true, ui_circle = true, ui_ring = true, ui_glow = true }

@@ -44,7 +44,7 @@ S.make = function(a)
 	ui.button(st < 3 and "Next" or "Begin", 110, 1180, 500, 84, function()
 		if st < 3 then app.go("make", { step = st + 1 }) return end
 		local L = sys.load(app.LEGACY); sim.new(d, L.n and L or nil, { chaos = app.opts.chaos, janta = app.opts.janta }); app.save(); app.go("home")
-		app.popup({ place = "village", title = "Arrah, 1647", mood = "scene", text = (L.n and "They still tell stories of an emperor called " .. tostring(L.name) .. ", in the old days, or the days to come. Your grandmother says you've his chin.\n\n" or "") .. "An old emperor sits in Delhi. He's built the most beautiful tomb in the world, and his four sons are very polite to one another.\n\nYou've a borrowed sword, one good coat and three moves a season. Work, learn, and be noticed.", buttons = { { "Get up, it's morning" } } })
+		app.popup({ place = "village", title = "Arrah, 1647", mood = "scene", text = (L.n and "They still tell stories of an emperor called " .. tostring(L.name) .. ", in the old days, or the days to come. Your grandmother says you've his chin.\n\n" or "") .. "An old emperor sits in Delhi. He's built the most beautiful tomb in the world, and his four sons are very polite to one another.\n\nYou've a borrowed sword, one good coat and four moves a season. Work, learn, and be noticed.", buttons = { { "Get up, it's morning" } } })
 	end, { enabled = #d.name > 0 })
 end
 

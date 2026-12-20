@@ -28,7 +28,7 @@ function M.load(key, force)
 	local img = image.load(data)
 	if not img then return nil end
 	if loaded[key] then pcall(gui.delete_texture, tex_id(key)); loaded[key] = false end
-	if gui.new_texture(tex_id(key), img.width, img.height, img.type, img.buffer, false) then loaded[key] = true end
+	if gui.new_texture(tex_id(key), img.width, img.height, img.type, img.buffer, false) then loaded[key] = true; require("game.ui").set_dims(tex_id(key), img.width, img.height) end
 	return loaded[key] and tex_id(key) or nil
 end
 

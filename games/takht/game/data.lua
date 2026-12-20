@@ -22,9 +22,9 @@ M.F = {
 		want = "Safe roads, honest coin and loans repaid to the day.", fear = "War, and kings who forget what they've signed.", custom = "Everything's lent and nothing's given. They never raise their voices.", bring = "Ready money" },
 }
 M.PRINCES = {
-	{ id = "dara", name = "Dara Shikoh", man = "dara", t = "The eldest, the heir, the scholar. He's right about most things, and tells people so.", str = 96 },
-	{ id = "aurangzeb", name = "Aurangzeb", man = "aurangzeb", t = "The third son. He prays, he waits, and he's never wasted a man or a word.", str = 100 },
-	{ id = "shuja", name = "Shah Shuja", man = "shuja", t = "The second son, and your master in Bengal. He's brave, charming, and usually late.", str = 62 },
+	{ id = "dara", name = "Dara Shikoh", man = "dara", t = "The eldest, the heir, the scholar. He's right about most things, and tells people so.", str = 103 },
+	{ id = "aurangzeb", name = "Aurangzeb", man = "aurangzeb", t = "The third son. He prays, he waits, and he's never wasted a man or a word.", str = 107 },
+	{ id = "shuja", name = "Shah Shuja", man = "shuja", t = "The second son, and your master in Bengal. He's brave, charming, and usually late.", str = 67 },
 	{ id = "murad", name = "Murad Bakhsh", man = "murad", t = "The youngest. He'd fight the sea if somebody told him it was brave.", str = 50 },
 }
 M.X = {
@@ -105,6 +105,8 @@ M.RANK = { R = "Imperial blood", P = "Princess", N = "Noble house", C = "Commone
 M.TRAITN = { clever = "Clever", ambitious = "Ambitious", shy = "Shy", warm = "Warm", proud = "Proud", bold = "Bold", merry = "Merry", pious = "Devout" }
 -- an evening with her: how each kind of woman takes each kind of attention
 M.WOO = { { id = "talk", name = "Talk, and listen", icon = "chat", trait = "cha" }, { id = "gift", name = "Bring a gift", icon = "gem", trait = "loo", purse = 20 }, { id = "ride", name = "Take her somewhere", icon = "horse", trait = "mar" }, { id = "verse", name = "Verses and music", icon = "lute", trait = "lrn" }, { id = "quiet", name = "Say nothing much", icon = "moon", trait = "sub" } }
+-- what each kind of woman admires in a man: first, then second
+M.ADMIRE = { clever = { "lrn", "sub" }, ambitious = { "fame", "cha" }, shy = { "lrn", "cha" }, warm = { "cha", "loo" }, proud = { "mar", "fame" }, bold = { "mar", "loo" }, merry = { "cha", "loo" }, pious = { "lrn", "cha" } }
 M.LIKES = { clever = { talk = 2, verse = 2, gift = -1, ride = 0, quiet = 0 }, ambitious = { gift = 2, talk = 1, ride = 0, verse = 0, quiet = -1 }, shy = { quiet = 2, verse = 1, talk = 0, gift = 0, ride = -1 }, warm = { talk = 2, quiet = 1, ride = 1, gift = 0, verse = 0 },
 	proud = { ride = 1, verse = 1, talk = 0, gift = -1, quiet = 2 }, bold = { ride = 2, talk = 1, gift = 0, verse = -1, quiet = 0 }, merry = { verse = 2, ride = 1, gift = 1, talk = 0, quiet = -1 }, pious = { quiet = 2, talk = 1, verse = 1, gift = -1, ride = 0 } }
 M.HEARD = {
@@ -116,13 +118,13 @@ M.HEARD = {
 M.NIGHT = { "She sends the maids away herself. She puts out the lamps one at a time, and leaves one.", "'Stay,' she says. It isn't a request, or an order. It's only what she'd like.", "It rains. The doors are open on the garden, and neither of you gets up to shut them.", "She takes the turban off you as though she were disarming you, and perhaps she is.", "The guard's changed twice before either of you notices that there's a guard.", "She laughs in the dark at something you didn't know was funny. In the morning she still won't tell you." }
 M.HELP = {
 	{ "What you're doing", "It's 1647. You're eighteen, and you work for a small landlord in Bihar. Ten years from now the Emperor will fall ill and his sons will fight for his throne. Be ready. You can take it from all of them." },
-	{ "Seasons and moves", "Each turn is a season, and a season's a few moves. Training, work, visits and plans cost a move each. When they're spent, end the season. On the throne each turn is a harvest, half a year." },
+	{ "Seasons and moves", "Each turn is a season, and a season's four moves. Training, work, court visits and plans cost a move each. Women never cost a move. When they're spent, end the season. On the throne each turn is a harvest, half a year." },
 	{ "Your five skills", "Charisma, Looks, Martial skill, Subterfuge and Learning. Nearly everything you try rests on one of them, and the chance is always shown. Fame you can't train. You earn it." },
 	{ "Namak", "It means salt. When someone backs you, you've eaten their salt, and you owe them. The promises win the war, and then they fall due. You can pay, delay, break your word, or bury the man. Everybody watches which." },
 	{ "Two treasuries", "The Khazana is the state's gold, counted in lakh. Your own purse is in gold mohurs. The state pays for armies, reforms and great works. You pay for your swords, your throne and your household." },
 	{ "Iqbal", "The fortune of kings. Great works, just rulings and victories raise it. It's what keeps an upstart on a throne." },
 	{ "Dharma and Sulh", "You're a Hindu on a Mughal throne. Lean to dharma and the temples and Rajputs love you. Lean to Sulh, peace with all, and the whole court holds together. Go too far either way and it splits." },
-	{ "The harem", "Wives are Hindu, Buddhist or Jain, from houses of rank, and there's no limit. Women of any faith or family can be concubines, with a household and an income. Nobody's bought, and nobody's made to stay. Win her heart first. She'll ask you to stay when she wants you to." },
+	{ "The harem", "Wives are Hindu, Buddhist or Jain, from houses of rank, and there's no limit. Women of any faith or family can be concubines, with a household and an income. Nobody's bought, and nobody's made to stay. Win her heart first. She'll ask you to stay when she wants you to. An evening with her costs no moves, and you can have one with each woman every season. She notices who you're becoming: your skills, looks and fame all count, and each woman admires something different." },
 	{ "Your sons", "They're raised in the harem, and they learn from what they see you do. One day you'll be the old man at the window." },
 	{ "Danger", "The Danger bar on the throne room's page is the chance that somebody moves against you. It rises with unpaid debts, angry factions, a hungry people and a harem with one ruler. It's shown, always, before it happens." },
 }

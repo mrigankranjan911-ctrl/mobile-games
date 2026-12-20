@@ -1,14 +1,14 @@
 -- App shell: navigation, pop-ups, saving, portraits, the header, the tab dock and the queue of things waiting.
 local ui = require("game.ui"); local sim = require("game.sim"); local W = require("game.women"); local D = require("game.data"); local K = require("game.matters")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.1.0" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.2.0" }
 local popups, current = {}, nil
 M.SAVE = sys.get_save_file("takht", "save1"); M.SETTINGS = sys.get_save_file("takht", "settings"); M.LEGACY = sys.get_save_file("takht", "legacy")
-M.opts = { chaos = "normal", janta = false }
+M.opts = { chaos = "normal", janta = false, frame = { z = 1, u = .5, v = .3 } }
 function M.save() local s = sim.state(); if s then sys.save(M.SAVE, s) end end
 function M.has_save() local t = sys.load(M.SAVE); return t and t.v ~= nil end
 function M.load() sim.set_state(sys.load(M.SAVE)) end
-function M.save_settings() sys.save(M.SETTINGS, { sfx = ui.settings.sfx, music = ui.settings.music, vibrate = ui.settings.vibrate, chaos = M.opts.chaos, janta = M.opts.janta }) end
+function M.save_settings() sys.save(M.SETTINGS, { sfx = ui.settings.sfx, music = ui.settings.music, vibrate = ui.settings.vibrate, chaos = M.opts.chaos, janta = M.opts.janta, frame = M.opts.frame }) end
 
 ------------------------------------------------------------------ rendering
 local renders, rendering, pending = 0, false, false
@@ -178,15 +178,22 @@ function M.me(f, x, y, w)
 	local function l(n, c) local t = ui.layer_tex("me_" .. n); if t then ui.img(t, x, y, w, h, c) end end
 	l("robe", v4(M.CLOTH[f.robe or 1])); l("face_" .. (f.nose or "straight"), v4(M.SKIN[f.skin or 3])); l("eye_" .. (f.eye or "calm")); l("beard_" .. (f.beard or "tash"), v4(hair)); l("turban_" .. (f.turban or "atpati"), v4(M.CLOTH[f.cloth or 2])); l("jewel_" .. (jewel or "none")); return h
 end
+-- your own photo, framed the way you set it: never stretched
+-- u, v: the point of the photo (0-1) that sits in the middle of every frame, big or small
+function M.photo_fit(t, w, h) local f = M.opts.frame; local iw, ih = ui.tex_dims(t); if not iw then return .5, .3, w, h end
+	local sc = math.max(w / iw, h / ih) * f.z; local dw, dh = iw * sc, ih * sc
+	local function k(p, d, s) return d - s < 1 and .5 or math.max(0, math.min(1, (p * d - s / 2) / (d - s))) end
+	return k(f.u, dw, w), k(f.v, dh, h), dw, dh end
+function M.my_photo(t, x, y, w, h) local a, b = M.photo_fit(t, w, h); return ui.cover(t, x, y, w, h, nil, M.opts.frame.z, a, b) end
 function M.me_ring(x, y, size, bg)
 	local t = require("game.photo").tex("me"); ui.box(x, y, size, size, C.card3)
-	if t then ui.cover(t, x, y, size, size) else ui.clip_begin(x, y, size, size); M.me(sim.state().face, x - size * .42, y - size * .42, size * 1.8); ui.clip_end() end
+	if t then M.my_photo(t, x, y, size, size) else ui.clip_begin(x, y, size, size); M.me(sim.state().face, x - size * .42, y - size * .42, size * 1.8); ui.clip_end() end
 	mask(x, y, size, bg or C.head_bg); ui.img(ui.ui_tex("ring"), x - 3, y - 3, size + 6, size + 6, C.gold)
 end
 function M.upload()
 	local photo = require("game.photo")
 	if not photo.available() then M.msg("Choosing a photo works in the Android app.", nil, "Your photo") return end
-	photo.pick("me", function(ok) if ok then ui.sfx("good"); M.refresh() end end)
+	photo.pick("me", function(ok) if ok then ui.sfx("good"); M.opts.frame = { z = 1, u = .5, v = .3 }; M.save_settings(); M.go("frame") end end)
 end
 
 ------------------------------------------------------------------ small pieces

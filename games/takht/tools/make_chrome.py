@@ -8,6 +8,7 @@ y = np.linspace(0, 1, H)[:, None, None]; c = np.repeat(np.array([190, 62, 38]) *
 e = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0)); d = ImageDraw.Draw(e); d.rounded_rectangle([3 * S, 3 * S, (W - 3) * S, (H - 3) * S], 15 * S, outline=(236, 190, 104, 235), width=int(1.6 * S)); im.alpha_composite(e.resize((W, H), Image.LANCZOS)); im.putalpha(m); im.save("assets/ui/btn_grad.png")
 t = np.clip(np.linspace(0, 1.06, 128), 0, 1); a = t * t * (3 - 2 * t); f = np.zeros((128, 8, 4), np.uint8); f[..., :3] = (14, 15, 30); f[..., 3] = (a * 255)[:, None]; Image.fromarray(f, "RGBA").save("assets/ui/fade.png")
 f2 = f[::-1].copy(); Image.fromarray(f2, "RGBA").save("assets/ui/fade_up.png")
+rb = Image.new("L", (2208, 2208), 0); ImageDraw.Draw(rb).ellipse([10, 10, 2198, 2198], outline=255, width=18); rb = rb.resize((552, 552), Image.LANCZOS); w_ = Image.new("L", rb.size, 255); Image.merge("RGBA", (w_, w_, w_, rb)).save("assets/ui/ring_big.png")    # the photo frame's guide
 def icon(name, fn):
     s = cairo.ImageSurface(cairo.FORMAT_A8, 384, 384); c = cairo.Context(s); c.scale(384, 384); c.set_source_rgba(1, 1, 1, 1); c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_join(cairo.LINE_JOIN_ROUND); fn(c)
     a = np.frombuffer(bytes(s.get_data()), np.uint8).reshape(384, s.get_stride())[:, :384]; al = Image.fromarray(a.copy()).resize((96, 96), Image.LANCZOS); w = Image.new("L", (96, 96), 255); Image.merge("RGBA", (w, w, w, al)).save("assets/ui/ic_" + name + ".png")

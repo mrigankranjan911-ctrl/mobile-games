@@ -36,7 +36,7 @@ public class PhotoPicker {
         return state;
     }
 
-    // decode (downsampled), turn upright, crop a square (a little above centre, where faces are), save as JPEG
+    // decode (downsampled), turn upright, save as JPEG
     static boolean save(Activity a, Uri uri, String path) {
         if (uri == null || path == null) return false;
         try {
@@ -48,7 +48,7 @@ public class PhotoPicker {
             if (o.outWidth <= 0 || o.outHeight <= 0) return false;
             int side = Math.min(o.outWidth, o.outHeight);
             int sample = 1;
-            while (side / (sample * 2) >= 512) sample *= 2;
+            while (side / (sample * 2) >= 1000) sample *= 2;
             BitmapFactory.Options o2 = new BitmapFactory.Options();
             o2.inSampleSize = sample;
             in = a.getContentResolver().openInputStream(uri);
@@ -76,20 +76,16 @@ public class PhotoPicker {
                 b = turned;
             }
 
+            // the whole photo, never cut or stretched: the game frames it. Long side at most 1600 px
             int w = b.getWidth(), h = b.getHeight();
-            int s = Math.min(w, h);
-            int x = (w - s) / 2;
-            int y = (h - s) / 4;
-            Matrix m = new Matrix();
-            float sc = Math.min(1f, 384f / s);
-            m.postScale(sc, sc);
-            Bitmap crop = Bitmap.createBitmap(b, x, y, s, s, m, true);
+            float sc = Math.min(1f, 1600f / Math.max(w, h));
+            Bitmap crop = sc < 1f ? Bitmap.createScaledBitmap(b, Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc)), true) : b;
 
             File f = new File(path);
             File dir = f.getParentFile();
             if (dir != null) dir.mkdirs();
             FileOutputStream out = new FileOutputStream(f);
-            crop.compress(Bitmap.CompressFormat.JPEG, 90, out);
+            crop.compress(Bitmap.CompressFormat.JPEG, 92, out);
             out.close();
             if (crop != b) crop.recycle();
             b.recycle();

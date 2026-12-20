@@ -15,7 +15,7 @@ function init(self)
 	if s and s.sfx ~= nil then
 		ui.settings.sfx = s.sfx; ui.settings.music = s.music
 		if s.vibrate ~= nil then ui.settings.vibrate = s.vibrate end
-		app.opts.chaos = s.chaos or "normal"; app.opts.janta = s.janta == true
+		app.opts.chaos = s.chaos or "normal"; app.opts.janta = s.janta == true; app.opts.frame = s.frame and s.frame.u and s.frame or app.opts.frame
 	end
 	-- vibration comes from the subsoap/vibrate native extension (Android builds only)
 	ui.vibrate = function(ms)
