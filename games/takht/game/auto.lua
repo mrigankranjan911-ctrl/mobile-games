@@ -29,6 +29,9 @@ function M.queue(sk)
 		if q.k == "event" then local e = sim.idx(K.events, q.id); sim.choose(e, pick(e, sk))
 		elseif q.k == "arc" then local b = sim.idx(K.arcs, q.a).beats[q.n]; sim.choose(b, pick(b, sk))
 		elseif q.k == "child" then S.askkid = q.i; for _, m in ipairs(K.childs) do if m.age == q.age then sim.choose(m, pick(m, sk)) end end; S.askkid = nil
+		elseif q.k == "bride" then if #sim.harem() < 10 and rnd() < .7 then sim.meet(q.id, true); S.w[q.id].promised = true; S.w[q.id].love = S.w[q.id].love + 14 end
+		elseif q.k == "special" then local m = K.special[q.e]; sim.choose(m, pick(m, sk))
+		elseif q.k == "lost" then
 		elseif q.k == "tell" or q.k == "womb" or q.k == "duty" then sim.about(q); local m = q.k == "tell" and sim.tell_matter(q) or q.k == "womb" and sim.idx(K.womb, q.e) or K.duty[S.phase == 3 and 3 or S.phase == 1 and 1 or 2]; sim.choose(m, pick(m, sk))
 		elseif q.k == "grown" then if not S.heir then S.heir = q.i end; if rnd() < sk then S.kids[q.i].post = "bengal" end
 		elseif q.k == "leave" then if S.purse > 60 then S.purse = S.purse - 60 end; sim.leave(q.id)
@@ -78,7 +81,8 @@ function M.season(sk)
 		for _, g2 in ipairs(D.GEAR) do local l = S.gear[g2.id]; if l < 4 and S.purse > g2.lv[l + 1][2] + 150 then sim.buy(g2.id) break end end
 		for i, t in ipairs(D.THRONE) do if i > S.throne and i ~= 4 and S.purse > t[2] + 200 then sim.buy_throne(i) break end end
 	end
-	women(sk)
+	women(sk); for i, c in ipairs(S.kids) do if c.tt ~= S.turn and rnd() < .3 + sk * .6 then if sim.kid_age(c) < 4 then c.tt = S.turn; c.love = sim.clamp(c.love + 12) else sim.teach(i, sim.TEACH[rnd(4)].id) end end end
+	for id, w in pairs(S.w) do if w.dm and w.told and w.st and not w.hakima and sim.birth_risk(id) > 3 and S.purse > sim.midwife_cost() + 60 and rnd() < sk then sim.midwife(id) end end
 	while S.moves > 0 and g < 12 do g = g + 1; local r = rnd()
 		if S.phase < 3 then
 			if S.phase == 2 and S.khaz > 18 and r < .25 * (.6 + sk) then sim.recruit()
@@ -87,7 +91,7 @@ function M.season(sk)
 			elseif r < .75 and #S.jobs > 0 then local j = sim.job(S.jobs[1]); sim.do_job(j.id, pick(j, sk))
 			else sim.train(tk[rnd(#tk)]) end
 		else
-			if S.crown < 50 and S.resumed ~= S.pt and rnd() < .4 then sim.resume() end
+			if S.crown < 24 and S.resumed ~= S.pt and rnd() < .4 then sim.resume() end
 			if S.men < 40 and S.khaz > 70 and rnd() < .4 then sim.levy() end
 			local od; for i, d in ipairs(S.ledger) do if S.pt >= d.due - 1 then od = i end end
 			local low; for _, f in ipairs(D.F) do if not low or S.f[f.id] < S.f[low] then low = f.id end end
@@ -96,7 +100,8 @@ function M.season(sk)
 			elseif r < .5 and #S.jobs > 0 then local j = sim.job(S.jobs[1]); sim.do_job(j.id, pick(j, sk))
 			elseif r < .66 and S.khaz > 60 then local best; for _, x in ipairs(D.REFORM) do if S.ref[x.id] < 5 and S.khaz >= sim.reform_cost(x.id) + 20 and (not best or S.ref[x.id] < S.ref[best]) then best = x.id end end; if best then sim.reform(best) else sim.sit(low) end
 			elseif r < .72 and S.decturn ~= S.pt then local c = { "toll", "slave", "merit" }; local x; for _, v in ipairs(c) do if not S.dec[v] then x = v end end; if x then sim.decree(x) else sim.sit(low) end
-			elseif r < .8 and #S.kids > 0 then sim.teach(rnd(#S.kids), sim.TEACH[rnd(4)].id)
+			elseif r < .78 and (S.arrears or 0) > 30 and S.rain == "failed" and S.remitted ~= S.pt then sim.remit()
+			elseif r < .84 then sim.train(tk[rnd(#tk)])
 			elseif S.khaz > 80 and S.f[low] < 45 then sim.gift(low); sim.sit(low) else sim.sit(low) end
 		end
 	end

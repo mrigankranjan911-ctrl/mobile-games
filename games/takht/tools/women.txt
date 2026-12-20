@@ -99,3 +99,4 @@ seda|Seda|24|Armenian, taken in by nuns at Van|K|X|C|pious|pale, solemn, deep re
 gunda|Gunda|25|Abkhaz of the Black Sea coast|K|X|N|merry|fair, tall, chestnut curls, hazel eyes, big laugh|sea blue|a wooden balcony above surf|To swim.
 lusine|Lusine|23|Glassmaker's daughter, Tiflis|K|X|C|shy|very fair, freckled, red-gold hair, light brown eyes|amber|a furnace glow on coloured glass|To make a window for a king.
 aishet|Aishet|27|Dagestani chief's widow|K|M|N|ambitious|fair, dark brows, ash-blonde hair, scar through one brow|charcoal and gold|a stone tower, a musket|Powder, and a treaty.
+charumati|Charumati Rathore|21|Princess of Rupnagar, Kishangarh|H|H|P|bold|slender, honey-brown skin, long eyes curving to her temples as in the Kishangarh paintings, a fine nose, black hair to her waist|Kishangarh pink and pale gold|a lake palace at dawn|To choose, and not be chosen.

@@ -1,14 +1,14 @@
 -- App shell: navigation, pop-ups, saving, portraits, the header, the tab dock and the queue of things waiting.
 local ui = require("game.ui"); local sim = require("game.sim"); local W = require("game.women"); local D = require("game.data"); local K = require("game.matters")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.3.0" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.4.0" }
 local popups, current = {}, nil
 M.SAVE = sys.get_save_file("takht", "save1"); M.SETTINGS = sys.get_save_file("takht", "settings"); M.LEGACY = sys.get_save_file("takht", "legacy")
-M.opts = { chaos = "normal", janta = false, frame = { z = 1, u = .5, v = .3 } }
+M.opts = { chaos = "normal", janta = false, childbirth = true, frame = { z = 1, u = .5, v = .3 } }
 function M.save() local s = sim.state(); if s then sys.save(M.SAVE, s) end end
 function M.has_save() local t = sys.load(M.SAVE); return t and t.v ~= nil end
 function M.load() sim.set_state(sys.load(M.SAVE)) end
-function M.save_settings() sys.save(M.SETTINGS, { sfx = ui.settings.sfx, music = ui.settings.music, vibrate = ui.settings.vibrate, chaos = M.opts.chaos, janta = M.opts.janta, frame = M.opts.frame }) end
+function M.save_settings() sys.save(M.SETTINGS, { sfx = ui.settings.sfx, music = ui.settings.music, vibrate = ui.settings.vibrate, chaos = M.opts.chaos, janta = M.opts.janta, childbirth = M.opts.childbirth, frame = M.opts.frame }) end
 
 ------------------------------------------------------------------ rendering
 local renders, rendering, pending = 0, false, false
@@ -258,6 +258,15 @@ function M.next()
 	elseif q.k == "arc" then local a = sim.idx(K.arcs, q.a); local b = a.beats[q.n]; local m = { t = b.t, s = b.s, man = a.man, w = a.w }; for i = 1, #b do m[i] = b[i] end; M.matter(m, go)
 	elseif q.k == "child" then local c = S.kids[q.i]; S.askkid = q.i; for _, m in ipairs(K.childs) do if m.age == q.age then M.matter(m, function() S.askkid = nil; go() end, c) end end
 	elseif q.k == "meet" then msg(d.name, d.meet, "love", { pic = M.pic(q.id), buttons = { { "Remember her", go } } })
+	elseif q.k == "bride" then local w = W.by[q.id]; local place = d.from:match(" of (.+)$") or d.from
+		msg("A coconut from " .. place, "It's come on an elephant, under silk: the old way of asking. " .. d.name .. ", " .. sim.w_age(q.id) .. ". Her father would be honoured. She'd like to meet you first.\n\nAccept, and she comes to court. She'll marry you once she's fond of you, sooner than most.", "love", { face = M.pic(q.id), buttons = {
+			{ "Accept the coconut", function() sim.meet(q.id, true); local x = S.w[q.id]; x.promised = true; x.love = sim.clamp(x.love + 14); sim.apply(d.from:find("Rajput") and { raj = 5, iqb = 1 } or { pan = 3, iqb = 1 }); M.save(); msg(d.short, d.meet, "love", { pic = M.pic(q.id), buttons = { { "Remember her", go } } }) end },
+			{ "Return it, with gifts  (40 mohurs)", function() S.purse = S.purse - 40; msg("Returned", "With gifts, and a letter that took you three drafts. Nobody's offended. Everybody notices.", "scene") end, style = "secondary", enabled = S.purse >= 40 },
+			{ "Send it back", function() sim.apply(d.from:find("Rajput") and { raj = -4 } or { pan = -3 }); msg("Sent back", "The elephant goes home with the coconut. Somebody in " .. place .. " won't forget it.", "bad") end, style = "secondary" } } })
+	elseif q.k == "special" then local m = K.special[q.e]; M.matter({ t = m.t, s = m.s, w = q.w, m[1], m[2], m[3] }, go)
+	elseif q.k == "lost" then local c = S.kids[q.i]; local t = (K.lost[q.i % #K.lost + 1]:gsub("{w}", d.short)); M.popup({ title = d.short, mood = "bad", text = t .. "\n\n" .. c.name .. " is well, and will be raised by the house.", pic = M.pic(q.id), buttons = {
+			{ "Hold the child", function() c.love = sim.clamp(c.love + 15); sim.apply({ merc = 1 }); msg(c.name, "You don't put " .. (c.boy and "him" or "her") .. " down until morning. Nobody asks you to.", "love") end },
+			{ "Mourn her before the whole court", function() sim.apply(S.phase == 3 and { fame = 3, ppl = 3, iqb = 2 } or { fame = 3, ppl = 3 }); msg("Mourning", "White for forty days, and no music. People who never met her wear it too. It's the only thing anyone can do, and they do it.", "scene") end, style = "secondary" } } })
 	elseif q.k == "tell" then sim.about(q); M.matter(sim.tell_matter(q), go)
 	elseif q.k == "womb" then sim.about(q); M.matter(M.named(sim.idx(K.womb, q.e), q), go)
 	elseif q.k == "duty" then sim.about(q); M.matter(M.named(K.duty[S.phase == 3 and 3 or S.phase == 1 and 1 or 2], q), go)
@@ -294,14 +303,14 @@ end
 function M.revolt(id, go)
 	local S = sim.state(); local p = sim.idx(S.prov, id); local n = sim.pname(id); local str = 12 + p.jama / 9 + S.pt / 6
 	M.popup({ title = n .. " is up", text = "The collector's been sent back to you in a basket, alive, and extremely embarrassed. There's a green flag on the fort, or a saffron one. It depends who's telling it.", mood = "bad", place = "battle", small = true, buttons = {
-		{ string.format("March  (they've %d thousand, you've %d)", str, sim.strength()), function() sim.battle({ name = "The rebels of " .. n, str = str, kind = "revolt", arg = id, place = n, man = "bhairav" }); M.go("battle") end },
+		{ string.format("March  (%d against your %d, %d lakh)", str, sim.strength(), sim.march_cost()), function() sim.battle({ name = "The rebels of " .. n, str = str, kind = "revolt", arg = id, place = n, man = "bhairav" }); M.go("battle") end },
 		{ "Hear them, and give them terms  (25 lakh)", function() S.khaz = S.khaz - 25; p.rebel = nil; p.order = 46; sim.apply({ ppl = 3, merc = 1 }); M.popup({ title = "Terms", text = "It was the salt tax, the collector and somebody's sister. You can put two of them right. They go home.", mood = "good", buttons = { { "Go on", go } } }) end, style = "secondary", enabled = S.khaz >= 25 },
 		{ "Let them go", function() p.lost = true; p.rebel = nil; S.iqb = math.max(0, S.iqb - 6); sim.apply({ danger = 6 }); M.popup({ title = n .. " is gone", text = "They strike their own coin. The first one's sent to you, as a courtesy. You can march there later, from the Empire's page.", mood = "bad", buttons = { { "Go on", go } } }) end, style = "secondary" } } })
 end
 function M.invade(id, go)
 	local S = sim.state(); local x = sim.idx(D.X, id); local str = sim.xstr(id) * .62; local pn = sim.pname(sim.BORDER[id])
 	M.popup({ title = x.name .. " crosses the border", text = "It isn't a raid. They've brought tents. They're four days from anything that matters in " .. pn .. ".", mood = "bad", manface = x.man, buttons = {
-		{ string.format("Meet them  (they've %d thousand, you've %d)", str, sim.strength()), function() sim.battle({ name = x.name, str = str, kind = "invade", arg = id, place = pn, man = x.man }); M.go("battle") end },
+		{ string.format("Meet them  (%d against your %d, %d lakh)", str, sim.strength(), sim.march_cost()), function() sim.battle({ name = x.name, str = str, kind = "invade", arg = id, place = pn, man = x.man }); M.go("battle") end },
 		{ "Pay them to go home  (45 lakh, 3 Iqbal)", function() sim.buy_border(id); M.popup({ title = "They go home", text = "They count it first. Then they go, slowly, admiring everything.", mood = "bad", buttons = { { "Go on", go } } }) end, style = "secondary", enabled = S.khaz >= 45 },
 		{ "Give up " .. pn, function() sim.lose_border(id); M.popup({ title = pn .. " is lost", text = "It's a line on a map. You have the map redrawn. The old one's still on the wall in the room where you sleep.", mood = "bad", buttons = { { "Go on", go } } }) end, style = "secondary" } } })
 end

@@ -43,7 +43,7 @@ S.make = function(a)
 	end
 	ui.button(st < 3 and "Next" or "Begin", 110, 1180, 500, 84, function()
 		if st < 3 then app.go("make", { step = st + 1 }) return end
-		local L = sys.load(app.LEGACY); sim.new(d, L.n and L or nil, { chaos = app.opts.chaos, janta = app.opts.janta }); app.save(); app.go("home")
+		local L = sys.load(app.LEGACY); sim.new(d, L.n and L or nil, { chaos = app.opts.chaos, janta = app.opts.janta, childbirth = app.opts.childbirth }); app.save(); app.go("home")
 		app.popup({ place = "village", title = "Arrah, 1647", mood = "scene", text = (L.n and "They still tell stories of an emperor called " .. tostring(L.name) .. ", in the old days, or the days to come. Your grandmother says you've his chin.\n\n" or "") .. "An old emperor sits in Delhi. He's built the most beautiful tomb in the world, and his four sons are very polite to one another.\n\nYou've a borrowed sword, one good coat and four moves a season. Work, learn, and be noticed.", buttons = { { "Get up, it's morning" } } })
 	end, { enabled = #d.name > 0 })
 end
@@ -52,6 +52,7 @@ S.settings = function(a)
 	ui.background(); app.back(a.back or "title"); ui.text("Settings", 110, 22, 500, { font = F.title, align = "center" }); local s = ui.settings; local y = 130
 	local function tog(l, t, v, cb) ui.card(24, y, 672, 104); ui.text(l, 46, y + 16, 440, { font = F.bold }); ui.text(t, 46, y + 54, 460, { font = F.tiny, color = C.dim, fit = true }); ui.button(v and "On" or "Off", 530, y + 20, 144, 64, function() cb(); app.save_settings(); app.refresh() end, { style = v and "good" or "secondary", name = "set " .. l }); y = y + 116 end
 	tog("Music", "Sitar, tanpura and pakhawaj", s.music, function() s.music = not s.music; msg.post("main:/audio#music", s.music and "play_sound" or "stop_sound") end); tog("Sounds", "Taps, bells and guns", s.sfx, function() s.sfx = not s.sfx end); tog("Vibration", "On the big moments", s.vibrate, function() s.vibrate = not s.vibrate end)
+	tog("Death in childbirth", "Rare, and always warned of. Takes effect at once", app.opts.childbirth, function() app.opts.childbirth = not app.opts.childbirth; if sim.state() then sim.state().cbd = app.opts.childbirth end end)
 	tog("Public version", "A royal court, with no private portraits. For the next life", app.opts.janta, function() app.opts.janta = not app.opts.janta end)
 	y = app.section("How wild is fate?", y + 12); for i, c in ipairs({ { "calm", "Calm" }, { "normal", "Normal" }, { "wild", "Wild" } }) do ui.button(c[2], 24 + (i - 1) * 228, y, 216, 70, function() app.opts.chaos = c[1]; if sim.state() then sim.state().chaos = c[1] end; app.save_settings(); app.refresh() end, { style = "card", selected = app.opts.chaos == c[1] }) end
 	ui.text("Calm: fewer failed rains, plots and raids. Wild: expect them.", 24, y + 84, 672, { font = F.tiny, color = C.dim })
