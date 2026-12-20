@@ -68,6 +68,29 @@ for i = 1, 200 do
 	end
 end
 check("best friends who find out warn each other off, and the one who cares less goes", warned >= 40, warned .. " ended, " .. kept .. " shared you")
+-- (1.10.3) a woman keeping it light keeps her mouth shut and doesn't storm off
+local fwb_left, serious_hurt = 0, 0
+for i = 1, 200 do
+	local _, hx = dating(s3, x, 70); local _, hy = dating(s3, y, 80)
+	hx.rel = "fwb"
+	s3.ties[x][y].found, s3.ties[y][x].found, s3.ties[x][y].setup, s3.ties[y][x].setup = nil, nil, nil, nil
+	WEB.season(s3)
+	if s3.ties[x][y].found then
+		if hx.stage ~= "dating" then fwb_left = fwb_left + 1 end
+		if hy.affection < 80 then serious_hurt = serious_hurt + 1 end
+	end
+end
+check("the FWB never storms off; only the one who wanted more is hurt", fwb_left == 0 and serious_hurt > 0, fwb_left .. " FWB left, " .. serious_hurt .. " hurt")
+local drama = 0
+for i = 1, 200 do
+	local _, hx = dating(s3, x, 70); local _, hy = dating(s3, y, 80)
+	s3.ties[x][y].found, s3.ties[y][x].found = nil, nil
+	s3.ties[x][y].setup, s3.ties[y][x].setup = true, true
+	WEB.season(s3)
+	if hx.stage ~= "dating" or hy.stage ~= "dating" then drama = drama + 1 end
+end
+check("when she introduced you herself, nobody storms off", drama == 0)
+s3.ties[x][y].setup, s3.ties[y][x].setup = nil, nil
 -- rivals compete
 local r1, r2 = pair_of("rival")
 local _, h1 = dating(s3, r1, 60); local _, h2 = dating(s3, r2, 60)
@@ -82,7 +105,7 @@ for _, w in ipairs(W.list) do for b, t in pairs(s4.ties[w.id] or {}) do if (t.ki
 local setups = 0
 for i = 1, 300 do
 	for _, w in ipairs(W.list) do s4.her[w.id].set_up = nil end
-	local _, hh = dating(s4, bf, 90)
+	local _, hh = dating(s4, bf, 90); hh.rel = "fwb"
 	s4.meets = {}
 	WEB.season(s4)
 	for _, m in ipairs(s4.meets) do if m.how == "tie" then setups = setups + 1 end end

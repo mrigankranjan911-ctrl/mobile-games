@@ -53,7 +53,7 @@ end
 local beats, moved, s2, when = run(5, 24, 4)
 check("an outstanding young man gets noticed, then it simmers, then she moves", (beats.notice or 0) > 0 and (beats.simmer or 0) > 0 and moved ~= nil,
 	string.format("notice %d, simmer %d; %s moved in season %s", beats.notice or 0, beats.simmer or 0, moved and W.by_id[moved].first or "nobody", tostring(when)))
-check("and it takes a year or more", when and when >= 6, tostring(when))
+check("and it takes about a year", when and when >= 4 and when <= 8, tostring(when))
 check("and then she's in your life like anyone else", moved and s2.her[moved].stage == "dating" and s2.her[moved].met_via == "work")
 local b2, m2 = run(2, 24, 4)
 local b3, m3, _, w3 = run(4, 24, 4)

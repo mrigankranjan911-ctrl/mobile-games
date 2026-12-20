@@ -33,7 +33,7 @@ end
 function M.gain(w)
 	local p = st().player
 	local r = p.ratings[#p.ratings] or 3
-	local g = (r - 3) * 2.5                                   -- outstanding +5, exceeds +2.5, meets 0, below −2.5
+	local g = 1 + (r - 3) * 3                                 -- (1.10.3) outstanding +7, exceeds +4, meets +1, below −2
 	local expect = clamp(math.floor((p.age - 21) / 2.5) + 1, 1, 10)
 	if p.rung >= expect + 1 then g = g + 1.5 end                -- ahead for his age
 	if love.age(w) - p.age >= 5 then g = g + 1 end              -- and younger than her
@@ -44,8 +44,8 @@ function M.gain(w)
 	return g
 end
 function M.word(v)
-	if v >= 65 then return "She's waiting for you to make a move" end
-	if v >= 35 then return "Something's simmering" end
+	if v >= 60 then return "She's waiting for you to make a move" end
+	if v >= 30 then return "Something's simmering" end
 	if v >= 10 then return "She's noticed you" end
 	return "She barely knows your name"
 end
@@ -87,7 +87,7 @@ function M.season(s)
 	end
 	if best and sim.sidx() >= 2 then
 		local h = s.her[best.id]
-		local beat = h.simmer >= 65 and "move" or (h.simmer >= 35 and "simmer" or "notice")
+		local beat = h.simmer >= 60 and "move" or (h.simmer >= 30 and "simmer" or "notice")
 		s.meets = s.meets or {}
 		table.insert(s.meets, { id = best.id, how = "power", beat = beat })
 	end
@@ -102,17 +102,17 @@ function M.popup(m, connect)
 	local opts
 	if m.beat == "notice" then
 		opts = {
-			{ "Thank her, keep it professional", function() h.simmer = clamp(h.simmer + 3, 0, 100); st().player.perf = (st().player.perf or 0) + 0.5; return "She nodded, pleased. Respect is a start. (+0.5 work point)" end },
+			{ "Thank her, keep it professional", function() h.simmer = clamp(h.simmer + 4, 0, 100); st().player.perf = (st().player.perf or 0) + 0.5; return "She nodded, pleased. Respect is a start. (+0.5 work point)" end },
 			{ "Hold her gaze a beat too long", function()
-				if h.simmer >= 20 then h.simmer = clamp(h.simmer + 5, 0, 100); return "She held it back. Then she smiled, very slightly, and walked on." end
+				if h.simmer >= 15 then h.simmer = clamp(h.simmer + 8, 0, 100); return "She held it back. Then she smiled, very slightly, and walked on." end
 				h.simmer = math.max(0, h.simmer - 4); sim.gain("rep", -1); return "She looked away first, and not kindly. Too soon." end },
-			{ "Ask her for career advice", function() h.simmer = clamp(h.simmer + 4, 0, 100); st().player.perf = (st().player.perf or 0) + 1; return "She gave you twenty minutes and three names to call. Her door is open now. (+1 work point)" end },
+			{ "Ask her for career advice", function() h.simmer = clamp(h.simmer + 6, 0, 100); st().player.perf = (st().player.perf or 0) + 1; return "She gave you twenty minutes and three names to call. Her door is open now. (+1 work point)" end },
 		}
 		return { title = first .. ", " .. role, text = string.format(pick(NOTICE), first), photo = { m.id, "p1" }, buttons = opts }
 	elseif m.beat == "simmer" then
 		opts = {
-			{ "Flirt back", function() h.simmer = clamp(h.simmer + 6, 0, 100); return "She laughed, low. \"Careful.\" She didn't mean it." end },
-			{ "Keep it light", function() h.simmer = clamp(h.simmer + 3, 0, 100); return "You kept it easy. She liked that you didn't push." end },
+			{ "Flirt back", function() h.simmer = clamp(h.simmer + 10, 0, 100); return "She laughed, low. \"Careful.\" She didn't mean it." end },
+			{ "Keep it light", function() h.simmer = clamp(h.simmer + 5, 0, 100); return "You kept it easy. She liked that you didn't push." end },
 			{ "Step back", function() h.simmer = math.max(0, h.simmer - 10); h.cool_until = sim.sidx() + 2; return "You said goodnight early. She noted it. The temperature dropped." end },
 		}
 		return { title = first, text = string.format(pick(SIMMER), first), photo = { m.id, "p1" }, mood = "love", buttons = opts }

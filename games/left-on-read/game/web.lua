@@ -131,6 +131,11 @@ end
 
 ------------------------------------------------------------------ word travels
 local function involved(h) return h.stage == "dating" or h.stage == "exclusive" end
+-- keeping it light: FWB, casual, her yaar. She doesn't advertise it, and she doesn't storm off.
+local function light(w, h)
+	local r = love.rel(h)
+	return r == "fwb" or r == "casual" or love.role(w, h) == "yaar" or h.fwb_mode == "low"
+end
 local WARN = {
 	"%s found out you're seeing her %s, %s. They talked. %s ended it.",
 	"%s and her %s %s compared notes about you. It didn't go well. %s is done.",
@@ -167,17 +172,36 @@ function M.season(s)
 						elseif (W.has(wa, "WILD") or W.has(wb, "WILD")) and ha.affection >= 70 and hb.affection >= 70 and chance(0.2) then
 							for _, hh in ipairs({ ha, hb }) do hh.pull = clamp((hh.pull or 0) + 5, 0, 100); hh.affection = clamp(hh.affection - 2, 0, 100) end
 							table.insert(out, string.format(pick(SHARE), wa.first, k.name:lower(), wb.first))
+						elseif t.setup then
+							-- (1.10.3, owner) she introduced you herself: nobody is surprised, nobody storms off
+							table.insert(out, wa.first .. " and " .. wb.first .. " know about each other. One of them made the introduction; neither is making a scene.")
 						else
-							-- they warn each other off: the one who cares less goes, the other is badly hurt
-							local lo, hi, wlo, whi = ha, hb, wa, wb
-							if hb.affection < ha.affection then lo, hi, wlo, whi = hb, ha, wb, wa end
-							lo.why = "She found out you were seeing her " .. M.KIND[(lo == ha) and t.kind or s.ties[b][wa.id].kind].name:lower() .. "."
-							love.cheat_mark(lo)
-							love.exit(lo, sim.sidx() + 12)
-							hi.affection = clamp(hi.affection - 15, 0, 100)
-							sim.gain("rep", -3); sim.gain("stress", 6)
-							table.insert(out, string.format(pick(WARN), whi.first, k.name:lower(), wlo.first, wlo.first))
-							sim.log(wlo.first .. ": " .. lo.why)
+							-- (1.10.3, owner) a woman who's keeping it light keeps her mouth shut and doesn't storm off.
+							-- Only a woman who wanted more is hurt, and only she might leave.
+							local la, lb = light(wa, ha), light(wb, hb)
+							if la and lb then
+								table.insert(out, wa.first .. " and " .. wb.first .. " worked out they're both seeing you. Neither of them wanted more. They let it go.")
+							else
+								local hurt, hw, other, ow
+								if la then hurt, hw, other, ow = hb, wb, ha, wa
+								elseif lb then hurt, hw, other, ow = ha, wa, hb, wb
+								elseif hb.affection < ha.affection then hurt, hw, other, ow = hb, wb, ha, wa
+								else hurt, hw, other, ow = ha, wa, hb, wb end
+								local kind_for_hurt = (hurt == ha) and t.kind or s.ties[b][wa.id].kind
+								hurt.affection = clamp(hurt.affection - 15, 0, 100)
+								sim.gain("stress", 6)
+								-- the one who wanted more may go; the light one stays quiet and stays
+								if chance((la or lb) and 0.5 or 0.7) then
+									hurt.why = "She found out you were seeing her " .. M.KIND[kind_for_hurt].name:lower() .. "."
+									love.cheat_mark(hurt)
+									love.exit(hurt, sim.sidx() + 12)
+									sim.gain("rep", -3)
+									table.insert(out, string.format(pick(WARN), ow.first, M.KIND[kind_for_hurt].name:lower(), hw.first, hw.first))
+									sim.log(hw.first .. ": " .. hurt.why)
+								else
+									table.insert(out, hw.first .. " found out about her " .. M.KIND[kind_for_hurt].name:lower() .. ", " .. ow.first .. ". She's hurt, and she's still here. For now.")
+								end
+							end
 						end
 					elseif t.found and t.kind == "rival" and chance(0.15) then
 						sim.gain("rep", -2); sim.gain("stress", 4)
@@ -188,10 +212,11 @@ function M.season(s)
 				end
 			end
 			-- a happy woman sets you up with one of her single people
-			if ha.affection >= 75 and not ha.set_up and chance(0.08) then
+			-- (1.10.3) only a woman keeping it light would introduce you to her friend
+			if ha.affection >= 75 and light(wa, ha) and not ha.set_up and chance(0.08) then
 				for b, t in pairs(s.ties[wa.id] or {}) do
 					local hb, wb = s.her[b], W.by_id[b]
-					if (t.kind == "best" or t.kind == "cousin" or t.kind == "flatmate") and hb.stage == "pool" and wb.status ~= "married" and W.has_photos(wb) and not hb.met_via then
+					if (t.kind == "best" or t.kind == "cousin" or t.kind == "flatmate" or t.kind == "friend") and hb.stage == "pool" and wb.status ~= "married" and not wb.power and W.has_photos(wb) and not hb.met_via then
 						ha.set_up = true
 						s.meets = s.meets or {}
 						table.insert(s.meets, { id = b, how = "tie", by = wa.id, kind = t.kind })
@@ -230,6 +255,7 @@ function M.setup_popup(m, connect)
 			if h.heard == "bad" then h.back = sim.sidx() + 6; return "She'd heard things about you. She said no." end
 			connect(w, "friends")
 			M.tie(m.id, m.by).known = true; M.tie(m.by, m.id).known = true
+			M.tie(m.id, m.by).setup = true; M.tie(m.by, m.id).setup = true
 			return by.first .. " gave her your number. She's already texted."
 		end },
 		{ "Not now", nil } } }
