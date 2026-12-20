@@ -1,5 +1,6 @@
 """Brings Nyx's pictures in. Usage: python3 tools/import_nyx.py <folder of pictures> [more folders]   (needs Pillow, and opencv-python-headless below version 5)
 takht_<id>: landscape, left half = court, right half = private -> assets/women/<id>_c.jpg, <id>_p.jpg, and <id>_t.jpg, a small one round her face
+takht_privates_NN: new private pictures of two women, in the order of tools/privates.txt
 takht_men_NN: two people, left and right, in the order of tools/men.txt -> assets/men/<id>.jpg
 takht_place_<name>: portrait -> assets/scenes/<name>.jpg. Then it writes game/pic_index.lua and drops the miniatures that have been replaced."""
 import sys, os, re, glob, numpy as np, cv2
@@ -36,6 +37,7 @@ for d in sys.argv[1:]:
         if not f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")) or not n.startswith("takht_"): continue
         n = n[6:]; im = Image.open(f).convert("RGB")
         if n in ids: a, b = halves(im); keep(a, "assets/women/%s_c.jpg" % n); keep(b, "assets/women/%s_p.jpg" % n); thumb(a, n)
+        elif n.startswith("privates_"): i = int(n[9:]) - 1; q = open("tools/privates.txt").read().split(); a, b = halves(im); keep(a, "assets/women/%s_p.jpg" % q[i * 2]); keep(b, "assets/women/%s_p.jpg" % q[i * 2 + 1])
         elif n.startswith("men_"): i = int(n[4:]) - 1; a, b = halves(im); fit(a, 480, 560, 85, "assets/men/%s.jpg" % men[i * 2], 0); fit(b, 480, 560, 85, "assets/men/%s.jpg" % men[i * 2 + 1], 0)
         elif n.startswith("place_") and n[6:] in places: fit(im, 720, 1080, 85, "assets/scenes/%s.jpg" % n[6:])
         else: bad.append(f)
