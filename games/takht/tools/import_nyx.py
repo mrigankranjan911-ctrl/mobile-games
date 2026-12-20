@@ -1,26 +1,47 @@
-"""Brings Nyx's pictures in. Usage: python3 tools/import_nyx.py <folder of pictures> [more folders]
-takht_<id>: landscape, left half = court, right half = private -> assets/women/<id>_c.jpg, <id>_p.jpg (and a small <id>_t.jpg for lists)
-takht_men_NN: two men, left and right, in the order of tools/men.txt -> assets/men/<id>.jpg
-takht_place_<name>: portrait -> assets/scenes/<name>.jpg. Then it writes game/pic_index.lua."""
-import sys, os, re, glob
+"""Brings Nyx's pictures in. Usage: python3 tools/import_nyx.py <folder of pictures> [more folders]   (needs Pillow, and opencv-python-headless below version 5)
+takht_<id>: landscape, left half = court, right half = private -> assets/women/<id>_c.jpg, <id>_p.jpg, and <id>_t.jpg, a small one round her face
+takht_men_NN: two people, left and right, in the order of tools/men.txt -> assets/men/<id>.jpg
+takht_place_<name>: portrait -> assets/scenes/<name>.jpg. Then it writes game/pic_index.lua and drops the miniatures that have been replaced."""
+import sys, os, re, glob, numpy as np, cv2
 from PIL import Image
 ids = [l.split("|")[0] for l in open("tools/women.txt") if l[0] != "#"]; men = [l.split("|")[0] for l in open("tools/men.txt") if l.strip()]; places = [l.split("|")[0] for l in open("tools/places.txt") if l.strip()]
+D = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml") if hasattr(cv2, "CascadeClassifier") else None
+# where the face is, as centre x, centre y, height (fractions of the court half), when the detector can't find it
+FACE = {}
+if os.path.exists("tools/faces.txt"):
+    for l in open("tools/faces.txt"): k, *v = l.split(); FACE[k] = tuple(map(float, v))
 def halves(im):
-    w, h = im.size; g = im.convert("L").resize((w, 16)); cols = [sum(g.getpixel((x, y)) for y in range(16)) for x in range(int(w * .46), int(w * .54))]; mid = int(w * .46) + cols.index(min(cols)); e = max(3, w // 300); return im.crop((e, e, mid - e, h - e)), im.crop((mid + e, e, w - e, h - e))
-def fit(im, w, h, q, path):
-    s = max(w / im.width, h / im.height); im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS); x = (im.width - w) // 2; y = int((im.height - h) * .2); im.crop((x, y, x + w, y + h)).save(path, quality=q)
+    """the black gutter needn't be in the middle: find the dark upright stripe"""
+    a = np.asarray(im.convert("L")).astype(int); w, h = im.size; hi = np.percentile(a, 97, axis=0); lo = int(w * .3); mid = lo + int(np.argmin(hi[lo:int(w * .7)])); l = r = mid
+    while l > 1 and hi[l - 1] < 26: l -= 1
+    while r < w - 2 and hi[r + 1] < 26: r += 1
+    assert hi[mid] < 40, "no gutter"
+    return im.crop((6, 6, l - 2, h - 6)), im.crop((r + 3, 6, w - 6, h - 6))
+def fit(im, w, h, q, path, top=.2):
+    s = max(w / im.width, h / im.height); im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS); x = (im.width - w) // 2; y = int((im.height - h) * top); im.crop((x, y, x + w, y + h)).save(path, quality=q)
+def keep(im, path):    # the whole half, uncropped
+    h = 900; im.resize((round(im.width * h / im.height), h), Image.LANCZOS).save(path, quality=80)
+missed = []
+def thumb(im, n):
+    f = FACE.get(n)
+    if not f and D is not None:
+        g = np.asarray(im.convert("L")); r = [b for b in D.detectMultiScale(g, 1.05, 6, minSize=(70, 70)) if b[1] + b[3] / 2 < im.height * .5]
+        if r: x, y, w, h = max(r, key=lambda b: b[2]); f = ((x + w / 2) / im.width, (y + h / 2) / im.height, h / im.height)
+    if not f: missed.append(n); f = (.5, .18, .16)
+    W = min(im.width, f[2] * im.height * 2.5); H = W * 7 / 6; x = min(max(0, f[0] * im.width - W / 2), im.width - W); y = min(max(0, f[1] * im.height - H * .42), im.height - H); im.crop((int(x), int(y), int(x + W), int(y + H))).resize((360, 420), Image.LANCZOS).save("assets/women/%s_t.jpg" % n, quality=84)
 bad = []
 for d in sys.argv[1:]:
     for f in sorted(glob.glob(os.path.join(d, "**", "*"), recursive=True)):
         n = re.sub(r"[ ()]+\d*$", "", os.path.splitext(os.path.basename(f))[0].lower())
         if not f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")) or not n.startswith("takht_"): continue
         n = n[6:]; im = Image.open(f).convert("RGB")
-        if n in ids: a, b = halves(im); fit(a, 640, 880, 82, "assets/women/%s_c.jpg" % n); fit(a.crop((0, 0, a.width, min(a.height, round(a.width * 560 / 480)))), 360, 420, 82, "assets/women/%s_t.jpg" % n); fit(b, 640, 880, 82, "assets/women/%s_p.jpg" % n)
-        elif n.startswith("men_"): i = int(n[4:]) - 1; a, b = halves(im); fit(a, 480, 560, 85, "assets/men/%s.jpg" % men[i * 2]); fit(b, 480, 560, 85, "assets/men/%s.jpg" % men[i * 2 + 1])
+        if n in ids: a, b = halves(im); keep(a, "assets/women/%s_c.jpg" % n); keep(b, "assets/women/%s_p.jpg" % n); thumb(a, n)
+        elif n.startswith("men_"): i = int(n[4:]) - 1; a, b = halves(im); fit(a, 480, 560, 85, "assets/men/%s.jpg" % men[i * 2], 0); fit(b, 480, 560, 85, "assets/men/%s.jpg" % men[i * 2 + 1], 0)
         elif n.startswith("place_") and n[6:] in places: fit(im, 720, 1080, 85, "assets/scenes/%s.jpg" % n[6:])
         else: bad.append(f)
 o = ["-- Generated by tools/import_nyx.py: which painted portraits exist (c = court, p = private).", "return {"]
 for i in ids:
     c, p = (os.path.exists("assets/women/%s_%s.jpg" % (i, k)) for k in "cp")
     if c or p: o.append("\t%s = { %s }," % (i, ", ".join(k + " = true" for k, v in (("c", c), ("p", p)) if v)))
-open("game/pic_index.lua", "w").write("\n".join(o + ["}"]) + "\n"); print("women painted:", len(o) - 2, "of", len(ids)); print("not recognised:", bad) if bad else None
+    if c and os.path.exists("assets/women/%s_m.jpg" % i): os.remove("assets/women/%s_m.jpg" % i)
+open("game/pic_index.lua", "w").write("\n".join(o + ["}"]) + "\n"); print("women painted:", len(o) - 2, "of", len(ids)); print("no face found (add to tools/faces.txt):", missed); print("not recognised:", bad) if bad else None

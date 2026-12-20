@@ -65,6 +65,8 @@ def water(c, y, a, b, seed=3, light=None):
     vgrad(c, y, H, a, b); c.rectangle(0, y, W, H - y); c.fill(); r = random.Random(seed)
     for _ in range(170): yy = y + (r.random() ** 1.5) * (H - y); ww = 10 + (yy - y) * .25; c.rectangle(r.uniform(-20, W), yy, ww * r.uniform(.4, 1.4), 1 + (yy - y) / 300); c.set_source_rgba(*hx(light or "ffe2b0"), r.uniform(.04, .22)); c.fill()
 def finish(s, name, vign=.5, w=W, h=H, q=88):
+    import os
+    if name not in ("map", "bg") and os.path.exists(OUT + name + ".jpg"): return    # painted by Nyx now: delete the file to draw it again
     im = img(s).convert("RGB"); b = np.asarray(im.resize((w // 4, h // 4)).filter(ImageFilter.GaussianBlur(4)).resize((w, h), Image.BICUBIC)).astype(np.float32); a = np.asarray(im).astype(np.float32)
     a = 255 - (255 - a) * (255 - np.clip(b - 70, 0, 255) * .5) / 255; yy, xx = np.mgrid[0:h, 0:w]; a *= (1 - vign * np.clip((xx / w - .5) ** 2 * 1.4 + (yy / h - .42) ** 2 * 1.2, 0, .8))[..., None]
     a += np.random.default_rng(2).normal(0, 4, (h, w))[..., None]; Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(OUT + name + ".jpg", quality=q)

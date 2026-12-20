@@ -1,0 +1,5 @@
+gayatri_o .42 .115 .12
+hafiza .435 .12 .11
+mumtaza .50 .165 .13
+phoolmati .53 .15 .15
+sundari .54 .14 .14

@@ -26,7 +26,7 @@ end
 
 S.woman = function(a)
 	local id = a.id; local st = sim.state(); local w, d = st.w[id], W.by[id]; ui.background(); local priv = w.nights > 0 and app.pic(id, "p"); local pic = (a.pv and priv) or app.pic(id)
-	app.photo(pic, 0, -40, 720, 720, { fy = 0.1 }); ui.img(ui.ui_tex("fade"), 0, 330, 720, 352); ui.box(0, 681, 720, 2, C.bg); app.back("women"); app.help_button(640, 18)
+	app.photo(pic, 0, 0, 720, 682, { fy = 0.02 }); ui.box(-200, -400, 1120, 400, C.bg); ui.img(ui.ui_tex("fade_up"), 0, 0, 720, 70); ui.img(ui.ui_tex("fade"), 0, 330, 720, 352); ui.box(0, 681, 720, 2, C.bg); app.back("women"); app.help_button(640, 18)
 	if priv then ui.button(a.pv and "At court" or "In private", 500, 96, 200, 56, function() app.go("woman", { id = id, pv = not a.pv }) end, { style = "secondary", font = F.small, tint = vmath.vector4(.05, .05, .1, .8) }) end
 	ui.hit(0, 160, 720, 330, function() app.go("viewer", { pic = pic, id = id }) end, "portrait")
 	ui.text(d.name .. ", " .. sim.w_age(id), 30, 502, 660, { font = F.title, fit = true, shadow = true }); ui.text(title(id) .. "  ·  " .. d.from .. "  ·  " .. D.FAITH[d.faith], 30, 560, 660, { font = F.tiny, color = C.gold, fit = true }); app.stat("Her heart", w.love, 30, 592, 318, C.love); app.stat(w.st and "Content" or "Interest", w.hap, 372, 592, 318, app.mood(w.hap))

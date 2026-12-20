@@ -1,7 +1,7 @@
 -- App shell: navigation, pop-ups, saving, portraits, the header, the tab dock and the queue of things waiting.
 local ui = require("game.ui"); local sim = require("game.sim"); local W = require("game.women"); local D = require("game.data"); local K = require("game.matters")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.0.0" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.1.0" }
 local popups, current = {}, nil
 M.SAVE = sys.get_save_file("takht", "save1"); M.SETTINGS = sys.get_save_file("takht", "settings"); M.LEGACY = sys.get_save_file("takht", "legacy")
 M.opts = { chaos = "normal", janta = false }
@@ -94,7 +94,7 @@ function M.draw_popup(p)
 	local g = ui.group_begin()
 	if pic_h > 0 then
 		local py = y - pic_h + 30
-		if p.place then ui.cover(ui.bg_tex(p.place), 0, py, 720, pic_h, nil, 1, 0.5, p.fy or 0.45) else M.photo(p.pic, 0, py, 720, pic_h, { fy = p.fy or 0.16 }) end
+		if p.place then ui.cover(ui.bg_tex(p.place), 0, py, 720, pic_h, nil, 1, 0.5, p.fy or 0.22) else M.photo(p.pic, 0, py, 720, pic_h, { fy = p.fy or 0.03 }) end
 		ui.img(ui.ui_tex("fade"), 0, y - 130, 720, 161)
 	end
 	ui.panel("sheet", 0, y, 720, h + ey + 80, C.card2)
@@ -162,7 +162,7 @@ function M.pic(id, slot) local have = PIC[id]; if slot == "p" then if have and h
 -- the small copy, already in the shape the lists use
 function M.thumb(id) local have = PIC[id]; return have and have.c and id .. "_t" or id .. "_m" end
 local function mask(x, y, size, bg) local m = ui.box(x - 1, y - 1, size + 2, size + 2, bg or C.card); local t = ui.ui_tex("pmask_circle"); if t then gui.set_texture(m, t) end end
-function M.face(name, x, y, size, opts) opts = opts or {}; M.photo(name, x, y, size, size, { fy = 0.25, zoom = 1.25 }); mask(x, y, size, opts.bg) end
+function M.face(name, x, y, size, opts) opts = opts or {}; name = name:gsub("_c$", "_t"); M.photo(name, x, y, size, size, { fy = 0.25, zoom = 1.25 }); mask(x, y, size, opts.bg) end
 function M.man(id, x, y, w, h, opts) opts = opts or {}; ui.cover(ui.man_tex(id), x, y, w, h, nil, opts.circle and 1.25 or 1, 0.5, 0.25); if opts.circle then mask(x, y, w, opts.bg) end end
 -- you, in layers
 M.SKIN = { { .95, .78, .62 }, { .86, .66, .48 }, { .74, .54, .38 }, { .62, .43, .3 }, { .48, .33, .23 } }

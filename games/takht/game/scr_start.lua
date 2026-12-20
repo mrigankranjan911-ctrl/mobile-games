@@ -5,7 +5,7 @@ local S = app.screens
 
 S.title = function()
 	ui.img(ui.bg_tex("title"), -40, -110, 800, 1556)
-	ui.text("Takht", 20, 110, 680, { font = F.title, align = "center", color = C.gold }); ui.text("The throne, or the bier.", 40, 176, 640, { font = F.small, align = "center", color = C.text, shadow = true })
+	ui.text("Takht", 20, 800, 680, { font = F.title, align = "center", color = C.gold }); ui.text("The throne, or the bier.", 40, 868, 640, { font = F.small, align = "center", color = C.text, shadow = true })
 	local y = 950
 	if app.has_save() then ui.button("Continue", 110, y, 500, 88, function() app.load(); local s = sim.state(); if s.over then app.go("ending", { p = 1 }) elseif s.bt then app.go("battle") elseif s.phase == "war" then app.go(s.side and "war" or "side") else app.go("home"); app.next() end end); y = y + 102 end
 	local function fresh() S.draft = { name = D.NAMES[math.random(#D.NAMES)], birth = "rajput", gift = "cha", flaw = "proud", face = app.random_face() }; app.go("make", { step = 1 }) end
@@ -55,7 +55,7 @@ S.settings = function(a)
 	tog("Public version", "A royal court, with no private portraits. For the next life", app.opts.janta, function() app.opts.janta = not app.opts.janta end)
 	y = app.section("How wild is fate?", y + 12); for i, c in ipairs({ { "calm", "Calm" }, { "normal", "Normal" }, { "wild", "Wild" } }) do ui.button(c[2], 24 + (i - 1) * 228, y, 216, 70, function() app.opts.chaos = c[1]; if sim.state() then sim.state().chaos = c[1] end; app.save_settings(); app.refresh() end, { style = "card", selected = app.opts.chaos == c[1] }) end
 	ui.text("Calm: fewer failed rains, plots and raids. Wild: expect them.", 24, y + 84, 672, { font = F.tiny, color = C.dim })
-	ui.button("Credits", 24, y + 140, 672, 70, function() app.popup({ title = "Credits", text = "Design and idea: Mrigank Ranjan. Built with Claude. Paintings by Nyx (ChatGPT), as they arrive. Miniatures, places, maps and icons drawn in code. Music and sounds synthesised for this game. Fonts: Gloock and Inter, SIL Open Font License. Made with Defold.\n\nThe princes, Jahanara, Roshanara and a few others lived. What happens to them here is invented.", buttons = { { "Close" } } }) end, { style = "secondary" })
+	ui.button("Credits", 24, y + 140, 672, 70, function() app.popup({ title = "Credits", text = "Design and idea: Mrigank Ranjan. Built with Claude. Portraits and places by Nyx (ChatGPT). Miniatures, the map and icons drawn in code. Music and sounds synthesised for this game. Fonts: Gloock and Inter, SIL Open Font License. Made with Defold.\n\nThe princes, Jahanara, Roshanara and a few others lived. What happens to them here is invented.", buttons = { { "Close" } } }) end, { style = "secondary" })
 	local dev = ui.text("Takht " .. app.VERSION, 24, 1230, 672, { font = F.tiny, color = C.faint, align = "center" }); ui.hit(200, 1200, 320, 70, function() S.devn = (S.devn or 0) + 1; if S.devn >= 7 then S.devn = 0; app.go("dev") end end, "dev")
 end
 S.dev = function()

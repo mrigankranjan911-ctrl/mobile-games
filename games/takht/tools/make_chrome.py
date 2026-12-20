@@ -56,5 +56,5 @@ for k, (skin, nose, eye, beard, hair, tur, tc, jew, robe) in MEN.items():
         a = np.frombuffer(bytes(s.get_data()), np.uint8).reshape(560, s.get_stride() // 4, 4).copy(); cap = a.astype(np.float32); cc = tc if tur == "veil" else hair if k != "pandit" else (150, 104, 72); cap[..., :3] = np.array(cc); cap = Image.fromarray(cap.astype(np.uint8), "RGBA")
     base.alpha_composite(lay("robe", robe)); base.alpha_composite(lay("face_" + nose, skin)); base.alpha_composite(lay("eye_" + eye, (255, 255, 255))); base.alpha_composite(lay("beard_" + beard, hair if beard != "none" else (hair if tur != "veil" else tc)))
     base.alpha_composite(cap if tur in (None, "veil") else lay("turban_" + tur, tc)); base.alpha_composite(lay("jewel_" + (jew if not (tur in (None, "cap", "veil") and jew in ("sarpech", "king")) else "pearls"), (255, 255, 255)))
-    d = ImageDraw.Draw(base); d.rectangle([0, 0, 479, 559], outline=(200, 150, 70), width=5); d.rectangle([10, 10, 469, 549], outline=(120, 90, 50), width=2); base.convert("RGB").save("assets/men/%s.jpg" % k, quality=88)
+    d = ImageDraw.Draw(base); d.rectangle([0, 0, 479, 559], outline=(200, 150, 70), width=5); d.rectangle([10, 10, 469, 549], outline=(120, 90, 50), width=2); import os; os.path.exists("assets/men/%s.jpg" % k) or base.convert("RGB").save("assets/men/%s.jpg" % k, quality=88)
 print("ok")
