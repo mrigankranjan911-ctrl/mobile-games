@@ -8,8 +8,9 @@ import io, os, re, sys, zipfile
 import numpy as np, cv2
 O, T = "assets/women/", "assets/women_t/"
 STARTS = {1: ("adaeze", "zanele"), 2: ("yulan", "seoyeon"), 3: ("nell", "astrid"), 4: ("luana", "marisol"), 5: ("paloma", "colette")}
-# house rule: nothing see-through. A number keeps that fraction of the photo's height; 0 leaves the photo out until it's redone.
-CROP = {"seoyeon_u2": 0.74, "yulan_u5": 0.80, "adaeze_u5": 0}
+# house rule: sheer lace is fine; no nudity and nothing explicit showing through. A number keeps that fraction of the photo's
+# height; 0 leaves the photo out until it's redone.
+CROP = {"seoyeon_u2": 0.74, "yulan_u5": 0.80}
 
 def trim(t):
     g = cv2.cvtColor(t, cv2.COLOR_BGR2GRAY).astype(np.float32); h, w = g.shape; m = 14

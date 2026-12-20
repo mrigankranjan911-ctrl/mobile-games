@@ -8,7 +8,7 @@ return {
 	seoyeon = { m = true, t = true, u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
 	paloma = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
 	katja = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
-	adaeze = { m = true, t = true, u1 = true, u2 = true, u3 = true, u4 = true },
+	adaeze = { m = true, t = true, u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
 	marisol = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
 	rosalia = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
 	colette = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },

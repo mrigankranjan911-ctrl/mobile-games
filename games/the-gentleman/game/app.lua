@@ -5,7 +5,7 @@ local W = require("game.women")
 local P = require("game.people")
 local D = require("game.data")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.0.1" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.0.2" }
 local popups, current = {}, nil
 
 M.SAVE = sys.get_save_file("thegentleman", "save1")
