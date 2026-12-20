@@ -22,7 +22,7 @@ S.home = function()
 	local st = sim.state()
 	local h = sim.idx(D.HOMES, st.devil.home)
 	ui.background()
-	ui.cover(ui.bg_tex(h.id), 0, 130, 720, 330, nil, 1, 0.5, 0.6); ui.img(ui.ui_tex("fade"), 0, 310, 720, 150)
+	ui.cover(ui.bg_tex(h.id), 0, 130, 720, 330, nil, 1, 0.5, 0.6); ui.img(ui.ui_tex("fade"), 0, 310, 720, 153)
 	ui.text(h.name, 32, 400, 500, { font = F.head, shadow = true, fit = true })
 	app.header(); app.help_button(640, 146)
 	-- the five
@@ -30,7 +30,7 @@ S.home = function()
 	for i, id in ipairs(st.picked) do
 		local w, d = st.w[id], W.by_id[id]
 		local x = 24 + (i - 1) * 136
-		app.photo(id .. "_p", x, y, 128, 186, { fy = 0.12, color = w.gone and vmath.vector4(0.35, 0.3, 0.32, 1) or nil })
+		app.photo(app.pic(id), x, y, 128, 186, { fy = 0.12, color = w.gone and vmath.vector4(0.35, 0.3, 0.32, 1) or nil })
 		ui.img(ui.ui_tex("fade"), x, y + 86, 128, 100)
 		ui.text(d.short, x + 4, y + 130, 120, { font = F.tiny, align = "center", fit = true }); app.pips(x + 20, y + 160, w.rung, 5, C[d.power], 13)
 		local gate, call = sim.at_gate(id), sim.call_info(id)
@@ -48,7 +48,7 @@ S.home = function()
 			if st.moves < 1 then return no_moves() end
 			sim.evening_home(); app.save()
 			local L = { "You cook. You're very good, after all this time. " .. f .. " talks about her day, and wants nothing from you at all. It's extraordinary.", f .. " falls asleep halfway through a film. You watch the end of it, so that you can tell her.", "There's a storm. " .. f .. " counts between the flash and the thunder. You don't tell her that you always know.", f .. " asks if you're happy. You have to look the word up, somewhere at the back." }
-			app.popup({ pic = c.id .. "_p", title = "An evening at home", text = L[math.random(#L)] .. "\n\nYou'll have an extra move next season.", mood = "love", buttons = { { "Goodnight", nil } } })
+			app.popup({ pic = app.pic(c.id), title = "An evening at home", text = L[math.random(#L)] .. "\n\nYou'll have an extra move next season.", mood = "love", buttons = { { "Goodnight", nil } } })
 		end }
 	end
 	local aw = (672 - (#acts - 1) * 8) / #acts
@@ -103,7 +103,7 @@ S.person = function(a)
 	local j; for _, v in ipairs(st.jobs) do if v.id == a.id then j = v end end
 	if not j then return S.town() end
 	ui.background()
-	if p.k == "man" then ui.cover(ui.man_tex(p.id), 0, -60, 720, 720, nil, 1, 0.5, 0.5); ui.img(ui.ui_tex("fade"), 0, 380, 720, 281) else app.photo(p.id .. "_p", 0, -90, 720, 760, { fy = 0.1 }); ui.img(ui.ui_tex("fade"), 0, 400, 720, 270) end
+	if p.k == "man" then ui.cover(ui.man_tex(p.id), 0, -60, 720, 720, nil, 1, 0.5, 0.5); ui.img(ui.ui_tex("fade"), 0, 380, 720, 284) else app.photo(app.pic(p.id), 0, -90, 720, 760, { fy = 0.1 }); ui.img(ui.ui_tex("fade"), 0, 400, 720, 273) end
 	app.back("town"); app.help_button()
 	ui.text(p.name .. ", " .. p.age, 40, 556, 640, { font = F.title, fit = true })
 	local lv = sim.contact_level(p.id)
@@ -145,7 +145,7 @@ S.women = function()
 		local w, d = st.w[id], W.by_id[id]
 		local y = 144 + (i - 1) * 204
 		ui.card(24, y, 672, 194)
-		app.photo(id .. "_p", 32, y + 8, 140, 178, { fy = 0.1, color = w.gone and vmath.vector4(0.35, 0.3, 0.32, 1) or nil })
+		app.photo(app.pic(id), 32, y + 8, 140, 178, { fy = 0.1, color = w.gone and vmath.vector4(0.35, 0.3, 0.32, 1) or nil })
 		ui.text(d.name, 188, y + 12, 350, { font = F.head, fit = true }); app.power(d.power, 548, y + 16, 30); app.pips(584, y + 24, w.rung, 5, C[d.power], 14)
 		ui.text(sim.rung_name(id) .. " · " .. sim.role(id), 188, y + 52, 490, { font = F.tiny, color = C.gold, fit = true })
 		if w.gone then ui.text("She's Mrs Vane's now.", 188, y + 100, 490, { font = F.small, color = C.faint })
@@ -166,7 +166,7 @@ local function small_favour(id)
 	local st = sim.state()
 	local c = sim.find("any", 1)
 	if not c then return app.msg("Nobody owes you anything yet. Go into town.", "bad", "Empty pockets") end
-	app.popup({ face = id .. "_p", title = "Smooth something over", text = "A bill, a landlord, a lost form. It'll cost you your smallest debt: " .. c.name .. " (" .. app.debt_label(c):lower() .. "). It moves her on, and she'll owe you a little more.", buttons = {
+	app.popup({ face = app.pic(id), title = "Smooth something over", text = "A bill, a landlord, a lost form. It'll cost you your smallest debt: " .. c.name .. " (" .. app.debt_label(c):lower() .. "). It moves her on, and she'll owe you a little more.", buttons = {
 		{ "Do it", function() sim.small_help(id, c.id); app.save(); ui.sfx("cash"); app.refresh() end }, { "Not now", nil } } })
 end
 local function evening(id)
@@ -189,11 +189,11 @@ local function evening(id)
 			if o.photo then tail = "\n\nIn the morning there's a photograph on your phone. She's never sent one to anyone." end
 			local btn = { { "Goodnight", nil } }
 			if o.photo then btn = { { "See it", function() app.go("viewer", { id = id, pic = id .. "_" .. o.photo, back = "woman" }) end }, { "Later", nil } } end
-			app.popup({ pic = id .. "_p", title = o.story == 3 and "Her secret" or d.short, text = o.text .. tail, mood = (o.hate or o.refused) and "bad" or ((how == "seduce" or o.story) and "love" or "good"), buttons = btn })
+			app.popup({ pic = app.pic(id), title = o.story == 3 and "Her secret" or d.short, text = o.text .. tail, mood = (o.hate or o.refused) and "bad" or ((how == "seduce" or o.story) and "love" or "good"), buttons = btn })
 		end, icon = D.EVE_ICON[how], style = "secondary", color = t == "like" and C.good or (t == "hate" and C.bad or nil) }
 	end
 	b[#b + 1] = { "Not tonight", nil, style = "secondary" }
-	app.popup({ face = id .. "_p", title = "An evening with " .. d.short, text = "It costs a move. What sort of evening?", cols = 2, tall = true, buttons = b })
+	app.popup({ face = app.pic(id), title = "An evening with " .. d.short, text = "It costs a move. What sort of evening?", cols = 2, tall = true, buttons = b })
 end
 local function ask(id)
 	local st, d = sim.state(), W.by_id[id]
@@ -201,24 +201,24 @@ local function ask(id)
 	if not ok then return app.msg(why, "bad", d.short) end
 	if st.moves < 1 then return no_moves() end
 	local tier = sim.ask_tier(id)
-	app.popup({ face = id .. "_p", title = "Ask her for something", text = why .. " You'd get a " .. D.TIER[tier]:lower() .. " " .. D.PNAME[d.power] .. " debt. It costs a move, and " .. cost .. (how == "love" and " of her devotion." or " of what she owes you, and she'll resent it a little."), buttons = {
-		{ "Ask", function() local c = sim.ask(id); app.save(); app.popup({ pic = id .. "_p", title = c.owe, text = how == "love" and "'You only had to ask,' says " .. d.short .. ". You did, though. You both noticed." or d.short .. " does it. She does it well. She doesn't say goodbye before she hangs up.", mood = "coin", buttons = { { "Go on", nil } } }) end }, { "Not now", nil } } })
+	app.popup({ face = app.pic(id), title = "Ask her for something", text = why .. " You'd get a " .. D.TIER[tier]:lower() .. " " .. D.PNAME[d.power] .. " debt. It costs a move, and " .. cost .. (how == "love" and " of her devotion." or " of what she owes you, and she'll resent it a little."), buttons = {
+		{ "Ask", function() local c = sim.ask(id); app.save(); app.popup({ pic = app.pic(id), title = c.owe, text = how == "love" and "'You only had to ask,' says " .. d.short .. ". You did, though. You both noticed." or d.short .. " does it. She does it well. She doesn't say goodbye before she hangs up.", mood = "coin", buttons = { { "Go on", nil } } }) end }, { "Not now", nil } } })
 end
 local function call(id)
 	local st, d = sim.state(), W.by_id[id]
 	local ok, why, how, fits = sim.call_info(id)
 	if not ok then return app.msg(why, "bad", "The Call") end
-	app.popup({ pic = id .. "_p", title = "The Call", text = why .. "\n\n" .. (fits and "This delivers a commission: " .. D.COMMISSION[d.power][1]:lower() .. "." or "It isn't one of the commissions you still need. You'd get two Grave debts instead.") .. " You can only do this once.", mood = "scene", buttons = {
+	app.popup({ pic = app.pic(id), title = "The Call", text = why .. "\n\n" .. (fits and "This delivers a commission: " .. D.COMMISSION[d.power][1]:lower() .. "." or "It isn't one of the commissions you still need. You'd get two Grave debts instead.") .. " You can only do this once.", mood = "scene", buttons = {
 		{ "Make the Call", function()
 			local t = sim.make_call(id); app.save()
-			app.popup({ pic = id .. "_p", title = fits and "Delivered" or "It's done", text = t .. "\n\n" .. (how == "love" and "She does it for you. Something in her face closes, quite gently, like a door in another room." or "'We're even,' says " .. d.short .. ". She's never sounded so far away."), mood = "level", buttons = { { "Go on", function() app.next() end } } })
+			app.popup({ pic = app.pic(id), title = fits and "Delivered" or "It's done", text = t .. "\n\n" .. (how == "love" and "She does it for you. Something in her face closes, quite gently, like a door in another room." or "'We're even,' says " .. d.short .. ". She's never sounded so far away."), mood = "level", buttons = { { "Go on", function() app.next() end } } })
 		end }, { "Not yet", nil } } })
 end
 S.woman = function(a)
 	local st, id = sim.state(), a.id
 	local w, d = st.w[id], W.by_id[id]
 	ui.background()
-	app.photo(id .. "_p", 0, -90, 720, 800, { fy = 0.08, color = w.gone and vmath.vector4(0.4, 0.36, 0.38, 1) or nil }); ui.img(ui.ui_tex("fade"), 0, 430, 720, 280)
+	app.photo(app.pic(id), 0, -90, 720, 800, { fy = 0.08, color = w.gone and vmath.vector4(0.4, 0.36, 0.38, 1) or nil }); ui.img(ui.ui_tex("fade"), 0, 430, 720, 283)
 	app.back(a.back or "women"); app.help_button()
 	ui.text(d.name, 32, 546, 656, { font = F.title, fit = true })
 	ui.text(sim.rung_name(id) .. ", " .. sim.age(id) .. " · " .. d.from, 32, 604, 656, { font = F.small, color = C.dim, fit = true })
@@ -269,7 +269,7 @@ S.gate = function(a)
 	if not g or not sim.at_gate(id) then return S.woman({ id = id }) end
 	local n = w.rung + 1
 	ui.background()
-	app.photo(id .. "_p", 0, -90, 720, 640, { fy = 0.08 }); ui.img(ui.ui_tex("fade"), 0, 300, 720, 250)
+	app.photo(app.pic(id), 0, -90, 720, 640, { fy = 0.08 }); ui.img(ui.ui_tex("fade"), 0, 300, 720, 253)
 	app.back("woman", { id = id }); app.help_button()
 	ui.text(d.name, 40, 428, 640, { font = F.small, color = C.gold }); ui.text(g.t, 40, 458, 640, { font = F.title, fit = true })
 	local _, th = ui.text(g.s, 40, 526, 640, {})
@@ -311,14 +311,15 @@ S.photos = function(a)
 	local st, id = sim.state(), a.id
 	local w, d = st.w[id], W.by_id[id]
 	ui.background(); ui.text(d.short, 110, 26, 500, { font = F.title, align = "center", fit = true }); app.back("woman", { id = id })
-	local list = { "p" }; if not d.solo then for _, u in ipairs(sim.PHOTO) do list[#list + 1] = u end end
+	local list, night = { app.pic(id):match("_(%w+)$") }, {}
+	for k, u in ipairs(sim.PHOTO) do if app.has_photo(id, u) then list[#list + 1] = u; night[#list] = k end end
 	for i, s in ipairs(list) do
 		local x, y = 24 + ((i - 1) % 2) * 341, 120 + math.floor((i - 1) / 2) * 372
-		if i == 1 or w.nights >= i - 1 then
+		if i == 1 or w.nights >= night[i] then
 			app.photo(id .. "_" .. s, x, y, 331, 362); ui.hit(x, y, 331, 362, function() app.go("viewer", { id = id, pic = id .. "_" .. s, back = "photos" }) end, "see " .. s)
 		else ui.card(x, y, 331, 362); ui.icon("lock", x + 165, y + 150, 56, C.faint); ui.text(i == 2 and "After your first night together" or "After another night together", x + 30, y + 206, 271, { font = F.tiny, color = C.faint, align = "center" }) end
 	end
-	ui.text(d.solo and "More photographs of her are on the way." or "She sends them if she feels like it. She never owes you one.", 40, 1240, 640, { font = F.tiny, color = C.faint, align = "center" })
+	ui.text("She sends them if she feels like it. She never owes you one.", 40, 1240, 640, { font = F.tiny, color = C.faint, align = "center" })
 end
 S.viewer = function(a)
 	ui.box(-200, -400, 1120, 2080, C.bg)
@@ -393,7 +394,7 @@ S.table = function(a)
 	for i, id in ipairs(l) do
 		local x, y = 24 + ((i - 1) % 2) * 341, 160 + math.floor((i - 1) / 2) * 312
 		local on = a.sel[1] == id or a.sel[2] == id
-		app.photo(id .. "_p", x, y, 331, 300, { fy = 0.12 }); ui.img(ui.ui_tex("fade"), x, y + 180, 331, 120); ui.text(W.by_id[id].name, x + 12, y + 256, 307, { font = F.bold, fit = true })
+		app.photo(app.pic(id), x, y, 331, 300, { fy = 0.12 }); ui.img(ui.ui_tex("fade"), x, y + 180, 331, 120); ui.text(W.by_id[id].name, x + 12, y + 256, 307, { font = F.bold, fit = true })
 		if on then ui.panel("outline", x - 2, y - 2, 335, 304, C.ember) end
 		ui.hit(x, y, 331, 300, function()
 			local s = {}; for _, v in ipairs(a.sel) do if v ~= id then s[#s + 1] = v end end
@@ -412,7 +413,7 @@ end
 S.wager = function()
 	local st = sim.state()
 	ui.background()
-	app.photo("vane_p", 0, 131, 720, 330, { fy = 0.1 }); ui.img(ui.ui_tex("fade"), 0, 260, 720, 201)
+	app.photo("vane_p", 0, 131, 720, 330, { fy = 0.1 }); ui.img(ui.ui_tex("fade"), 0, 260, 720, 204)
 	app.header(); app.help_button(640, 146)
 	ui.text("Mrs Vane", 32, 366, 400, { font = F.title }); ui.text(st.vane.done .. " of 3 delivered", 32, 424, 400, { font = F.small, color = C.dim })
 	for i = 1, 3 do ui.bar(32 + (i - 1) * 222, 468, 212, 16, math.max(0, math.min(100, st.vane.prog - (i - 1) * 100)), 100, C.bad) end
@@ -424,15 +425,17 @@ S.wager = function()
 	for _, c in ipairs(st.commissions) do
 		ui.card(24, y, 672, 152, c.by and C.card3 or C.card); app.power(c.power, 44, y + 22, 52)
 		ui.text(D.COMMISSION[c.power][1], 116, y + 14, 560, { font = F.head, fit = true })
-		if c.by then ui.text("Delivered by " .. W.by_id[c.by].name .. ".", 116, y + 56, 400, { font = F.small, color = C.good, fit = true }); app.face(c.by .. "_p", 590, y + 52, 86, { bg = C.card3 })
+		if c.by then ui.text("Delivered by " .. W.by_id[c.by].name .. ".", 116, y + 56, 400, { font = F.small, color = C.good, fit = true }); app.face(app.pic(c.by), 590, y + 52, 86, { bg = C.card3 })
 		else
-			local x, any = 116, false
+			local x, any, n = 116, false, 0
+			for _, id in ipairs(st.picked) do if W.by_id[id].power == c.power then n = n + 1 end end
+			local step, fs, ps = math.min(230, 564 / math.max(1, n)), n > 3 and 44 or 76, n > 3 and 8 or 13
 			for _, id in ipairs(st.picked) do
 				if W.by_id[id].power == c.power then
 					any = true; local w = st.w[id]
-					app.face(id .. "_p", x, y + 56, 80, { bg = C.card }); ui.text(W.by_id[id].short, x + 90, y + 62, 130, { font = F.tiny, fit = true }); app.pips(x + 90, y + 92, w.rung, 5, C[c.power], 13)
-					if w.gone or w.called then ui.text(w.gone and "gone" or "called", x + 90, y + 112, 130, { font = F.tiny, color = C.faint }) end
-					ui.hit(x, y + 52, 220, 90, function() app.go("woman", { id = id, back = "wager" }) end, "cw " .. id); x = x + 230
+					app.face(app.pic(id), x, y + 56, fs, { bg = C.card }); ui.text(W.by_id[id].short, x + fs + 6, y + 60, step - fs - 10, { font = F.tiny, fit = true }); app.pips(x + fs + 6, y + 90, w.rung, 5, C[c.power], ps)
+					if w.gone or w.called then ui.text(w.gone and "gone" or "called", x + fs + 6, y + 110, step - fs - 10, { font = F.tiny, color = C.faint }) end
+					ui.hit(x, y + 52, step - 6, 90, function() app.go("woman", { id = id, back = "wager" }) end, "cw " .. id); x = x + step
 				end
 			end
 			if not any then ui.text("You've backed nobody who can deliver this.", 116, y + 60, 560, { font = F.small, color = C.bad }) end
@@ -464,7 +467,7 @@ S.me = function()
 	y = y + 64
 	local h = sim.idx(D.HOMES, d.home)
 	ui.cover(ui.bg_tex(h.id), 32, y, 323, 170); ui.img(ui.ui_tex("fade"), 32, y + 60, 323, 110); ui.text(h.name, 44, y + 128, 300, { font = F.bold, fit = true })
-	if d.companion then local c = sim.idx(D.COMPANIONS, d.companion); ui.card(365, y, 323, 170); app.face(c.id .. "_p", 377, y + 14, 84); ui.text(c.name, 472, y + 18, 206, { font = F.bold, fit = true }); ui.text(st.home_knows and "She knows. She's stayed." or c.who, 472, y + 54, 206, { font = F.tiny, color = C.dim }); app.stat("How she feels about you", st.home_love, 381, y + 112, 292, C.love)
+	if d.companion then local c = sim.idx(D.COMPANIONS, d.companion); ui.card(365, y, 323, 170); app.face(app.pic(c.id), 377, y + 14, 84); ui.text(c.name, 472, y + 18, 206, { font = F.bold, fit = true }); ui.text(st.home_knows and "She knows. She's stayed." or c.who, 472, y + 54, 206, { font = F.tiny, color = C.dim }); app.stat("How she feels about you", st.home_love, 381, y + 112, 292, C.love)
 	else ui.card(365, y, 323, 170); ui.text("There's nobody at home.", 385, y + 70, 283, { font = F.small, color = C.faint, align = "center" }) end
 	y = y + 184
 	ui.text(h.r, 32, y, 656, { font = F.tiny, color = C.dim, fit = true }); y = y + 30

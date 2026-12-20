@@ -16,6 +16,7 @@ def natural(im):
     return Image.fromarray(np.clip(a + g, 0, 255).astype(np.uint8))
 n = 0
 for wid, art, solo, p in re.findall(r'id = "(\w+)", art = "(\w+)",( solo = true,)?(?: p = "(p\d)",)?', src):
+    if art == "nyx": continue      # these come from tools/import_nyx.py
     if solo:
         im = Image.open(R + art + ".jpg").convert("RGB"); s = im.width
         im = im.crop((int(s * .125), 0, int(s * .875), s)).resize((768, 1024), Image.BICUBIC).filter(ImageFilter.UnsharpMask(3, 60, 2))

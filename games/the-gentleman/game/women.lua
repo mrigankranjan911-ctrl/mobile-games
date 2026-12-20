@@ -113,7 +113,7 @@ M.list = {
 	ends = { icon = "Children are made to read her. It's the final insult, she says, and she keeps a drawing one of them sent.", broke = "She writes horoscopes. They're extraordinary. Nobody has noticed.", free = "The last book came out with no name on it at all. She says you'd understand." } },
 
 -------------------------------------------------------------------- MONEY
-{ id = "yulan", art = "w36", p = "p1", name = "Shen Yulan", short = "Yulan", age = 29, from = "Shanghai, China", power = "money",
+{ id = "yulan", art = "nyx", name = "Shen Yulan", short = "Yulan", age = 29, from = "Shanghai, China", power = "money",
 	line = "Heiress who makes it ten times bigger", drive = 11, belief = 60, likes = { advise = 1, honest = 1 }, hates = "gift",
 	hook = "She arrives at her father's company by bike, an hour before anyone, and reads everyone's bins.",
 	want = "To beat the brother who was given everything she earned.",
@@ -139,7 +139,7 @@ M.list = {
 	call = "For one afternoon she sells everything, and the market falls down a flight of stairs. At five she buys it back.",
 	ends = { icon = "Her portrait hangs in the lobby beside her father's. Hers is exactly the same size. She measured.", broke = "Her brother gave her a job. He has a tenth chair brought in, for her coat.", free = "She rides through the home town every spring. The water tower still says Yulam." } },
 
-{ id = "seoyeon", art = "w108", p = "p2", name = "Han Seo-yeon", short = "Seo-yeon", age = 26, from = "Busan, South Korea", power = "money",
+{ id = "seoyeon", art = "nyx", name = "Han Seo-yeon", short = "Seo-yeon", age = 26, from = "Busan, South Korea", power = "money",
 	line = "Line cook to chair of a chaebol", drive = 9, belief = 45, likes = { dinner = 1, honest = 1 }, hates = "advise",
 	hook = "She has burns to the elbow and the late chairman's exact frown.",
 	want = "For her mother to enter the family house by the front door.",
@@ -217,7 +217,7 @@ M.list = {
 	call = "A million cars, recalled or not, on your word. Somewhere a man doesn't get home on time.",
 	ends = { icon = "They don't make them any more. They don't need to. They're all still running.", broke = "She mends clocks in Ulm. One of them's right.", free = "She gave the patents away. Every car on your street has a bit of her in it." } },
 
-{ id = "adaeze", art = "star_f_47", solo = true, name = "Adaeze Okonkwo", short = "Adaeze", age = 25, from = "Lagos, Nigeria", power = "money",
+{ id = "adaeze", art = "nyx", name = "Adaeze Okonkwo", short = "Adaeze", age = 25, from = "Lagos, Nigeria", power = "money",
 	line = "Market trader to the richest woman in Africa", drive = 12, belief = 70, likes = { honest = 1, dinner = 1 }, hates = "drink",
 	hook = "She sells phone credit under an umbrella. She's just sold you some, and you haven't got a phone.",
 	want = "For the bank that laughed at her to carry her name.",
@@ -322,7 +322,7 @@ M.list = {
 	call = "She stands in front of something false and says it's real. After that, it is.",
 	ends = { icon = "The small panel's in gallery nine. It's a pear. The label says Marchand, and it's the truth.", broke = "She's Vermeer again, in a garage in Nice. She's never been better. Nobody will ever know.", free = "She teaches still life to widows. Four of them are in prison." } },
 
-{ id = "zanele", art = "star_f_66", solo = true, name = "Zanele Dube", short = "Zanele", age = 28, from = "Rustenburg, South Africa", power = "law",
+{ id = "zanele", art = "nyx", name = "Zanele Dube", short = "Zanele", age = 28, from = "Rustenburg, South Africa", power = "law",
 	line = "Miner's daughter, union leader, mine owner", drive = 10, belief = 65, likes = { honest = 1, listen = 1 }, hates = "seduce",
 	hook = "She's on a pickup truck with a megaphone that doesn't work. Nobody's noticed that it doesn't work.",
 	want = "For the company to say her father's name.",

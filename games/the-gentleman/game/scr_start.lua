@@ -91,7 +91,7 @@ S.make = function(a)
 		ui.text("She'll owe you nothing. Hers is the only good opinion you can't have arranged.", 40, 116, 640, { font = F.small, color = C.dim, align = "center" })
 		for i, c in ipairs(D.COMPANIONS) do
 			choice({ id = c.id, name = c.name .. ", " .. c.age, t = c.who .. ". " .. c.t }, 190 + (i - 1) * 222, 210, d.companion == c.id, function() d.companion = c.id; app.refresh() end,
-				function(x, y, s) app.photo(c.id .. "_p", x, y, s - 20, s, { fy = 0.15 }) end)
+				function(x, y, s) app.photo(app.pic(c.id), x, y, s - 20, s, { fy = 0.15 }) end)
 		end
 		choice({ id = "nobody", name = "Nobody", t = "You've tried it. You outlive the furniture." }, 862, 120, d.companion == nil, function() d.companion = nil; app.refresh() end)
 	end
@@ -106,7 +106,7 @@ end
 S.wager_intro = function()
 	local st = sim.state()
 	ui.background()
-	app.photo("vane_p", 0, -60, 720, 600, { fy = 0.1 }); ui.img(ui.ui_tex("fade"), 0, 340, 720, 200)
+	app.photo("vane_p", 0, -60, 720, 600, { fy = 0.1 }); ui.img(ui.ui_tex("fade"), 0, 340, 720, 203)
 	ui.text("The wager", 40, 470, 640, { font = F.title, align = "center" })
 	local _, th = ui.text(D.VANE.open, 50, 544, 620, { font = F.small, color = C.dim, align = "center" })
 	local y = 560 + th
@@ -125,7 +125,7 @@ S.choose = function(a)
 	local sel, n = S.sel, 0
 	for _ in pairs(sel) do n = n + 1 end
 	ui.background()
-	app.photo(w.id .. "_p", 0, -80, 720, 800, { fy = 0.1 }); ui.img(ui.ui_tex("fade"), 0, 420, 720, 300)
+	app.photo(app.pic(w.id), 0, -80, 720, 800, { fy = 0.1 }); ui.img(ui.ui_tex("fade"), 0, 420, 720, 303)
 	ui.swiper(0, 80, 720, 560, function() end, function(dx) if math.abs(dx) > 60 then ui.sfx("swipe"); app.go("choose", { i = (i - 1 + (dx < 0 and 1 or -1)) % #W.list + 1 }) end end)
 	ui.button("←", 14, 330, 64, 80, function() app.go("choose", { i = (i - 2) % #W.list + 1 }) end, { style = "secondary", name = "prev", tint = vmath.vector4(0.08, 0.05, 0.06, 0.7) })
 	ui.button("→", 642, 330, 64, 80, function() app.go("choose", { i = i % #W.list + 1 }) end, { style = "secondary", name = "next", tint = vmath.vector4(0.08, 0.05, 0.06, 0.7) })
@@ -144,7 +144,7 @@ S.choose = function(a)
 	ui.button(on and "Leave her be" or "Back her", 40, 976, 640, 84, function() if on then sel[w.id] = nil else sel[w.id] = true; ui.sfx("good") end; app.refresh() end, { style = on and "secondary" or "primary", enabled = on or n < 5 })
 	-- the five so far
 	local x = 40
-	for _, v in ipairs(W.list) do if sel[v.id] then app.face(v.id .. "_p", x, 1084, 76, { bg = C.bg }); local id = v.id; ui.hit(x, 1084, 76, 76, function() for k, q in ipairs(W.list) do if q.id == id then app.go("choose", { i = k }) end end end, "sel " .. id); x = x + 84 end end
+	for _, v in ipairs(W.list) do if sel[v.id] then app.face(app.pic(v.id), x, 1084, 76, { bg = C.bg }); local id = v.id; ui.hit(x, 1084, 76, 76, function() for k, q in ipairs(W.list) do if q.id == id then app.go("choose", { i = k }) end end end, "sel " .. id); x = x + 84 end end
 	for _ = n + 1, 5 do ui.img(ui.ui_tex("ring"), x, 1084, 76, 76, C.line); x = x + 84 end
 	if n < 5 then ui.button("Choose for me", 470, 1086, 210, 72, function() S.sel = {}; for _, id in ipairs(sim.suggest()) do S.sel[id] = true end; app.refresh() end, { style = "secondary", font = F.small }) end
 	-- which commissions are covered
@@ -229,7 +229,7 @@ S.ending = function(a)
 	if id then
 		local w = W.by_id[id]
 		local k, t = sim.fate(id)
-		app.photo(id .. "_p", 0, -80, 720, 860, { fy = 0.1 }); ui.img(ui.ui_tex("fade"), 0, 480, 720, 300)
+		app.photo(app.pic(id), 0, -80, 720, 860, { fy = 0.1 }); ui.img(ui.ui_tex("fade"), 0, 480, 720, 303)
 		ui.text(w.name, 40, 690, 640, { font = F.title, fit = true }); ui.text(sim.rung_name(id) .. " · " .. sim.role(id), 40, 750, 640, { font = F.small, color = C.gold, fit = true })
 		ui.text(t, 40, 804, 640, {})
 		ui.button(i < #st.picked and "Next" or "And you?", 110, 1140, 500, 90, function() app.go("ending", { i = i + 1 }) end)

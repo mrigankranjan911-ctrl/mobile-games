@@ -65,6 +65,8 @@ app.screens.pick = { st.cards[#st.cards].id, st.cards[#st.cards - 6] and st.card
 app.go("debts", { stake = true }); shot("late_stake"); app.go("woman", { id = st.picked[2] }); shot("gone")
 app.go("home"); st.moves = 0; app.refresh(); tap("End the season"); popups("season")
 st.over = "won"; app.go("ending"); shot("end0"); tap("What became of them"); for i = 1, 5 do shot("end" .. i); tap(i < 5 and "Next" or "And you?") end; shot("end6"); tap("Same again?"); shot("again")
+-- everyone backed pays in the same power: the Wager screen must still fit
+for _, set in ipairs({ { "adaeze", "yulan", "seoyeon", "nell", "casey" }, { "adaeze", "yulan", "seoyeon", "katja", "paloma" } }) do sim.new(auto.devil(), nil, {}); sim.state().commissions[1].power = "money"; sim.begin(set); for _, i in ipairs(set) do sim.state().w[i].rung = 4 end; app.go("wager"); shot("same_power") end
 -- play three whole wagers through the interface's own queue
 for s = 1, 3 do
 	math.randomseed(s); sim.new(auto.devil({ companion = "mira", temper = D.TEMPER[s].id }), nil, {}); sim.begin(sim.suggest()); st = sim.state(); st.seen = { town = true, woman = true }

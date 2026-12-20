@@ -1,0 +1,23 @@
+-- written by tools/import_nyx.py: which portraits (m mid-career, t at the top) and private photos each woman has
+return {
+	nell = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	luana = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	mahi = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	ines = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	yulan = { m = true, t = true, u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	seoyeon = { m = true, t = true, u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	paloma = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	katja = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	adaeze = { m = true, t = true, u1 = true, u2 = true, u3 = true, u4 = true },
+	marisol = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	rosalia = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	colette = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	zanele = { m = true, t = true, u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	astrid = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	imogen = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	casey = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	kayal = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	rima = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	vera = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+	tara = { u1 = true, u2 = true, u3 = true, u4 = true, u5 = true },
+}

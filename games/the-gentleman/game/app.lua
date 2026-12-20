@@ -5,7 +5,7 @@ local W = require("game.women")
 local P = require("game.people")
 local D = require("game.data")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.0.0" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.0.1" }
 local popups, current = {}, nil
 
 M.SAVE = sys.get_save_file("thegentleman", "save1")
@@ -169,6 +169,18 @@ function M.photo(name, x, y, w, h, opts)
 	ui.cover(t, x, y, w, h, opts.color, opts.zoom, opts.fx, opts.fy or 0.22)
 	return true
 end
+-- her portrait as she is now: it ages as she rises (and never goes back, even if she falls)
+local PIC = require("game.pic_index")
+function M.pic(id)
+	local st = sim.state()
+	local w, have = st and st.w and st.w[id], PIC[id]
+	if not w or not have then return id .. "_p" end
+	local best = math.max(w.best or 0, w.rung)
+	if best >= 4 and have.t then return id .. "_t" end
+	if best >= 2 and have.m then return id .. "_m" end
+	return id .. "_p"
+end
+function M.has_photo(id, slot) return PIC[id] and PIC[id][slot] == true end
 local function mask(x, y, size, bg)
 	local m = ui.box(x - 1, y - 1, size + 2, size + 2, bg or C.card)
 	local t = ui.ui_tex("pmask_circle"); if t then gui.set_texture(m, t) end
@@ -180,7 +192,7 @@ function M.man(id, x, y, w, h, opts)
 	if opts.circle then mask(x, y, w, opts.bg) end
 end
 -- a person in town, man or woman
-function M.person(p, x, y, w, h) if p.k == "man" then M.man(p.id, x, y, w, h) else M.photo(p.id .. "_p", x, y, w, h) end end
+function M.person(p, x, y, w, h) if p.k == "man" then M.man(p.id, x, y, w, h) else M.photo(M.pic(p.id), x, y, w, h) end end
 -- the Devil, dressed: clothes, hat and eyes are layers; his face stays in shadow
 function M.devil(dv, x, y, w)
 	local h = w * 520 / 480
@@ -268,7 +280,7 @@ local function done() local S = sim.state(); table.remove(S.queue, 1); M.save() 
 local function then_next() M.next() end
 function M.gate_popup(id, out)
 	local d = W.by_id[id]
-	M.popup({ pic = id .. "_p", title = out.ok and d.rungs[sim.state().w[id].rung + 1] or "Not this time", mood = out.ok and "level" or "bad",
+	M.popup({ pic = M.pic(id), title = out.ok and d.rungs[sim.state().w[id].rung + 1] or "Not this time", mood = out.ok and "level" or "bad",
 		text = (out.how and out.how .. "\n\n" or "") .. out.text, buttons = { { "Go on", then_next } } })
 end
 function M.next()
@@ -288,10 +300,10 @@ function M.next()
 		for i, o in ipairs(d.turn.o) do
 			b[i] = { o[1], function()
 				local t = sim.take_turn(q.id, i); done()
-				M.popup({ pic = q.id .. "_p", title = d.short, text = t, mood = "scene", buttons = { { "Go on", then_next } } })
+				M.popup({ pic = M.pic(q.id), title = d.short, text = t, mood = "scene", buttons = { { "Go on", then_next } } })
 			end, style = "secondary" }
 		end
-		M.popup({ pic = q.id .. "_p", title = d.short .. "'s turn", text = d.turn.s, mood = "scene", buttons = b })
+		M.popup({ pic = M.pic(q.id), title = d.short .. "'s turn", text = d.turn.s, mood = "scene", buttons = b })
 	elseif q.k == "event" then
 		local e = sim.idx(D.EVENTS, q.id)
 		local b = {}
@@ -308,23 +320,23 @@ function M.next()
 	elseif q.k == "pair" then
 		local e = D.PAIRS[q.i]
 		local b = {}
-		for i = 1, #e do b[i] = { e[i][1], function() local t = sim.pair_choose(q.i, i); done(); M.popup({ face = e.b .. "_p", title = e.t, text = t, mood = "good", buttons = { { "Go on", then_next } } }) end, style = "secondary" } end
-		M.popup({ face = e.a .. "_p", title = e.t, text = e.s, mood = "scene", buttons = b })
+		for i = 1, #e do b[i] = { e[i][1], function() local t = sim.pair_choose(q.i, i); done(); M.popup({ face = M.pic(e.b), title = e.t, text = t, mood = "good", buttons = { { "Go on", then_next } } }) end, style = "secondary" } end
+		M.popup({ face = M.pic(e.a), title = e.t, text = e.s, mood = "scene", buttons = b })
 	elseif q.k == "knows" then
 		local b = {}
-		for i, o in ipairs(D.KNOWS.o) do b[i] = { o[1], function() sim.apply(q.id, o[3]); done(); M.popup({ pic = q.id .. "_p", title = d.short, text = (o[2]:gsub("{n}", d.short)), mood = "love", buttons = { { "Go on", then_next } } }) end, style = "secondary" } end
-		M.popup({ pic = q.id .. "_p", title = "She's done the sum", text = (D.KNOWS.s:gsub("{n}", d.short)), mood = "scene", buttons = b })
-	elseif q.k == "child" then done(); M.popup({ face = q.id .. "_p", title = q.age == 1 and "A daughter" or "Your daughter", text = (D.CHILD[q.age]:gsub("{n}", d.short)), mood = "love", buttons = { { "Go on", then_next } } })
+		for i, o in ipairs(D.KNOWS.o) do b[i] = { o[1], function() sim.apply(q.id, o[3]); done(); M.popup({ pic = M.pic(q.id), title = d.short, text = (o[2]:gsub("{n}", d.short)), mood = "love", buttons = { { "Go on", then_next } } }) end, style = "secondary" } end
+		M.popup({ pic = M.pic(q.id), title = "She's done the sum", text = (D.KNOWS.s:gsub("{n}", d.short)), mood = "scene", buttons = b })
+	elseif q.k == "child" then done(); M.popup({ face = M.pic(q.id), title = q.age == 1 and "A daughter" or "Your daughter", text = (D.CHILD[q.age]:gsub("{n}", d.short)), mood = "love", buttons = { { "Go on", then_next } } })
 	elseif q.k == "poached" then done(); M.popup({ pic = "vane_p", title = "Mrs Vane sends her regards", text = "'" .. d.short .. "'s with me now,' says Mrs Vane. 'You'd left her alone for so long. I only listened.'", mood = "bad", buttons = { { "Go on", then_next } } })
 	elseif q.k == "fall" then
 		done(); local a, b = sim.idx(D.HOMES, q.from), sim.idx(D.HOMES, q.to)
 		M.popup({ title = "Everybody knows your face", text = "There's a crowd outside " .. a.name:lower() .. ". You leave by the back, with what you can carry. " .. q.lost .. " debts are gone. By the weekend you've a new name, and " .. b.name:lower() .. ".", mood = "bad", buttons = { { "Start again", then_next } } })
-	elseif q.k == "left" then done(); local c = sim.idx(D.COMPANIONS, q.who); M.popup({ face = c.id .. "_p", title = c.name:match("^%S+") .. "'s gone", text = "There's a note. It says that she isn't angry. It says that she waited for you to notice. There's a second loaf in the kitchen, still warm. You can't eat it.", mood = "bad", buttons = { { "Go on", then_next } } })
+	elseif q.k == "left" then done(); local c = sim.idx(D.COMPANIONS, q.who); M.popup({ face = M.pic(c.id), title = c.name:match("^%S+") .. "'s gone", text = "There's a note. It says that she isn't angry. It says that she waited for you to notice. There's a second loaf in the kitchen, still warm. You can't eat it.", mood = "bad", buttons = { { "Go on", then_next } } })
 	elseif q.k == "home_knows" then
 		local c = sim.idx(D.COMPANIONS, S.devil.companion or "mira"); local f = c.name:match("^%S+")
-		M.popup({ pic = c.id .. "_p", title = f .. " has a question", text = "'I'm going to ask you this once,' says " .. f .. ", 'and whatever you say, I'll make the coffee. What are you?'", mood = "scene", buttons = {
-			{ "Tell her", function() done(); S.home_love = 100; S.home_knows = true; S.notice = math.max(0, S.notice - 10); M.popup({ pic = c.id .. "_p", title = f, text = "She listens to all of it. It takes until morning. She makes the coffee. 'Well,' she says, 'you could have told me before I bought you a scarf.'", mood = "love", buttons = { { "Go on", then_next } } }) end, style = "secondary" },
-			{ "'I'm in imports'", function() done(); S.home_love = math.max(5, S.home_love - 35); M.popup({ pic = c.id .. "_p", title = f, text = "She makes the coffee. She doesn't ask again. You'd give a Grave debt for her to ask again.", mood = "bad", buttons = { { "Go on", then_next } } }) end, style = "secondary" } } })
+		M.popup({ pic = M.pic(c.id), title = f .. " has a question", text = "'I'm going to ask you this once,' says " .. f .. ", 'and whatever you say, I'll make the coffee. What are you?'", mood = "scene", buttons = {
+			{ "Tell her", function() done(); S.home_love = 100; S.home_knows = true; S.notice = math.max(0, S.notice - 10); M.popup({ pic = M.pic(c.id), title = f, text = "She listens to all of it. It takes until morning. She makes the coffee. 'Well,' she says, 'you could have told me before I bought you a scarf.'", mood = "love", buttons = { { "Go on", then_next } } }) end, style = "secondary" },
+			{ "'I'm in imports'", function() done(); S.home_love = math.max(5, S.home_love - 35); M.popup({ pic = M.pic(c.id), title = f, text = "She makes the coffee. She doesn't ask again. You'd give a Grave debt for her to ask again.", mood = "bad", buttons = { { "Go on", then_next } } }) end, style = "secondary" } } })
 	elseif q.k == "phase" then
 		done()
 		if q.n == 2 then M.popup({ pic = "vane_p", title = "A table for two", text = "An invitation, on very good paper. Mrs Vane has ordered for you. 'One of yours is doing rather well,' she says. 'It stops being charity about now, doesn't it? Do be careful. They start to find out about each other.'\n\nPeople in town now bring bigger problems.", mood = "level", buttons = { { "Go on", then_next } } })

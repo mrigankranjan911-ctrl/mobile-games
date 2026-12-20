@@ -263,7 +263,7 @@ function M.evening(id, how)
 		w.nights = w.nights + 1
 		M.apply(id, { h = M.has_vice("flesh") and 20 or 14, d = 5 * k, r = -5 })
 		M.notice(1)
-		if PHOTO[w.nights] and not d.solo then out.photo = PHOTO[w.nights] end
+		if PHOTO[w.nights] and require("game.pic_index")[id][PHOTO[w.nights]] then out.photo = PHOTO[w.nights] end
 		if not w.child and not w.due and w.nights >= 2 and rnd() < 0.07 then w.due = S.turn + 3 end
 	else
 		M.apply(id, { d = gain > 0 and gain * k or gain, r = -8 })
@@ -345,7 +345,7 @@ function M.gate_cards(id, crooked)
 end
 local function rise(id)
 	local w, d = S.w[id], W.by_id[id]
-	w.rung = w.rung + 1; w.p = 0; w.since = 0; w.wait = 0
+	w.rung = w.rung + 1; w.best = math.max(w.best or 0, w.rung); w.p = 0; w.since = 0; w.wait = 0
 	S.stats.gates = S.stats.gates + 1
 	M.headline(d.name .. ": " .. d.rungs[w.rung + 1] .. ".")
 	wlog(id, "She became: " .. d.rungs[w.rung + 1] .. ".")
