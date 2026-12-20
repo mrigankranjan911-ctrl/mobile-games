@@ -13,3 +13,4 @@ Every push to `main` builds Android APKs via GitHub Actions and publishes them t
 | Rainmaker: business career sim, from fresher to founder (0.1: core loop) | `games/rainmaker` |
 | Left on Read: dating-life sim in Delhi (0.1: core loop) | `games/left-on-read` |
 | The Gentleman: you're the Devil, and you do favours (1.0: the whole game) | `games/the-gentleman` |
+| Takht: from a village in Bihar to the Mughal throne, 1647 to the 1680s (1.0: the whole game) | `games/takht` |

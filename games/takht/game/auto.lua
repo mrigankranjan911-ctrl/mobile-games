@@ -1,0 +1,113 @@
+-- A player who isn't there: used by the balance tests and the hidden jump.
+local D = require("game.data"); local K = require("game.matters"); local W = require("game.women"); local sim = require("game.sim")
+local M = { heart = 1 }
+local rnd = math.random
+function M.person() return { name = "Vikram", birth = D.BIRTH[rnd(#D.BIRTH)].id, gift = D.GIFT[rnd(#D.GIFT)].id, flaw = D.FLAW[rnd(#D.FLAW)].id, face = {} } end
+local function pick(m, sk)
+	local S = sim.state(); local b, bv
+	for i = 1, #m do local o = m[i]; if sim.can(o.cost) then
+		local v = rnd() * (1 - sk) * 60 + (o.tr and sim.chance(o.tr, o.d) or 62)
+		local fx = o.gx or {}; v = v + sk * ((fx.danger or 0) * -2 + (fx.ppl or 0) + (fx.iqb or 0) * 3 + (fx.merc or 0) * 4 * M.heart - (fx.crue or 0) * 8 * M.heart - (fx.trea or 0) * 3 * M.heart + (fx.fame or 0))
+		if not bv or v > bv then b, bv = i, v end end end
+	return b or 1
+end
+local function women(sk)
+	local S = sim.state(); local best, bl
+	for id, w in pairs(S.w) do if not w.gone and w.love < 90 then local v = w.love + (w.st and (w.hap < 45 and 60 or 0) or 0); if not bl or v > bl then best, bl = id, v end end end
+	if not best then return false end
+	local w = S.w[best]; local d = W.by[best]
+	if not w.st and S.purse > 60 then local k = sim.can_wed(best) and "rani" or "conc"; if w.love >= sim.ask_need(best, k) and S.purse >= sim.ask_cost(best, k) then sim.ask(best, k) return true end end
+	if w.st and w.love >= 62 and rnd() < .5 then sim.night(best) return true end
+	if not w.wish and w.love >= 40 and sim.WISH[d.wish][2]() and S.moves >= 2 and rnd() < .4 then sim.grant(best) return true end
+	local how, hv = "talk", -9; for _, o in ipairs(D.WOO) do local v = D.LIKES[d.trait][o.id] * sk + rnd() * 2 - (w.last == o.id and 1 or 0); if (not o.purse or S.purse >= o.purse) and v > hv then how, hv = o.id, v end end
+	sim.woo(best, how); return true
+end
+-- answer everything waiting; returns false when the life has ended
+function M.queue(sk)
+	local S = sim.state(); local g = 0
+	while #S.queue > 0 and g < 60 do g = g + 1; local q = table.remove(S.queue, 1)
+		if q.k == "event" then local e = sim.idx(K.events, q.id); sim.choose(e, pick(e, sk))
+		elseif q.k == "arc" then local b = sim.idx(K.arcs, q.a).beats[q.n]; sim.choose(b, pick(b, sk))
+		elseif q.k == "child" then S.askkid = q.i; for _, m in ipairs(K.childs) do if m.age == q.age then sim.choose(m, pick(m, sk)) end end; S.askkid = nil
+		elseif q.k == "grown" then if not S.heir then S.heir = q.i end; if rnd() < sk then S.kids[q.i].post = "bengal" end
+		elseif q.k == "leave" then if S.purse > 60 then S.purse = S.purse - 60 end; sim.leave(q.id)
+		elseif q.k == "go_bengal" then sim.to_bengal(true) S.queue = {} elseif q.k == "offer" then if rnd() < .8 then sim.to_bengal() S.queue = {} end
+		elseif q.k == "revolt" then
+			if S.men > 8 then sim.battle({ name = "rebels", str = 13 + rnd(8), kind = "revolt", arg = q.id }); M.fight(sk); sim.after_battle() else S.khaz = S.khaz - 25; local p = sim.idx(S.prov, q.id); p.rebel = nil; p.order = 45 end
+		elseif q.k == "invade" then if sim.strength() > sim.xstr(q.id) * .5 then sim.battle({ name = "x", str = sim.xstr(q.id) * .62, kind = "invade", arg = q.id }); M.fight(sk); sim.after_battle() else sim.buy_border(q.id) end
+		elseif q.k == "adopt" then sim.adopt()
+		elseif q.k == "coup" then local a, st = sim.coup(); sim.battle({ name = "coup", str = st, kind = "coup", arg = a }); M.fight(sk); local r = sim.after_battle(); S.coups = (S.coups or 0) + 1; if r == "bier" or r == "toppled" then sim.over(r) return false end
+		elseif q.k == "dying" then sim.over(sim.succession()) return false
+		elseif q.k == "illness" or q.k == "second" then return M.war(sk) end
+	end
+	return not S.over
+end
+function M.fight(sk)
+	local S = sim.state(); local b = S.bt
+	while not b.over do local t = b.tell[b.round]; local c = sim.TAC[rnd(3)].id; if rnd() < .3 + sk * .7 then for _, x in ipairs(sim.TAC) do if x.beats == t then c = x.id end end end; sim.fight(c) end
+end
+function M.war(sk)
+	local S = sim.state(); S.queue = {}; sim.start_war(); sim.choose_side("self"); local g = 0
+	for _, f in ipairs(D.F) do if not S.backed[f.id] and S.f[f.id] >= 50 and f.men >= 8 then local k = ({ raj = "rank", ira = "rank", tur = "gold", pur = "land", ula = "faith", pan = "faith", mer = "gold" })[f.id]; sim.promise(f.id, k) end end
+	if not S.fallen then
+		if not sim.roll("cha", 78 - S.p.shuja / 2) then sim.battle({ name = "Shuja", str = S.pstr.shuja * .55, kind = "shuja" }); M.fight(sk); local r = sim.after_battle(); if r == "ruin" then sim.over("ruin") return false end else S.fate = S.fate or {}; S.fate.shuja = "fled"; S.pstr.shuja = 0 end end
+	while g < 60 do g = g + 1; S.mx = math.max(S.mx or 0, sim.strength())
+		local foe = S.war.holder; if foe == "you" then foe = sim.foes()[1] end
+		local fs = foe and S.pstr[foe] or 0; local ready = sim.strength() > fs * (.8 + sk * .35) or S.war.m > 16
+		if S.pos < 5 and (S.pos < 4 or ready) then sim.war_act("march")
+		elseif S.pos >= 5 and S.war.holder ~= "you" then
+			if ready then sim.battle({ name = foe, str = S.pstr[foe], kind = "prince", arg = foe }); M.fight(sk); local r = sim.after_battle(); if r == "ruin" or r == "bier" then if not S.fallen and r == "ruin" then S.ruined = true; sim.back_to_bengal(); return true end; sim.over(r) return false end
+			elseif S.khaz >= 8 then sim.war_act("recruit") elseif not S.scout then sim.war_act("scout") else sim.war_act("drill") end
+		elseif S.war.holder == "you" and S.pos < 6 then sim.war_act("march")
+		elseif S.pos == 6 then
+			local f = sim.foes()[1]
+			if not f or S.pstr[f] < 20 then sim.crown("both", "Vikramaditya"); return true end
+			if sim.strength() > S.pstr[f] * .85 or S.war.m > 18 then sim.battle({ name = f, str = S.pstr[f], kind = "prince", arg = f }); M.fight(sk); local r = sim.after_battle(); if r == "ruin" or r == "bier" then if not S.fallen and r == "ruin" then S.ruined = true; sim.back_to_bengal(); return true end; sim.over(r) return false end
+			elseif S.khaz >= 8 then sim.war_act("recruit") else sim.war_act("scout") end
+		elseif S.khaz >= 8 then sim.war_act("recruit") elseif not S.scout then sim.war_act("scout") else sim.war_act("drill") end
+		sim.war_month()
+	end
+	sim.over("ruin") return false
+end
+function M.season(sk)
+	local S = sim.state(); local g = 0; local tk = { "cha", "mar", "lrn", "sub", "loo" }
+	if S.phase == 3 then
+		S.salary = S.purse < 100 and 3 or 1; if rnd() < sk then S.rate = S.khaz > 90 and 25 or 33 end
+		if not S.works.cur and S.khaz > 60 then for _, w in ipairs(D.WORKS) do if not S.works.done[w.id] then sim.start_work(w.id) break end end end
+		for _, g2 in ipairs(D.GEAR) do local l = S.gear[g2.id]; if l < 4 and S.purse > g2.lv[l + 1][2] + 150 then sim.buy(g2.id) break end end
+		for i, t in ipairs(D.THRONE) do if i > S.throne and i ~= 4 and S.purse > t[2] + 200 then sim.buy_throne(i) break end end
+	end
+	while S.moves > 0 and g < 12 do g = g + 1; local r = rnd()
+		if S.phase < 3 then
+			if S.phase == 2 and S.khaz > 18 and r < .25 * (.6 + sk) then sim.recruit()
+			elseif S.phase == 2 and S.khaz > 14 and S.inv.ports < 3 and r < .4 and S.khaz >= sim.inv_cost("ports") then sim.invest("ports")
+			elseif S.phase == 2 and r < .55 then local f = D.F[rnd(4)]; sim.sit(f.id)
+			elseif r < .75 and #S.jobs > 0 then local j = sim.job(S.jobs[1]); sim.do_job(j.id, pick(j, sk))
+			elseif r < .85 and women(sk) then else sim.train(tk[rnd(#tk)]) end
+		else
+			if S.crown < 50 and S.resumed ~= S.pt and rnd() < .4 then sim.resume() end
+			if S.men < 40 and S.khaz > 70 and rnd() < .4 then sim.levy() end
+			local od; for i, d in ipairs(S.ledger) do if S.pt >= d.due - 1 then od = i end end
+			local low; for _, f in ipairs(D.F) do if not low or S.f[f.id] < S.f[low] then low = f.id end end
+			if od and rnd() < .5 + sk * .5 then local o = sim.debt_options(S.ledger[od]); sim.settle(od, o.ok and "pay" or (S.ledger[od].late and "break" or "delay"))
+			elseif S.jhar >= 1 and rnd() < .35 + sk * .5 and S.jhd ~= S.pt then sim.jharokha()
+			elseif r < .32 and women(sk) then
+			elseif r < .5 and #S.jobs > 0 then local j = sim.job(S.jobs[1]); sim.do_job(j.id, pick(j, sk))
+			elseif r < .66 and S.khaz > 60 then local best; for _, x in ipairs(D.REFORM) do if S.ref[x.id] < 5 and S.khaz >= sim.reform_cost(x.id) + 20 and (not best or S.ref[x.id] < S.ref[best]) then best = x.id end end; if best then sim.reform(best) else sim.sit(low) end
+			elseif r < .72 and S.decturn ~= S.pt then local c = { "toll", "slave", "merit" }; local x; for _, v in ipairs(c) do if not S.dec[v] then x = v end end; if x then sim.decree(x) else sim.sit(low) end
+			elseif r < .8 and #S.kids > 0 then sim.teach(rnd(#S.kids), sim.TEACH[rnd(4)].id)
+			elseif r < .85 and S.purse > 80 then if not sim.search(D.MAHAL[rnd(4)].id) then sim.sit(low) end
+			elseif S.khaz > 80 and S.f[low] < 45 then sim.gift(low); sim.sit(low) else sim.sit(low) end
+		end
+	end
+	S.moves = 0; return sim.end_season()
+end
+-- play until the life is over, or until a place is reached
+function M.run(sk, stop)
+	local S = sim.state(); local g = 0
+	while g < 260 do g = g + 1
+		if stop and stop(S) then return end
+		M.season(sk); if not M.queue(sk) then return end
+	end
+end
+return M

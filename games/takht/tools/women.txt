@@ -1,0 +1,101 @@
+# id|name|age|origin|region|faith|rank|trait|look|colour|setting|want
+jahanara|Jahanara Begum|44|Imperial princess, Agra|H|M|R|clever|fair, grave and beautiful, long nose, clear brown eyes, black hair, faint burn scars at one wrist|white and silver|a private library with a manuscript and one candle|For her father to die a free man.
+roshanara|Roshanara Begum|41|Imperial princess, Agra|H|M|R|ambitious|fair, sharp-featured, hooded green-brown eyes, a knowing mouth, black hair|crimson and gold|a window above the court, a sealed letter in her hand|To come first, once.
+gauharara|Gauhar Ara Begum|27|Imperial princess, Agra|H|M|R|shy|small and fair, round-faced, large worried eyes, dark brown hair|pale rose|a garden swing at dusk|For somebody to ask her what she thinks.
+nadira|Nadira Banu|39|Princess of the blood, wife then widow of Dara|H|M|R|warm|slender, gentle-faced, wide dark eyes, black hair parted in the centre|deep blue|a painted album open on her lap|To keep her sons alive.
+nawabbai|Nawab Bai|35|Hill raja's daughter, Rajauri in Kashmir|H|M|R|proud|fair Kashmiri, strong brows, grey eyes, brown-black hair|emerald|a mountain shawl, a saddle beside her|To see the snow again.
+ranadil|Ranadil|30|Dancer of the court, beloved of Dara|H|H|C|bold|wheat-brown, extraordinary long black hair, dancer's neck, fierce eyes|saffron|ankle bells in her hand, an empty dance floor|To be mourned by nobody, and bought by nobody.
+piari|Piari Banu|34|Wife then widow of Shah Shuja, Rajmahal|H|M|R|merry|plump, dimpled, laughing eyes, wavy black hair|peacock blue|a river pavilion, a sitar|For one more monsoon on the river.
+chandravati|Chandravati Rathore|24|Rajput princess of Marwar|H|H|P|proud|tall, wheat-gold skin, arched nose, kohl-dark eyes, a scar on her chin|orange and gold|a fort rampart at sunset|A husband who'd hold a gate with her.
+padmini|Padmini Kachhwaha|22|Rajput princess of Amber|H|H|P|clever|fair-wheat, narrow clever face, a nose ring, very long plait|rose pink|a hall of mirrors with a chessboard|To win, without anyone noticing she's playing.
+hansa|Hansa Sisodia|26|Rajput princess of Mewar|H|H|P|proud|dusky, high forehead, straight unsmiling mouth, long black hair|vermilion|a lake palace step, a sheathed sword|Never to be given away again.
+rupmati|Rupmati Hada|23|Rajput noble, Bundi|H|H|N|merry|honey skin, mischievous eyes, a mole above her lip|turquoise|a painted room of blue murals|To be painted as she is, not as they'd like.
+kesar|Kesar Bundela|25|Bundela chieftain's daughter, Orchha|H|H|N|bold|sunburnt, strong shoulders, wind-tangled hair, a broken front tooth she's proud of|rust red|a horse's neck under her hand|Her own band of horsemen.
+sundari|Sundari Devi|22|Zamindar's niece, Arrah in Bihar|H|H|N|warm|wheatish, round cheeks, deep dimples, thick long plait|mustard yellow|a mango orchard, a brass lamp|For you to remember where you came from.
+phoolmati|Phoolmati|21|Potter's daughter, Bhojpur|H|H|C|merry|dark brown, bright teeth, clay on her forearms, curly hair|marigold|a potter's yard, unfired pots|A house with a door that shuts.
+janaki|Janaki Mishra|24|Pandit's daughter, Kashi|H|H|N|clever|fair, ink-stained fingers, level gaze, hair in a low bun|white and red|palm-leaf books on a ghat step|To read what they told her not to.
+tulsi|Tulsi Dai|23|Boatman's daughter, Kashi|H|H|C|bold|dark, lean, river-strong arms, wet black hair|indigo|a boat on the Ganga before dawn|Never to be told the river's too high.
+meghna|Meghna Sen|23|Physician's daughter, Dhaka|H|H|N|clever|dusky Bengali, huge eyes, a dot of vermilion, loose wavy hair|lotus pink|jars of herbs, rain at the window|To save somebody they said was lost.
+aparna|Aparna Ray|25|Merchant's widow, Hooghly|H|H|N|ambitious|honey-brown, tired lovely eyes, full mouth, hair pinned high|white with a black border|ledgers and a ship's lantern|To own the ship, not the share.
+lakshmipriya|Lakshmipriya|22|Temple singer, Nabadwip|H|H|C|pious|brown, serene oval face, sandalwood on her brow, long loose hair|ivory and saffron|a courtyard of lamps|To sing to God, and be overheard.
+madhabi|Madhabi|24|Weaver of fine muslin, Sonargaon|H|H|C|shy|dark-honey, downcast lashes, long fingers, sleek plait|misty white muslin|a loom by a river window|For one cloth to carry her name.
+champa|Champa Barua|21|Tea-hills chief's daughter, Sylhet|H|H|N|warm|golden-brown, wide cheekbones, heavy straight hair|leaf green|a verandah in heavy rain|To go home, sometimes, and come back.
+kamakshi|Kamakshi Nayak|26|Nayaka princess, Madurai|H|H|P|proud|deep brown, sculpted cheekbones, temple jewellery, jasmine in her hair|deep magenta|a pillared temple hall|That the south be spoken of as a throne, not a distance.
+vaidehi|Vaidehi|23|Dancer, Thanjavur|H|H|C|bold|dark bronze, huge expressive eyes, dancer's hips, a long jewelled plait|parrot green|a carved stage with oil lamps|An audience of one who understands.
+ponni|Ponni|22|Pearl-diver's daughter, Tuticorin|H|H|C|merry|very dark, salt-bleached ends to her hair, wide grin|sea green|a beach at sunset, a bowl of pearls|To keep the biggest one.
+lalitha|Lalitha Wodeyar|24|Princess of Mysore|H|H|P|clever|brown, calm, a diamond in each nostril, coiled hair|royal purple|a sandalwood room|A library to rival any fort.
+tara_k|Tara Nair|25|Noble house of Malabar|H|H|N|proud|dark gold, full-figured, waist-length loose hair|cream and gold|a wooden house in coconut shade|A house that passes from mother to daughter.
+jamuna|Jamuna Jadhav|23|Maratha sardar's daughter, the Deccan|H|H|N|bold|wheat-brown, hawk nose, grey-green eyes, nine-yard sari|bottle green|a hill fort wall, a lance|To ride by day.
+ahilya|Ahilya Ghorpade|27|Maratha widow who holds a fort|H|H|N|proud|brown, stern, streak of early grey, strong hands|white and blue|maps under a lamp|That nobody take her fort for pity.
+revati|Revati Gond|24|Gond queen's granddaughter, Garha|H|H|P|bold|very dark, tattooed forearms, broad fearless face|red and ochre|a forest camp, a bow|The forest, with nobody counting its trees.
+bijli|Bijli|22|Banjara caravan girl, Malwa|H|H|C|merry|sun-dark, silver from wrist to elbow, kohl-streaked|mirror-work red|a campfire and bullock carts|To never sleep in the same place twice.
+rukmini|Rukmini Solanki|24|Noble of Gujarat, Patan|H|H|N|warm|fair-wheat, soft round face, a chin dimple|patola red and green|a stepwell in slanting light|Seven children and a quarrel every night.
+hemlata|Hemlata Shah|25|Jain banker's daughter, Surat|H|J|N|clever|fair, fine-boned, amused eyes, spotless white pearls|pearl white|scales, seals and account books|To lend to a king and be paid back.
+sumati|Sumati Oswal|23|Jain jeweller's daughter, Jodhpur|H|J|N|shy|honey-fair, long neck, a tiny tattoo behind her ear|saffron and white|a tray of uncut stones|To be chosen before the dowry's counted.
+vimala|Vimala|28|Jain scholar, Mount Abu|H|J|C|pious|brown, plain and luminous, cropped curls grown out|white|a marble temple of carved lace|To harm nothing, in a palace.
+gulab|Gulab Bai|24|Singer of Lahore|H|M|C|merry|fair Punjabi, hazel eyes, a husky smile, henna-brown hair|rose red|a lamp-lit music room|For the song to outlast her.
+zohra|Zohra|26|Courtesan and poet, Delhi|H|M|C|clever|wheat-fair, half-smile, sleepy eyes, beauty spot on her cheek|black and gold|a window over Chandni Chowk, verses and wine|To choose, for once, who comes up the stairs.
+noor_l|Noor Lodi|23|Afghan chief's daughter, Rohilkhand|H|M|N|bold|rosy-fair, green eyes, long chestnut plait|pine green|a hawk on her glove|Her brothers pardoned.
+mumtaza|Mumtaza|22|Calligrapher's daughter, Agra|H|M|C|shy|pale brown, ink on her thumb, long lashes|lapis blue|a writing desk with reed pens|To write one line on a wall that lasts.
+hafiza|Hafiza Bano|27|Sufi's daughter, Ajmer|H|M|C|pious|brown, deep steady eyes, unadorned, loose dark hair|sea green and white|a shrine courtyard at dawn|For you to be quiet for an hour.
+salima_d|Salima Deccani|25|Noble of Bijapur|H|M|N|ambitious|dusky gold, heavy-lidded eyes, full lips, black curls|violet|a Deccani palace with parrots|Her cousin's throne.
+amrita|Amrit Kaur|24|Sikh horse-trader's daughter, Punjab|H|S|N|bold|tall, wheat-fair, strong jaw, an uncut plait to her hips|deep blue|a horse fair at sunrise|To owe nobody an apology.
+habiba|Habiba Wani|23|Shawl-maker's daughter, Srinagar|H|M|C|warm|very fair, rosy cheeks, light brown eyes, dark gold hair|saffron wool and cream|a houseboat and chinar leaves|A letter from home that isn't bad news.
+devaki|Devaki|26|Astronomer's assistant, Ujjain|H|H|C|clever|brown, unruly hair, squint of concentration, chalky hands|night blue|brass instruments under stars|To be right about the comet.
+malini|Malini|22|Flower-seller, Puri|H|H|C|merry|dark, snub-nosed, flowers everywhere|hibiscus red|baskets of lotus by the sea|To be given flowers.
+gayatri_o|Gayatri Gajapati|25|Princess of Odisha, Khurda|H|H|P|pious|dusky, long eyes, filigree silver crown|silver and red|a chariot wheel of carved stone|The Lord's chariot never to stop.
+ketaki|Ketaki|24|Elephant-keeper's daughter, Chunar|H|H|C|bold|dark, wiry, laughing, a limp she ignores|ochre|beside a painted elephant|The old tusker not to be sent to war.
+vasanti|Vasanti Joshi|23|Hill raja's niece, Kumaon|H|H|N|shy|fair, pink-cheeked, large nose ring, braided hair|apple green|a stone house with snow beyond|To be asked twice.
+shobha|Shobha Khatri|26|Cloth merchant's daughter, Banaras|H|H|N|ambitious|fair-wheat, sharp chin, knowing eyes, gold in her parting|Banarasi crimson|bolts of brocade in lamplight|Every queen in Asia in her silk.
+nayantara|Nayantara|24|Actress of the Ramlila, Mathura|H|H|C|merry|honey-brown, a hundred expressions, curly hair|peacock green|a curtain and a paper crown|To play the king.
+indumati|Indumati Chandela|28|Last daughter of an old house, Kalinjar|H|H|P|proud|brown, austere, beautiful hollow cheeks|old gold|a ruined hall by moonlight|For the name to mean something again.
+sukapha|Sukanya Konwari|23|Ahom princess, Garhgaon|S|H|P|proud|golden skin, wide cheekbones, almond eyes, straight hair in a tall knot|golden muga silk|a river fort in mist|That her hills stay unconquered, even by you.
+jaymoti|Joymoti|25|Ahom noble, Sibsagar|S|H|N|warm|golden-fair, soft strong face, long straight hair|red and cream|a weaving verandah over water|To keep one secret to the end.
+bhanu|Bhanumati Koch|22|Princess of Koch Bihar|S|H|P|bold|tawny, freckled, narrow eyes, a hunter's stillness|forest green|a tiger-grass bank at dusk|To hunt a tiger on foot.
+thoibi|Thoibi|23|Princess of Manipur|S|H|P|merry|fair-gold, heart-shaped face, sleek hair to her knees|pink and black striped silk|a lake with floating islands|To dance with whom she likes.
+sawpai|Saw Pai Mae|24|Princess of Arakan, Mrauk-U|S|B|P|ambitious|golden-tan, long eyes, a gold flower crown|scarlet and gold|a palace of pagodas in rain|The sea road to Bengal.
+sandathu|Sanda Thudhamma|26|Arakan noble's widow|S|B|N|clever|tan, quiet mocking mouth, jade comb|jade|a ship's stern cabin|Her husband's killer, and his ships.
+minphyu|Min Phyu|25|Princess of Ava, Burma|S|B|P|shy|pale gold, round face, thanaka on her cheeks|rose gold|a teak palace with gongs|To hear her own language.
+thazin|Thazin|22|Burmese court dancer, Ava|S|B|C|merry|golden, tiny, orchid in her hair|orchid purple|a puppet theatre|A pair of shoes that don't hurt.
+mi_khin|Mi Khin|27|Mon lady, Pegu|S|B|N|pious|brown-gold, calm, shaved hairline, long earlobes|copper|a riverside shrine of small bells|Merit, for a thing she did.
+suriyani|Suriyothai Chan|24|Princess of Siam, Ayutthaya|S|B|P|proud|light tan, perfect posture, tiered gold crown|emerald and gold|a royal barge at night|To ride her own war elephant.
+malee|Malee|22|Siamese royal cook's daughter|S|B|C|warm|tan, dimpled, short glossy hair|lime and gold|a kitchen of steam and spice|For you to admit it's too hot.
+sopheap|Sopheap|24|Noble of Cambodia, Oudong|S|B|N|pious|deep tan, full carved lips, serene|bronze silk|a ruined temple in roots|To see the old city lit again.
+kusuma|Kusuma Devi|24|Princess of Kandy, Ceylon|S|B|P|clever|brown, large soft eyes, a seven-strand necklace|white and ruby|a lake and a temple drum|The Dutch forts, one by one.
+samudra|Samudra|22|Cinnamon-peeler's daughter, Ceylon|S|B|C|bold|dark brown, curly hair, strong hands that smell of spice|cinnamon orange|a forest clearing with smoke|To set the price.
+tashi|Tashi Wangmo|25|Noble of Lhasa, Tibet|S|B|N|merry|ruddy, high cheeks, turquoise in a hundred plaits|turquoise and maroon|prayer flags in a high window|To see an ocean.
+pema|Pema Lhamo|23|Princess of Bhutan|S|B|P|shy|pale gold, ruddy cheeks, cropped black hair|yellow and red weave|a mountain fort in cloud|Her name said properly.
+zhu_mei|Zhu Meichuo|24|Lady of the fallen Ming house|S|B|P|proud|porcelain-fair, long neck, small red mouth, hair in gold pins|pale jade silk|a lacquer screen and a covered mirror|An army she'll never get.
+liu_yin|Liu Yin|27|Poet of the Qinhuai river, Nanjing|S|B|C|clever|fair, ironic eyes, ink brush behind her ear|moon white|a boat with a paper lantern|To outlive the dynasty that shaved her lover's head.
+puteri|Puteri Sari|23|Princess of Kedah, Malay coast|S|M|P|warm|tan, soft round face, gold songket|gold and plum|a stilt house above green water|That her brother's letters be answered.
+ayu|Ayu Larasati|24|Javanese court dancer, Mataram|S|M|C|shy|brown-gold, downcast, impossibly graceful hands|brown batik and gold|a gamelan pavilion|To be looked at without being watched.
+shirin|Shirin Safavi|25|Safavid princess, Isfahan|P|M|P|proud|ivory skin, joined brows, jet hair, a small straight nose|turquoise and silver|a tiled hall with a fountain|For Persia to regret letting her go.
+golnar|Golnar|23|Poet's daughter, Shiraz|P|M|C|merry|fair, pink-cheeked, brown ringlets, laughing grey eyes|pomegranate red|a rose garden with a nightingale cage|A poem good enough to steal.
+mahin|Mahin Banu|27|Irani vizier's niece, Agra|P|M|N|ambitious|pale, elegant, green eyes, smooth black hair|bottle green and gold|a desk of sealed documents|A ministry, through whichever man will sign.
+parisa|Parisa|22|Carpet-weaver's daughter, Kashan|P|M|C|shy|olive-fair, large dark eyes, tiny scars on her fingertips|madder red|a great loom half finished|To finish the one with the birds.
+laleh|Laleh|24|Horsewoman of the Bakhtiari hills|P|M|N|bold|sun-browned, wind-chapped, amber eyes, dark gold-brown hair|tulip orange|a black tent in snow|Spring in the high pasture.
+yasaman|Yasaman|26|Physician, Tabriz|P|M|N|clever|fair, dark circles, beautiful hands, hair under a loose scarf|jasmine white and green|glass vessels and a skull|The book she had to leave behind.
+anahita|Anahita|25|Zoroastrian of Yazd|P|Z|C|pious|fair, freckled, copper-brown hair, flame-coloured eyes|white and flame|a fire altar in a dark room|One fire that never goes out.
+roxana|Roxana|23|Zoroastrian merchant's daughter, Kerman|P|Z|N|warm|olive, aquiline nose, thick brown curls|green and gold|a wind-tower house|To find her father's lost caravan.
+soraya|Soraya|24|Dancer, Qazvin|P|M|C|bold|ivory, long black plaits, dark lipsticked smile|black and ruby|cushions, a drum and a dagger|Never to dance for a man she despises.
+ziba|Ziba|22|Miniature painter, Herat|P|M|C|clever|fair, wide-set grey eyes, paint on her cheek|violet and gold leaf|brushes, shells of colour|To paint you old.
+nasrin|Nasrin Khanum|29|Governor's widow, Kandahar|P|M|N|proud|fair, hard green eyes, silver at one temple|steel grey and crimson|a fortress room, keys on a table|The man who opened the gate.
+farzaneh|Farzaneh|26|Scholar of Mashhad|P|M|N|clever|pale, spectacled with rock crystal lenses, dark hair in a knot|deep brown and gold|an observatory dome|An argument she can lose.
+delbar|Delbar|25|Noble of Balkh|P|M|N|ambitious|rosy, slanting blue-grey eyes, dark brown hair|sky blue and gold|a felt tent hung with gold|The city her father lost.
+gulchehra|Gulchehra|24|Turani commander's daughter, Samarkand|P|M|N|bold|golden-fair, slanted green eyes, black hair in twenty plaits|blue and white ikat|a saddle and a bow case|To lead the left wing.
+ayla|Ayla|22|Turkmen nomad, the Karakum|P|M|C|proud|bronze, narrow dark eyes, heavy silver headdress|dark red|a desert night with horses|Her mare back.
+setareh|Setareh|25|Astrologer, Isfahan|P|M|C|clever|pale, huge dark eyes, stars painted on her hands|midnight blue and silver|a star chart across the floor|To have been wrong about you.
+homa|Homa|23|Baluch chief's daughter, Makran|P|M|N|warm|brown, strong nose, black waves, embroidered dress|red and black embroidery|a shore of black sand|A harbour for her people.
+mehrnaz|Mehrnaz|28|Mother-of-pearl merchant, Hormuz|P|M|N|merry|tanned, crow's feet from sun, sea-green eyes|aqua and pearl|a warehouse of shells|To win one argument with the Portuguese.
+taj|Tajlu|26|Qizilbash captain's sister, Qazvin|P|M|N|bold|fair, strong-browed, red-brown hair|red and gold|crossed swords on a wall|Her brother's command.
+niloufar|Niloufar|22|Water-gardener's daughter, Mahan|P|M|C|shy|fair, sleepy eyes, long light-brown hair|water-lily white and blue|a long pool with lilies|Quiet.
+udaipuri|Udaipuri Mahal|26|Georgian, of Dara's household|K|X|R|merry|very fair, honey-blonde hair, blue eyes, flushed cheeks|wine red|a cup, a shawl and a late fire|Not to be inherited.
+tamar|Tamar Dadiani|25|Princess of Mingrelia, Georgia|K|X|P|proud|pale, black hair, violet-blue eyes, strong nose|black and silver|a mountain chapel with icons|Her kingdom's name on a map.
+nestan|Nestan|22|Singer of Kakheti, Georgia|K|X|C|warm|fair, freckled, long auburn hair, grey eyes|vine green|a feast table with grapes|Three voices to sing with.
+zurah|Zurah|24|Circassian noble, Kabardia|K|M|N|proud|very fair, pale gold hair to her waist, ice-blue eyes|white and silver|snow light through a lattice|Not to be called beautiful again.
+satenay|Satenay|23|Circassian horse-breeder|K|M|C|bold|fair, wind-burned, strawberry-blonde plaits, green eyes|russet|a stable with a white stallion|Forty mares.
+aghunik|Aghunik|26|Armenian merchant's daughter, New Julfa|K|X|N|clever|olive-fair, arched brows, dark copper hair|silk blue|bales of silk and a ledger in three scripts|A trading house in four cities.
+seda|Seda|24|Armenian, taken in by nuns at Van|K|X|C|pious|pale, solemn, deep red hair cut to the shoulder|plain cream and crimson|an illuminated gospel|To know her surname.
+gunda|Gunda|25|Abkhaz of the Black Sea coast|K|X|N|merry|fair, tall, chestnut curls, hazel eyes, big laugh|sea blue|a wooden balcony above surf|To swim.
+lusine|Lusine|23|Glassmaker's daughter, Tiflis|K|X|C|shy|very fair, freckled, red-gold hair, light brown eyes|amber|a furnace glow on coloured glass|To make a window for a king.
+aishet|Aishet|27|Dagestani chief's widow|K|M|N|ambitious|fair, dark brows, ash-blonde hair, scar through one brow|charcoal and gold|a stone tower, a musket|Powder, and a treaty.

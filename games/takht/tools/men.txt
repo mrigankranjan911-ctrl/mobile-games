@@ -1,0 +1,24 @@
+shahjahan|Shah Jahan|66|the old Emperor: white beard, heavy-lidded, ill, still magnificent, pearls
+dara|Dara Shikoh|43|the scholar prince: fine-boned, trimmed dark beard, proud tired eyes, a book
+aurangzeb|Aurangzeb|40|lean, plain white dress, long straight nose, calm hard eyes, prayer beads
+shuja|Shah Shuja|42|handsome going soft, wine-flushed, easy smile, green silk, a river behind him
+murad|Murad Bakhsh|34|a big laughing soldier, broken nose, red coat, a lion-hunter's scars
+jaisingh|Raja Jai Singh of Amber|47|Rajput statesman, grey moustache, shrewd, saffron turban
+jaswant|Jaswant Singh of Marwar|32|fierce young Rajput king, upswept moustache, armour
+mirjumla|Mir Jumla|67|Persian general and diamond merchant, white beard, jewelled hand, ledger
+shivaji|Shivaji Bhonsle|30|short, hawk-nosed, quick amused eyes, pointed beard, hill-fort wind
+zamindar|Babu Kunwar Singh|55|a small Bihar landlord, paunchy, kind, betel-stained, worn shawl
+steward|Munshi Ram Sahai|50|the thin steward who knows every account, spectacles, ink
+rival|Raghav Rai|24|handsome, spiteful young retainer, gold earring
+bhairav|Raja Bhairav Singh|60|old Purabiya chief, huge white moustache, matchlock
+asad|Asad Beg|45|elegant Irani minister, black beard, dark green, a sealed letter
+qilich|Qilich Bahadur|52|Turani cavalry general, slanted eyes, grey plait, scarred cheek
+nizam|Shaikh Nizam|58|stern jurist, henna beard, plain robe, law book
+pandit|Pandit Gaga Bhatta|57|great scholar of Kashi, shaven head, sandalwood marks, amused
+banker|Seth Virji Shah|61|Jain banker, spotless white, thin smile, scales
+saint|Baba Lal|65|ash-grey beard, patched shawl, laughing
+ahom|The Ahom king's envoy|40|golden skin, silk coat, dragon-hilted sword
+portuguese|Dom Afonso|48|Portuguese captain of Hooghly, sunburnt, black doublet, sword
+english|Master Thomas Pell|33|anxious English factor, red-faced, woollen coat in the heat
+mahaldar|Bibi Sahib Jan|54|the woman who runs the harem: grey hair, keys at her belt, sees everything
+guard|Zorawar Khan|38|captain of your guard, enormous, gentle eyes, axe
