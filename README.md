@@ -12,3 +12,4 @@ Every push to `main` builds Android APKs via GitHub Actions and publishes them t
 | Advantage: tennis career life sim (0.1: match engine prototype, Godot) | `games/advantage` |
 | Rainmaker: business career sim, from fresher to founder (0.1: core loop) | `games/rainmaker` |
 | Left on Read: dating-life sim in Delhi (0.1: core loop) | `games/left-on-read` |
+| The Gentleman: you're the Devil, and you do favours (1.0: the whole game) | `games/the-gentleman` |

@@ -1,0 +1,4 @@
+sound: "/audio/good.wav"
+looping: 0
+group: "master"
+gain: 0.8
