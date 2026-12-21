@@ -12,7 +12,7 @@ end
 
 S.side = function()
 	local st = sim.state(); ui.img(ui.bg_tex("rajmahal"), -40, -60, 800, 1200); ui.box(-200, -400, 1120, 2080, vmath.vector4(.04, .045, .09, .72))
-	ui.text("Whose empire?", 40, 40, 640, { font = F.title, align = "center" }); ui.text("Four brothers. And you, with " .. math.floor(sim.strength()) .. " thousand behind you.", 40, 104, 640, { font = F.small, align = "center", color = C.dim })
+	ui.text("Whose empire?", 40, 40, 640, { font = F.title, align = "center" }); local o, a = sim.forces(); ui.text("Four brothers. And you, with " .. math.floor(o + .5) .. " thousand of your own" .. (a >= 1 and " and " .. math.floor(a + .5) .. " from your allies." or "."), 40, 104, 640, { font = F.small, align = "center", color = C.dim })
 	local y = 160
 	for _, q in ipairs(D.PRINCES) do if q.id ~= "murad" then ui.card(24, y, 672, 168); app.man(q.man, 36, y + 12, 124, 144); ui.text("Back " .. q.name, 176, y + 14, 380, { font = F.head, fit = true }); ui.text(q.t, 176, y + 54, 504, { font = F.tiny, color = C.dim }); ui.text(math.floor(st.pstr[q.id]) .. " thousand men", 176, y + 130, 300, { font = F.tiny, color = C.gold })
 		ui.hit(24, y, 672, 168, function() app.popup({ manface = q.man, title = "Fight for " .. q.name .. "?", text = "He lends you his name and most of his army. When it's over, he'll be emperor, unless you've changed your mind by then.", buttons = { { "Kneel", function() sim.choose_side(q.id); app.save(); app.go("war") end }, { "No", nil } } }) end, "side " .. q.id); y = y + 180 end end
@@ -36,7 +36,7 @@ local RY = { .4063, .3875, .3969, .3938, .3375, .2906 }
 S.war = function()
 	local st = sim.state(); local w = st.war; ui.background()
 	ui.box(-200, -400, 1120, 530, C.head_bg); ui.text(sim.date(), 24, 12, 420, { font = F.head, fit = true }); ui.text(st.side == "self" and "Your own claim" or st.side == "hold" and "Holding Bengal" or "For " .. sim.idx(D.PRINCES, st.side).name, 24, 50, 420, { font = F.tiny, color = C.gold }); app.help_button(636, 16)
-	for i, c in ipairs({ { "coins", app.num(st.khaz), "lakh", C.gold }, { "sword", string.format("%.1fk", st.men), "your men", C.info }, { "shield", app.num(sim.strength()), "strength", C.ember }, { "heart", app.num(st.ppl), "people", C.love } }) do local x = 16 + (i - 1) * 172; ui.icon(c[1], x + 18, 101, 28, c[4]); ui.text(c[2], x + 40, 78, 126, { font = F.num, fit = true }); ui.text(c[3], x + 40, 104, 126, { font = F.tiny, color = C.faint, fit = true }) end
+	for i, c in ipairs({ { "coins", app.num(st.khaz), "lakh", C.gold }, { "sword", (function() local o, a = sim.forces(); return a >= 1 and string.format("%d+%dk", math.floor(o + .5), math.floor(a + .5)) or string.format("%dk", math.floor(o + .5)) end)(), "yours + allies", C.info }, { "shield", app.num(sim.strength()), "strength", C.ember }, { "heart", app.num(st.ppl), "people", C.love } }) do local x = 16 + (i - 1) * 172; ui.icon(c[1], x + 18, 101, 28, c[4]); ui.text(c[2], x + 40, 78, 126, { font = F.num, fit = true }); ui.text(c[3], x + 40, 104, 126, { font = F.tiny, color = C.faint, fit = true }) end
 	-- the road: the map, close in on the Ganga
 	local mw, mh, ox, oy = 1800, 1900, -700, -505; ui.clip_begin(0, 132, 720, 360); ui.img(ui.bg_tex("map"), ox, 132 + oy, mw, mh)
 	local function pos(i) return ox + RX[i] * mw, 132 + oy + RY[i] * mh end
@@ -78,7 +78,7 @@ S.battle = function()
 	ui.text(b.place or "The field", 40, 24, 640, { font = F.title, align = "center", fit = true, shadow = true })
 	local function side(x, w, name, v, full, col, right) ui.text(name, x, 222, w, { font = F.small, fit = true, align = right and "right" or nil, shadow = true }); ui.bar(x, 256, w, 22, v, full, col); ui.text(math.floor(v + .5) .. " thousand", x, 284, w, { font = F.tiny, color = C.dim, align = right and "right" or nil, shadow = true }) end
 	ui.box(24, 96, 112, 120, C.card3); local t = require("game.photo").tex("me"); if t then app.my_photo(t, 24, 96, 112, 120) else ui.clip_begin(24, 96, 112, 120); app.me(st.face, -6, 78, 172); ui.clip_end() end; app.man(b.man or "bhairav", 584, 96, 112, 120)
-	side(24, 320, "You", b.you, b.yfull, C.good); side(376, 320, b.name, b.str, b.full, C.bad, true)
+	b.split = b.split or { sim.forces() }; side(24, 320, b.split[2] >= 1 and string.format("You: %d + %d allies", math.floor(b.split[1] * b.you / b.yfull + .5), math.floor(b.split[2] * b.you / b.yfull + .5)) or "You", b.you, b.yfull, C.good); side(376, 320, b.name, b.str, b.full, C.bad, true)
 	if b.round == 1 and not b.over then
 		ui.card(24, 326, 672, 118); ui.text("Where will you lead from?", 44, 338, 630, { font = F.tiny, color = C.dim })
 		for i, l in ipairs({ { "horse", "A horse" }, { "elephant", "An elephant: +14%" } }) do ui.button(l[2], 44 + (i - 1) * 320, 368, 310, 60, function() b.lead = l[1]; app.refresh() end, { style = "card", selected = b.lead == l[1], font = F.small }) end

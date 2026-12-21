@@ -27,6 +27,9 @@ function M.queue(sk)
 	local S = sim.state(); local g = 0
 	while #S.queue > 0 and g < 60 do g = g + 1; local q = table.remove(S.queue, 1)
 		if q.k == "event" then local e = sim.idx(K.events, q.id); sim.choose(e, pick(e, sk))
+		elseif q.k == "fest" then local e = sim.idx(K.fests, q.id); sim.choose(e, pick(e, sk))
+		elseif q.k == "jubilee" then sim.choose(K.jubilee, pick(K.jubilee, sk))
+		elseif q.k == "spoils" then sim.spoils(q.x)
 		elseif q.k == "arc" then local b = sim.idx(K.arcs, q.a).beats[q.n]; sim.choose(b, pick(b, sk))
 		elseif q.k == "child" then S.askkid = q.i; for _, m in ipairs(K.childs) do if m.age == q.age then sim.choose(m, pick(m, sk)) end end; S.askkid = nil
 		elseif q.k == "bride" then if #sim.harem() < 10 and rnd() < .7 then sim.meet(q.id, true); S.w[q.id].promised = true; S.w[q.id].love = S.w[q.id].love + 14 end

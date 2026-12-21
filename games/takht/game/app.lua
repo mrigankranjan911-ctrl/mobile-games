@@ -1,7 +1,7 @@
 -- App shell: navigation, pop-ups, saving, portraits, the header, the tab dock and the queue of things waiting.
 local ui = require("game.ui"); local sim = require("game.sim"); local W = require("game.women"); local D = require("game.data"); local K = require("game.matters")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.5.0" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.6.0" }
 local popups, current = {}, nil
 M.SAVE = sys.get_save_file("takht", "save1"); M.SETTINGS = sys.get_save_file("takht", "settings"); M.LEGACY = sys.get_save_file("takht", "legacy")
 M.opts = { chaos = "normal", janta = false, childbirth = true, frame = { z = 1, u = .5, v = .3 } }
@@ -221,7 +221,7 @@ function M.header()
 	local w = 688 / #ch; for i, c in ipairs(ch) do local x = 16 + (i - 1) * w; ui.icon(c[1], x + 18, 143, 28, c[3]); ui.text(c[2], x + 38, 121, w - 42, { font = F.num, fit = true }); ui.text(c[4], x + 38, 148, w - 42, { font = F.tiny, color = C.faint, fit = true }) end
 end
 function M.tabs() local S = sim.state()
-	if S.phase == 1 then return { { "home", "Arrah", "home" }, { "women", "Women", "heart" }, { "me", "You", "user" } } end
+	if S.phase == 1 then return sim.adult() and { { "home", "Arrah", "home" }, { "women", "Women", "heart" }, { "me", "You", "user" } } or { { "home", "Arrah", "home" }, { "me", "You", "user" } } end
 	return { { "home", S.phase == 3 and "Throne" or "Home", S.phase == 3 and "crown" or "home" }, { "realm", S.phase == 3 and "Empire" or "Bengal", "palace" }, { "court", "Court", "people" }, { "women", S.phase == 3 and (S.janta and "Household" or "Harem") or "Women", "lotus" }, { "me", "You", "sword" } } end
 function M.tabbar(active)
 	local T, S = M.tabs(), sim.state(); ui.box(-200, 1172, 1120, 500, C.glass); ui.box(-200, 1172, 1120, 1, C.hair); local w = 720 / #T
@@ -237,6 +237,8 @@ function M.named(m, q)
 	local a, b = W.by[q.id].short, q.r and W.by[q.r].short or "her"; local function f(t) return t and (t:gsub("{w}", a):gsub("{r}", b)) end
 	local n = { t = f(m.t), s = f(m.s), w = q.id }; for i, o in ipairs(m) do n[i] = { l = f(o.l), tr = o.tr, d = o.d, g = f(o.g), gx = o.gx, b = f(o.b), bx = o.bx, cost = o.cost } end; return n
 end
+local SCN = require("game.scene_index")
+function M.place(n) if not n then return nil end; if SCN.have[n] then return n end; return SCN.instead[n] end
 function M.matter(m, after, kid, do_it)
 	local b = {}
 	for i = 1, #m do local o = m[i]; local tag = o.tr and "  (" .. D.TN[o.tr] .. ", " .. sim.chance(o.tr, o.d) .. "%)" or o.cost and "  (" .. sim.cost_text(o.cost) .. ")" or ""
@@ -244,7 +246,8 @@ function M.matter(m, after, kid, do_it)
 			local t, fx, ok; if do_it then t, fx, ok = do_it(i) else t, fx, ok = sim.choose(m, i) end; M.save()
 			M.popup({ title = ok and sub(m.t, kid) or "It doesn't go well", text = sub(t, kid) .. (fx ~= "" and "\n\n" .. fx or ""), mood = ok and "good" or "bad", manface = m.man, face = m.w and M.pic(m.w), buttons = { { "Go on", after } } })
 		end, style = "secondary", enabled = sim.can(o.cost) } end
-	M.popup({ title = sub(m.t, kid), text = sub(m.s, kid), mood = "scene", manface = m.man, face = kid and M.pic(kid.mom) or m.w and M.pic(m.w), buttons = b, tall = true })
+	local face = kid and M.pic(kid.mom) or m.w and M.pic(m.w)
+	M.popup({ title = sub(m.t, kid), text = sub(m.s, kid), mood = "scene", manface = m.man, face = face, place = not face and not m.man and M.place(m.place) or nil, small = true, buttons = b, tall = true })
 end
 
 ------------------------------------------------------------------ the queue: whatever's waiting, one at a time
@@ -258,6 +261,10 @@ function M.next()
 	elseif q.k == "arc" then local a = sim.idx(K.arcs, q.a); local b = a.beats[q.n]; local m = { t = b.t, s = b.s, man = a.man, w = a.w }; for i = 1, #b do m[i] = b[i] end; M.matter(m, go)
 	elseif q.k == "child" then local c = S.kids[q.i]; S.askkid = q.i; for _, m in ipairs(K.childs) do if m.age == q.age then M.matter(m, function() S.askkid = nil; go() end, c) end end
 	elseif q.k == "meet" then msg(d.name, d.meet, "love", { pic = M.pic(q.id), buttons = { { "Remember her", go } } })
+	elseif q.k == "fest" then M.matter(sim.idx(K.fests, q.id), go)
+	elseif q.k == "jubilee" then local j = K.jubilee; M.matter({ t = j.t, s = (j.s:gsub("{n}", tostring(q.n))), place = "jubilee", j[1], j[2], j[3] }, go)
+	elseif q.k == "spoils" then local t = sim.spoils(q.x); local x = sim.idx(D.X, q.x); if #t == 0 then go() else local n = {}; for _, id in ipairs(t) do n[#n + 1] = W.by[id].name end
+		msg("From " .. x.name, "The new governor's sent a letter, and a train of palanquins. " .. table.concat(n, ", ") .. (#t > 1 and " have" or " has") .. " come to court, of their own accord, to see what kind of emperor has won.\n\nThey're in the harem's guest rooms, waiting to meet you.", "love", { face = M.pic(t[1]) }) end
 	elseif q.k == "bride" then local w = W.by[q.id]; local place = d.from:match(" of (.+)$") or d.from
 		msg("A coconut from " .. place, "It's come on an elephant, under silk: the old way of asking. " .. d.name .. ", " .. sim.w_age(q.id) .. ". Her father would be honoured. She'd like to meet you first.\n\nAccept, and she comes to court. She'll marry you once she's fond of you, sooner than most.", "love", { face = M.pic(q.id), buttons = {
 			{ "Accept the coconut", function() sim.meet(q.id, true); local x = S.w[q.id]; x.promised = true; x.love = sim.clamp(x.love + 14); sim.apply(d.from:find("Rajput") and { raj = 5, iqb = 1 } or { pan = 3, iqb = 1 }); M.save(); msg(d.short, d.meet, "love", { pic = M.pic(q.id), buttons = { { "Remember her", go } } }) end },
