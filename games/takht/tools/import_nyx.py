@@ -21,7 +21,7 @@ def halves(im):
 def fit(im, w, h, q, path, top=.2):
     s = max(w / im.width, h / im.height); im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS); x = (im.width - w) // 2; y = int((im.height - h) * top); im.crop((x, y, x + w, y + h)).save(path, quality=q)
 def keep(im, path):    # the whole half, uncropped
-    h = 900; im.resize((round(im.width * h / im.height), h), Image.LANCZOS).save(path, quality=80)
+    h = 800; im.resize((round(im.width * h / im.height), h), Image.LANCZOS).save(path, quality=74)
 missed = []
 def thumb(im, n):
     f = FACE.get(n)
@@ -29,7 +29,7 @@ def thumb(im, n):
         g = np.asarray(im.convert("L")); r = [b for b in D.detectMultiScale(g, 1.05, 6, minSize=(70, 70)) if b[1] + b[3] / 2 < im.height * .5]
         if r: x, y, w, h = max(r, key=lambda b: b[2]); f = ((x + w / 2) / im.width, (y + h / 2) / im.height, h / im.height)
     if not f: missed.append(n); f = (.5, .18, .16)
-    W = min(im.width, f[2] * im.height * 2.5); H = W * 7 / 6; x = min(max(0, f[0] * im.width - W / 2), im.width - W); y = min(max(0, f[1] * im.height - H * .42), im.height - H); im.crop((int(x), int(y), int(x + W), int(y + H))).resize((360, 420), Image.LANCZOS).save("assets/women/%s_t.jpg" % n, quality=84)
+    W = min(im.width, f[2] * im.height * 2.5); H = W * 7 / 6; x = min(max(0, f[0] * im.width - W / 2), im.width - W); y = min(max(0, f[1] * im.height - H * .42), im.height - H); im.crop((int(x), int(y), int(x + W), int(y + H))).resize((360, 420), Image.LANCZOS).save("assets/women/%s_t.jpg" % n, quality=76)
 bad = []
 for d in sys.argv[1:]:
     for f in sorted(glob.glob(os.path.join(d, "**", "*"), recursive=True)):
@@ -39,8 +39,8 @@ for d in sys.argv[1:]:
         if n in ids: a, b = halves(im); keep(a, "assets/women/%s_c.jpg" % n); keep(b, "assets/women/%s_p.jpg" % n); thumb(a, n)
         elif n.startswith("privates_"): i = int(n[9:]) - 1; q = open("tools/privates.txt").read().split(); a, b = halves(im); keep(a, "assets/women/%s_p.jpg" % q[i * 2]); keep(b, "assets/women/%s_p.jpg" % q[i * 2 + 1])
         elif n.startswith("men_"): i = int(n[4:]) - 1; a, b = halves(im); fit(a, 480, 560, 85, "assets/men/%s.jpg" % men[i * 2], 0); fit(b, 480, 560, 85, "assets/men/%s.jpg" % men[i * 2 + 1], 0)
-        elif n.startswith("scenes_"): i = int(n[7:]) - 1; q = open("tools/scenes2.txt").read().split("\n")[1].split(); a, b = halves(im); fit(a, 720, 1080, 85, "assets/scenes/%s.jpg" % q[i * 2]); fit(b, 720, 1080, 85, "assets/scenes/%s.jpg" % q[i * 2 + 1])
-        elif n.startswith("place_") and n[6:] in places: fit(im, 720, 1080, 85, "assets/scenes/%s.jpg" % n[6:])
+        elif n.startswith("scenes_"): i = int(n[7:]) - 1; q = open("tools/scenes2.txt").read().split("\n")[1].split(); a, b = halves(im); fit(a, 720, 1080, 76, "assets/scenes/%s.jpg" % q[i * 2]); fit(b, 720, 1080, 76, "assets/scenes/%s.jpg" % q[i * 2 + 1])
+        elif n.startswith("place_") and n[6:] in places: fit(im, 720, 1080, 76, "assets/scenes/%s.jpg" % n[6:])
         else: bad.append(f)
 sc = open("tools/scenes2.txt").read().split("\n")[1].split(); old = "village rajmahal agra throne jharokha zenana battle crowning monument bazaar river prison".split()
 inst = dict(l.split("=") for l in "holi=zenana diwali=agra eid=bazaar nauroz=throne minabazaar=zenana weighing=throne dussehra=agra basant=bazaar teej=zenana kumbh=village rathyatra=bazaar durgapuja=village chhath=village jubilee=throne wedding=bazaar drums=jharokha fireworks=agra elephantfight=agra hunt=village polo=village kites=village mushaira=zenana mehfil=zenana sonepur=village flood=river akhara=village dacoits=village patna=river muslin=bazaar pirates=river sundarbans=river boatrace=river hooghly=rajmahal comet=jharokha famine=village embassy=throne surat=river caravanserai=bazaar siege=battle monsoon=zenana".split())

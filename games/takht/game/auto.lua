@@ -27,6 +27,8 @@ function M.queue(sk)
 	local S = sim.state(); local g = 0
 	while #S.queue > 0 and g < 60 do g = g + 1; local q = table.remove(S.queue, 1)
 		if q.k == "event" then local e = sim.idx(K.events, q.id); sim.choose(e, pick(e, sk))
+		elseif q.k == "chakra" then S.chakra = true; sim.choose(K.chakra, S.khaz > 80 and 2 or S.khaz > 50 and 1 or 3)
+		elseif q.k == "passed" then
 		elseif q.k == "fest" then local e = sim.idx(K.fests, q.id); sim.choose(e, pick(e, sk))
 		elseif q.k == "jubilee" then sim.choose(K.jubilee, pick(K.jubilee, sk))
 		elseif q.k == "spoils" then sim.spoils(q.x)
@@ -103,6 +105,7 @@ function M.season(sk)
 			elseif r < .5 and #S.jobs > 0 then local j = sim.job(S.jobs[1]); sim.do_job(j.id, pick(j, sk))
 			elseif r < .66 and S.khaz > 60 then local best; for _, x in ipairs(D.REFORM) do if S.ref[x.id] < 5 and S.khaz >= sim.reform_cost(x.id) + 20 and (not best or S.ref[x.id] < S.ref[best]) then best = x.id end end; if best then sim.reform(best) else sim.sit(low) end
 			elseif r < .72 and S.decturn ~= S.pt then local c = { "toll", "slave", "merit" }; local x; for _, v in ipairs(c) do if not S.dec[v] then x = v end end; if x then sim.decree(x) else sim.sit(low) end
+			elseif r < .74 and (function() for i, c in ipairs(S.kids) do if sim.kid_age(c) >= 18 and c.boy and sim.legit(c) and not c.suba and sim.able(c) and #sim.free_subas() > 0 then sim.appoint(i, sim.free_subas()[1]); return true end end end)() then
 			elseif r < .78 and (S.arrears or 0) > 30 and S.rain == "failed" and S.remitted ~= S.pt then sim.remit()
 			elseif r < .84 then sim.train(tk[rnd(#tk)])
 			elseif S.khaz > 80 and S.f[low] < 45 then sim.gift(low); sim.sit(low) else sim.sit(low) end

@@ -34,7 +34,7 @@ S.make = function(a)
 		local function sw(label, list, key) ui.text(label, 24, y + 14, 110, { font = F.tiny, color = C.dim }); for i, c in ipairs(list) do local x = 134 + (i - 1) * 70; if f[key] == i then ui.img(ui.ui_tex("circle"), x - 4, y - 2, 60, 60, C.gold) end; ui.img(ui.ui_tex("circle"), x, y + 2, 52, 52, vmath.vector4(c[1], c[2], c[3], 1)); ui.hit(x - 6, y - 4, 66, 64, function() f[key] = i; app.refresh() end, key .. i) end; y = y + 62 end
 		sw("Skin", app.SKIN, "skin"); sw("Hair", app.HAIR, "hair"); sw("Turban", app.CLOTH, "cloth"); sw("Robe", app.CLOTH, "robe")
 	elseif st == 2 then for i, b in ipairs(D.BIRTH) do choice(b, 110 + (i - 1) * 160, 146, d.birth == b.id, function() d.birth = b.id; app.refresh() end) end
-		ui.text("You're sixteen. It's the spring of 1650, and you work for a small landlord near Arrah, in Bihar. Nobody's ever heard of you.", 50, 780, 620, { font = F.small, color = C.dim, align = "center" })
+		ui.text("You're eighteen. It's the spring of 1652, and you work for a small landlord near Arrah, in Bihar. Nobody's ever heard of you.", 50, 780, 620, { font = F.small, color = C.dim, align = "center" })
 	else
 		local y = app.section("A gift: +12", 100)
 		for _, g in ipairs(D.GIFT) do local on = d.gift == g.id; ui.panel("card", 24, y, 672, 78, on and C.card3 or C.card); if on then ui.panel("outline", 24, y, 672, 78, C.gold) end; ui.icon(sim.idx(D.TRAITS, g.id).icon, 62, y + 39, 40, C.gold); ui.text(g.name .. "  ·  " .. D.TN[g.id], 100, y + 11, 580, { font = F.bold, fit = true }); ui.text(g.t, 100, y + 44, 580, { font = F.tiny, color = C.dim, fit = true }); ui.hit(24, y, 672, 78, function() d.gift = g.id; app.refresh() end, "pick " .. g.id); y = y + 88 end
@@ -44,7 +44,7 @@ S.make = function(a)
 	ui.button(st < 3 and "Next" or "Begin", 110, 1180, 500, 84, function()
 		if st < 3 then app.go("make", { step = st + 1 }) return end
 		local L = sys.load(app.LEGACY); sim.new(d, L.n and L or nil, { chaos = app.opts.chaos, janta = app.opts.janta, childbirth = app.opts.childbirth }); app.save(); app.go("home")
-		app.popup({ place = "village", title = "Arrah, 1650", mood = "scene", text = (L.n and "They still tell stories of an emperor called " .. tostring(L.name) .. ", in the old days, or the days to come. Your grandmother says you've his chin.\n\n" or "") .. "An old emperor sits in Delhi. He's built the most beautiful tomb in the world, and his four sons are very polite to one another.\n\nYou've a borrowed sword, one good coat and four moves a season. Work, learn, and be noticed.", buttons = { { "Get up, it's morning" } } })
+		app.popup({ place = "village", title = "Arrah, 1652", mood = "scene", text = (L.n and "They still tell stories of an emperor called " .. tostring(L.name) .. ", in the old days, or the days to come. Your grandmother says you've his chin.\n\n" or "") .. "An old emperor sits in Delhi. He's built the most beautiful tomb in the world, and his four sons are very polite to one another.\n\nYou've a borrowed sword, one good coat and four moves a season. Work, learn, and be noticed.", buttons = { { "Get up, it's morning" } } })
 	end, { enabled = #d.name > 0 })
 end
 
@@ -106,6 +106,6 @@ S.ending = function(a)
 		local best; for id, w in pairs(s.w) do if not best or w.love > s.w[best].love then best = id end end
 		if best and s.w[best].love >= 60 then y = y + 10; app.photo(app.pic(best), 270, y, 180, 210); y = y + 222; line(s.w[best].gone and W.by[best].short .. " heard, a long way off. She shut the shutters, and nobody was let in till evening." or W.by[best].short .. " outlived you by many years. She never said much about the emperor. She talked about a man who'd once " .. (s.w[best].wish and "kept his word to her." or "stayed until the lamps went out."), C.love) end
 		ui.vscroll_end(y - y0 + 30)
-		ui.button("And then, in the spring of 1650...", 60, 1150, 600, 88, function() sys.save(app.LEGACY, sim.legacy()); sys.save(app.SAVE, {}); app.go("title") end)
+		ui.button("And then, in the spring of 1652...", 60, 1150, 600, 88, function() sys.save(app.LEGACY, sim.legacy()); sys.save(app.SAVE, {}); app.go("title") end)
 	end
 end

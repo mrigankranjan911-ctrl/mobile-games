@@ -22,9 +22,9 @@ M.F = {
 		want = "Safe roads, honest coin and loans repaid to the day.", fear = "War, and kings who forget what they've signed.", custom = "Everything's lent and nothing's given. They never raise their voices.", bring = "Ready money" },
 }
 M.PRINCES = {
-	{ id = "dara", name = "Dara Shikoh", man = "dara", t = "The eldest, the heir, the scholar. He's right about most things, and tells people so.", str = 88 },
-	{ id = "aurangzeb", name = "Aurangzeb", man = "aurangzeb", t = "The third son. He prays, he waits, and he's never wasted a man or a word.", str = 91 },
-	{ id = "shuja", name = "Shah Shuja", man = "shuja", t = "The second son, and your master in Bengal. He's brave, charming, and usually late.", str = 58 },
+	{ id = "dara", name = "Dara Shikoh", man = "dara", t = "The eldest, the heir, the scholar. He's right about most things, and tells people so.", str = 76 },
+	{ id = "aurangzeb", name = "Aurangzeb", man = "aurangzeb", t = "The third son. He prays, he waits, and he's never wasted a man or a word.", str = 79 },
+	{ id = "shuja", name = "Shah Shuja", man = "shuja", t = "The second son, and your master in Bengal. He's brave, charming, and usually late.", str = 50 },
 	{ id = "murad", name = "Murad Bakhsh", man = "murad", t = "The youngest. He'd fight the sea if somebody told him it was brave.", str = 50 },
 }
 M.X = {
@@ -117,7 +117,7 @@ M.HEARD = {
 	quiet = { [2] = "Nothing's said for an hour. When you get up to go she says, 'Not yet.'", [1] = "She moves a little nearer, to share the lamp. There are two lamps.", [0] = "You sit. The fountain does most of the talking.", [-1] = "'Are you ill?' she asks, after ten minutes of it." } }
 M.NIGHT = { "She sends the maids away herself. She puts out the lamps one at a time, and leaves one.", "'Stay,' she says. It isn't a request, or an order. It's only what she'd like.", "It rains. The doors are open on the garden, and neither of you gets up to shut them.", "She takes the turban off you as though she were disarming you, and perhaps she is.", "The guard's changed twice before either of you notices that there's a guard.", "She laughs in the dark at something you didn't know was funny. In the morning she still won't tell you." }
 M.HELP = {
-	{ "What you're doing", "It's 1650. You're sixteen, and you work for a small landlord in Bihar. Seven years from now the Emperor will fall ill and his sons will fight for his throne. Be ready. You can take it from all of them." },
+	{ "What you're doing", "It's 1652. You're eighteen, and you work for a small landlord in Bihar. Five years from now the Emperor will fall ill and his sons will fight for his throne. Be ready. You can take it from all of them." },
 	{ "Seasons and moves", "Each turn is a season, and a season's four moves. Training, work, court visits and plans cost a move each, and you can train on the throne too. Women and children never cost a move. When they're spent, end the season. On the throne each turn is a harvest, half a year." },
 	{ "Your five skills", "Charisma, Looks, Martial skill, Subterfuge and Learning. Nearly everything you try rests on one of them, and the chance is always shown. Fame you can't train. You earn it." },
 	{ "Namak", "It means salt. When someone backs you, you've eaten their salt, and you owe them. The promises win the war, and then they fall due. You can pay, delay, break your word, or bury the man. Everybody watches which." },

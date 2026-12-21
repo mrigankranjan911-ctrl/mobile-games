@@ -1,7 +1,7 @@
 -- App shell: navigation, pop-ups, saving, portraits, the header, the tab dock and the queue of things waiting.
 local ui = require("game.ui"); local sim = require("game.sim"); local W = require("game.women"); local D = require("game.data"); local K = require("game.matters")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.6.0" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.7.0" }
 local popups, current = {}, nil
 M.SAVE = sys.get_save_file("takht", "save1"); M.SETTINGS = sys.get_save_file("takht", "settings"); M.LEGACY = sys.get_save_file("takht", "legacy")
 M.opts = { chaos = "normal", janta = false, childbirth = true, frame = { z = 1, u = .5, v = .3 } }
@@ -261,6 +261,8 @@ function M.next()
 	elseif q.k == "arc" then local a = sim.idx(K.arcs, q.a); local b = a.beats[q.n]; local m = { t = b.t, s = b.s, man = a.man, w = a.w }; for i = 1, #b do m[i] = b[i] end; M.matter(m, go)
 	elseif q.k == "child" then local c = S.kids[q.i]; S.askkid = q.i; for _, m in ipairs(K.childs) do if m.age == q.age then M.matter(m, function() S.askkid = nil; go() end, c) end end
 	elseif q.k == "meet" then msg(d.name, d.meet, "love", { pic = M.pic(q.id), buttons = { { "Remember her", go } } })
+	elseif q.k == "chakra" then S.chakra = true; M.matter({ t = K.chakra.t, s = K.chakra.s, place = "crowning", K.chakra[1], K.chakra[2], K.chakra[3] }, go)
+	elseif q.k == "passed" then msg(d.short, "She died in her sleep, at " .. q.age .. ". The women of the harem sit with her through the night, as she once sat with each of them.\n\nShe's buried in the garden she liked best.", "bad", { face = M.pic(q.id) })
 	elseif q.k == "fest" then M.matter(sim.idx(K.fests, q.id), go)
 	elseif q.k == "jubilee" then local j = K.jubilee; M.matter({ t = j.t, s = (j.s:gsub("{n}", tostring(q.n))), place = "jubilee", j[1], j[2], j[3] }, go)
 	elseif q.k == "spoils" then local t = sim.spoils(q.x); local x = sim.idx(D.X, q.x); if #t == 0 then go() else local n = {}; for _, id in ipairs(t) do n[#n + 1] = W.by[id].name end
