@@ -21,7 +21,7 @@ def halves(im):
 def fit(im, w, h, q, path, top=.2):
     s = max(w / im.width, h / im.height); im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS); x = (im.width - w) // 2; y = int((im.height - h) * top); im.crop((x, y, x + w, y + h)).save(path, quality=q)
 def keep(im, path):    # the whole half, uncropped
-    h = 800; im.resize((round(im.width * h / im.height), h), Image.LANCZOS).save(path, quality=74)
+    h = 720; im.resize((round(im.width * h / im.height), h), Image.LANCZOS).save(path, quality=72, progressive=True)
 missed = []
 def thumb(im, n):
     f = FACE.get(n)
