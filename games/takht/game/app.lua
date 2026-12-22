@@ -1,7 +1,7 @@
 -- App shell: navigation, pop-ups, saving, portraits, the header, the tab dock and the queue of things waiting.
 local ui = require("game.ui"); local sim = require("game.sim"); local W = require("game.women"); local D = require("game.data"); local K = require("game.matters")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.8.0" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.8.1" }
 local popups, current = {}, nil
 M.SAVE = sys.get_save_file("takht", "save1"); M.SETTINGS = sys.get_save_file("takht", "settings"); M.LEGACY = sys.get_save_file("takht", "legacy")
 M.opts = { chaos = "normal", janta = false, childbirth = true, frame = { z = 1, u = .5, v = .3 } }
@@ -293,6 +293,7 @@ function M.next()
 	elseif q.k == "shuja_takes" then msg("The Prince reviews your troops", "He reviews them so thoroughly that half of them go home with him. 'For safe keeping,' says Shah Shuja, and puts an arm round you. He's had a bit to drink. He isn't drunk.", "bad", { manface = "shuja" })
 	elseif q.k == "illness" then sim.start_war(); M.save(); msg("The window stays shut", "6 September 1657. The Emperor doesn't come to the window. By noon the bazaars of Delhi are shut. By the week's end there are four emperors, and all of them are brothers.\n\nIn Rajmahal, Shah Shuja's having coins struck. He'd like you beside him when he tells the city.", "level", { place = "jharokha", buttons = { { "Choose", function() M.go("side") end } } })
 	elseif q.k == "second" then sim.start_war(); sim.choose_side("self"); M.save(); msg("Two years is long enough", sim.idx(D.PRINCES, S.war.holder).name .. " sits in Agra, and he's stopped looking east. Your people have had two harvests. Nobody's forgotten you. This is the last time they'll come if you call.", "level", { place = "river", buttons = { { "March again", function() M.go("war") end } } })
+	elseif q.k == "famine" then M.matter(sim.famine(), go)
 	elseif q.k == "revolt" then M.revolt(q.id, go)
 	elseif q.k == "invade" then M.invade(q.id, go)
 	elseif q.k == "coup" then local a, st = sim.coup(); local n = {}; for _, f in ipairs(a) do n[#n + 1] = sim.idx(D.F, f).name:gsub("^The ", "the ") end

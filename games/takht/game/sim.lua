@@ -94,6 +94,8 @@ function M.apply(fx)
 		elseif k == "ppl" or k == "trust" then S[k] = clamp(S[k] + soft(S[k], v)); if k == "ppl" or S.phase == 1 then note(LABEL[k], v) end
 		elseif k == "purse" or k == "men" then S[k] = max(0, S[k] + v); note(LABEL[k], v)
 		elseif k == "khaz" or k == "iqb" then S[k] = k == "iqb" and max(0, S[k] + v) or S[k] + v; note(LABEL[k], v)
+		elseif k == "pros" or k == "order" then for _, p in ipairs(S.prov) do if not p.lost then p[k] = clamp(p[k] + v, 5, 100) end end; note(k == "pros" and "prosperity everywhere" or "order everywhere", v)
+		elseif k == "build" then local n = 0; for _, w in ipairs(M.building()) do w.n = w.n + v; n = n + 1 end; if n > 0 then note(n == 2 and "harvests' work on both great works" or "harvests' work on the great work", v) end
 		elseif k == "danger" then S.dtemp = S.dtemp + v; note("Danger", v)
 		elseif k == "crown" then S.crown = clamp(S.crown + v, 10, 90); note("% crown land", v)
 		elseif k == "dh" then S.dh = clamp(S.dh + v, -100, 100); note(v > 0 and "toward Dharma" or "toward Sulh", math.abs(v))
@@ -401,6 +403,15 @@ function M.household()
 	local c = 0; for _, id in ipairs(M.harem()) do c = c + (S.w[id].st == "rani" and 15 or 9) end; c = c + #S.kids * 4; if S.flaw == "spend" then c = c * 1.25 end
 	return (S.phase == 3 and 130 or S.phase == 1 and 4 or 14 + floor(S.fame / 5)) + (S.phase == 3 and S.salary * 130 or 0), floor(S.phase == 3 and 0 or c / 5)
 end
+-- a famine on the throne: remit the revenue, put the hungry to work, or do nothing
+local function N(l, g, gx, cost) return { l = l, g = g, gx = gx, cost = cost } end
+function M.famine()
+	local land = M.budget().land; local rem, wk = max(15, floor(land * .5)), max(6, floor(land * .18)); local bl = #M.building() > 0
+	return { t = "Famine", place = "famine", s = "The rains have failed from Agra to Patna. Families are on the roads with their doors on their backs, to sell for firewood. The collectors want to know what to do, and so does everyone else.",
+		N("Forgive the land tax in the stricken districts", "It's read out from elephants in every market. The collectors go home empty-handed and are cheered for it, which has never happened to them before. Villages that were packing up unpack.", { ppl = 16, iqb = 8, pros = 4, merc = 2 }, { khaz = rem }),
+		N(bl and "Feed them to build: wages in grain on the great works" or "Feed them to build: wells, tanks and canals", bl and "Forty thousand people come to the scaffolding, and every one of them is paid in grain at dusk. The work goes up as if the stones were in a hurry. Nobody who carried a basket ever forgets whose name is over the gate." or "They dig the old tanks out and cut new channels, and are paid in grain at dusk. When the rain does come, it has somewhere to go.", bl and { iqb = 10, ppl = 8, build = 3, merc = 1 } or { iqb = 9, ppl = 8, pros = 7, merc = 1 }, { khaz = wk }),
+		N("Collect as usual", "The revenue comes in, all of it. So do the stories: the villages emptied, the children sold, the collector who did it anyway. The mosques and the temples both preach about you.", { ppl = -16, iqb = -4, order = -8, ula = -6, pan = -6, danger = 5, crue = 1 }) }
+end
 function M.mahal_cost() local c = 0; for _, id in ipairs(M.harem()) do c = c + (S.w[id].st == "rani" and .9 or .5) end; return c + #S.kids * .2
 end
 function M.reform_cost(id) local r = idx(D.REFORM, id); return floor(r.cost * 1.7 * (1 + S.ref[id] * .75) * (S.works.done.library and .8 or 1)) end
@@ -568,7 +579,7 @@ local function event(p)
 	if rnd() > p then return end
 	local pool, good, n = {}, nil, S.phase
 	for _, e in ipairs(K.events) do local on = false; for _, q in ipairs(e.ph) do if q == n then on = true end end
-		if on and not (S.evcd[e.id] and S.turn - S.evcd[e.id] < 24) and not (e.id == "jahanfather" and (S.pt > 12)) and not (e.id == "drought3" and S.rain ~= "thin" and S.rain ~= "failed") then
+		if on and not (S.evcd[e.id] and S.turn - S.evcd[e.id] < 24) and not (e.id == "jahanfather" and (S.pt > 12)) and not (e.id == "drought3" and S.rain ~= "thin") then
 			local ok = true; if e.need == "son16" then ok = false; for _, c in ipairs(S.kids) do if c.boy and M.kid_age(c) >= 16 then ok = true end end end
 			if ok then pool[#pool + 1] = e.id end end end
 	if #pool > 0 then local id = pool[rnd(#pool)]; S.evcd[id] = S.turn; table.insert(S.queue, { k = "event", id = id }) end
@@ -606,7 +617,7 @@ function M.end_season()
 end
 function M.harvest(L)
 	local function say(t) L[#L + 1] = t end
-	S.mon = S.mon + 6; S.rain = S.nrain; roll_forecast(); local b = M.budget(); S.khaz = S.khaz + b.net; S.arrears = max(0, ((S.arrears or 0) - b.arrin + b.short) * .92)
+	S.mon = S.mon + 6; S.rain = S.nrain; roll_forecast(); if S.rain == "failed" then table.insert(S.queue, 1, { k = "famine" }) end; local b = M.budget(); S.khaz = S.khaz + b.net; S.arrears = max(0, ((S.arrears or 0) - b.arrin + b.short) * .92)
 	say(M.RAIN[S.rain][3] .. string.format(" The Khazana takes in %d lakh and spends %d.", floor(b.inn), floor(b.out)))
 	if S.khaz < 0 then say("The Khazana's empty. Soldiers are selling their saddles."); S.men = S.men * .93 end
 	if S.purse < 0 then say("Your own purse is empty. The harem's cooks have been very inventive with lentils.") end

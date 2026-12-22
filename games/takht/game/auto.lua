@@ -27,6 +27,7 @@ function M.queue(sk)
 	local S = sim.state(); local g = 0
 	while #S.queue > 0 and g < 60 do g = g + 1; local q = table.remove(S.queue, 1)
 		if q.k == "event" then local e = sim.idx(K.events, q.id); sim.choose(e, pick(e, sk))
+		elseif q.k == "famine" then local m = sim.famine(); sim.choose(m, sim.can(m[1].cost) and sk > .3 and 1 or sim.can(m[2].cost) and 2 or 3)
 		elseif q.k == "chakra" then S.chakra = true; sim.choose(K.chakra, S.khaz > 80 and 2 or S.khaz > 50 and 1 or 3)
 		elseif q.k == "passed" then
 		elseif q.k == "fest" then local e = sim.idx(K.fests, q.id); sim.choose(e, pick(e, sk))
