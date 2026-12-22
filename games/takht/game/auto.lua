@@ -82,7 +82,7 @@ function M.season(sk)
 	local S = sim.state(); local g = 0; local tk = { "cha", "mar", "lrn", "sub", "loo" }
 	if S.phase == 3 then
 		S.salary = S.purse < 100 and 3 or 1; if rnd() < sk then S.rate = S.khaz > 90 and 25 or 33 end
-		if not S.works.cur and S.khaz > 60 then for _, w in ipairs(D.WORKS) do if not S.works.done[w.id] then sim.start_work(w.id) break end end end
+		if #sim.building() < 2 and S.khaz > 60 + #sim.building() * 50 then for _, w in ipairs(D.WORKS) do if not S.works.done[w.id] and not sim.building_id(w.id) then if #sim.building() == 0 or sim.budget().net > w.cost * 1.5 + 8 then sim.start_work(w.id) end break end end end
 		for _, g2 in ipairs(D.GEAR) do local l = S.gear[g2.id]; if l < 4 and S.purse > g2.lv[l + 1][2] + 150 then sim.buy(g2.id) break end end
 		for i, t in ipairs(D.THRONE) do if i > S.throne and i ~= 4 and S.purse > t[2] + 200 then sim.buy_throne(i) break end end
 	end

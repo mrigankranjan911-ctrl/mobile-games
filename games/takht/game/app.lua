@@ -1,7 +1,7 @@
 -- App shell: navigation, pop-ups, saving, portraits, the header, the tab dock and the queue of things waiting.
 local ui = require("game.ui"); local sim = require("game.sim"); local W = require("game.women"); local D = require("game.data"); local K = require("game.matters")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.7.0" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.8.0" }
 local popups, current = {}, nil
 M.SAVE = sys.get_save_file("takht", "save1"); M.SETTINGS = sys.get_save_file("takht", "settings"); M.LEGACY = sys.get_save_file("takht", "legacy")
 M.opts = { chaos = "normal", janta = false, childbirth = true, frame = { z = 1, u = .5, v = .3 } }
@@ -288,7 +288,7 @@ function M.next()
 			{ "Ask her to stay  (Charisma, " .. sim.chance("cha", 66 - w.love / 3) .. "%)", function() if sim.roll("cha", 66 - w.love / 3) then w.hap = 55; w.love = sim.clamp(w.love + 6); msg("She sits down on the box", "'One season,' she says. She doesn't unpack. Then, one by one, the things come out of the boxes.", "love") else sim.leave(q.id); msg("She's gone", "She hears you out, to the end. Then she kisses your forehead, and goes.", "bad") end end, style = "secondary" },
 			{ "Send her off with gold  (" .. cost .. " mohurs)", function() S.purse = S.purse - cost; sim.leave(q.id); sim.apply({ merc = 1, love = 2 }); msg("She goes well", "A house of her own, an income, and an escort. She waves from the bend in the road. You hadn't expected that.", "good") end, style = "secondary", enabled = S.purse >= cost },
 			{ "Let her go", function() sim.leave(q.id); sim.apply({ love = -3 }); msg("She's gone", "She takes what she came with. The others watch from the windows, and draw their own conclusions.", "bad") end, style = "secondary" } } })
-	elseif q.k == "offer" then msg("The road to Rajmahal", "'Somebody's got to take the revenue to the Prince,' says the Babu. He doesn't look at you. 'Somebody he'll remember. He won't send you back, you know. They never do.'\n\nGo now, or stay and learn more first. At twenty-three you'll have to go in any case.", "scene", { manface = "zamindar", buttons = { { "Go to Bengal", function() M.bengal(false) end }, { "Not yet", go, style = "secondary" } } })
+	elseif q.k == "offer" then msg("The road to Rajmahal", "'Somebody's got to take the revenue to the Prince,' says the Babu. He doesn't look at you. 'Somebody he'll remember. He won't send you back, you know. They never do.'\n\nGo now, or stay and learn more first. At " .. ({ [19] = "nineteen", [20] = "twenty", [23] = "twenty-three" })[sim.arrah_end_age()] .. " you'll have to go in any case.", "scene", { manface = "zamindar", buttons = { { "Go to Bengal", function() M.bengal(false) end }, { "Not yet", go, style = "secondary" } } })
 	elseif q.k == "go_bengal" then M.bengal(true)
 	elseif q.k == "shuja_takes" then msg("The Prince reviews your troops", "He reviews them so thoroughly that half of them go home with him. 'For safe keeping,' says Shah Shuja, and puts an arm round you. He's had a bit to drink. He isn't drunk.", "bad", { manface = "shuja" })
 	elseif q.k == "illness" then sim.start_war(); M.save(); msg("The window stays shut", "6 September 1657. The Emperor doesn't come to the window. By noon the bazaars of Delhi are shut. By the week's end there are four emperors, and all of them are brothers.\n\nIn Rajmahal, Shah Shuja's having coins struck. He'd like you beside him when he tells the city.", "level", { place = "jharokha", buttons = { { "Choose", function() M.go("side") end } } })
@@ -307,7 +307,7 @@ function M.next()
 end
 function M.bengal(forced)
 	local S = sim.state(); S.queue = {}; sim.to_bengal(forced); M.save()
-	M.popup({ place = "rajmahal", title = "Rajmahal, 1" .. (sim.year() - 1000), mood = "level", text = (forced and "Nobody asked you to come. You're five years older and you've run out of Arrah. " or "The revenue's all there, to the last cowrie. Nobody in Rajmahal's ever seen that before. ") .. "The Prince looks up from a game of chess. 'You can count?' says Shah Shuja. 'Sit down. Nobody here can count.'\n\nThis is Bengal. There's a war chest to fill, an army to raise and friends to make. The Emperor's sixty. Autumn 1657's when it'll matter.", buttons = { { "Sit down", function() M.go("home") end } } })
+	M.popup({ place = "rajmahal", title = "Rajmahal, 1" .. (sim.year() - 1000), mood = "level", text = (forced and "Nobody asked you to come. You're " .. ({ [3] = "three", [2] = "two", [5] = "five" })[sim.arrah_end_age() - (sim.state().cal == 1650 and 16 or 18)] .. " years older and you've run out of Arrah. " or "The revenue's all there, to the last cowrie. Nobody in Rajmahal's ever seen that before. ") .. "The Prince looks up from a game of chess. 'You can count?' says Shah Shuja. 'Sit down. Nobody here can count.'\n\nThis is Bengal. There's a war chest to fill, an army to raise and friends to make. The Emperor's sixty. Autumn 1657's when it'll matter.", buttons = { { "Sit down", function() M.go("home") end } } })
 end
 function M.revolt(id, go)
 	local S = sim.state(); local p = sim.idx(S.prov, id); local n = sim.pname(id); local str = 12 + p.jama / 9 + S.pt / 6
