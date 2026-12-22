@@ -499,9 +499,9 @@ end
 function M.eid_in(m) local y = cal() + m / 12; local doy = (155 - 10.9 * (y - 1658)) % 365; local half = (m % 12) < 6 and 0 or 1; return (doy < 182) == (half == 0) end
 function M.festival()
 	if S.pt < 1 then return nil end; local spring = ((S.mon - 6) % 12) < 6; S.fused = S.fused or {}
-	if M.eid_in(S.mon - 6) and S.fused.eid ~= S.pt - 1 and rnd() < .8 then S.fused.eid = S.pt; return "eid" end
-	local pool = {}; for _, f in ipairs(K.fests) do local ok = (f.sea == "any" or f.sea == (spring and "spring" or "autumn")) and f.id ~= "eid" and not (S.fused[f.id] and S.pt - S.fused[f.id] < 4)
-		if f.id == "kumbh" then ok = ok and (M.year() - 1654) % 12 == 0 end; if f.id == "weighing" then ok = ok and spring and (S.fused.weighing or -9) < S.pt - 1 end; if ok then pool[#pool + 1] = f.id end end
+	if M.eid_in(S.mon - 6) and S.fused.eid ~= S.pt - 1 and rnd() < .4 then S.fused.eid = S.pt; return "eid" end
+	local pool = {}; for _, f in ipairs(K.fests) do local ok = (f.sea == "any" or f.sea == (spring and "spring" or "autumn")) and f.id ~= "eid" and not (S.fused[f.id] and S.pt - S.fused[f.id] < ((f.id == "holi" or f.id == "diwali") and 2 or 4))
+		if f.id == "kumbh" then ok = ok and (M.year() - 1654) % 12 == 0 end; if f.id == "weighing" then ok = ok and spring and (S.fused.weighing or -9) < S.pt - 1 end; if ok then pool[#pool + 1] = f.id; if f.id == "holi" or f.id == "diwali" then for _ = 1, 5 do pool[#pool + 1] = f.id end end end end
 	if #pool == 0 or rnd() < .25 then return nil end; local id = pool[rnd(#pool)]; S.fused[id] = S.pt; return id
 end
 -- conquering a land brings its famous women to court
@@ -575,11 +575,18 @@ local function due_arcs(ph)
 		end
 	end
 end
+-- Holi in spring and Diwali in autumn, every year, before the throne (Bengal's autumn alternates Kali Puja and Durga Puja)
+local function pre_fest()
+	local m, y = S.mon % 12, M.year(); local sea = (m >= 1 and m <= 3) and "spring" or (m >= 8 and m <= 10) and "autumn" or nil; if not sea then return end
+	S.fyr = S.fyr or {}; if S.fyr[sea] == y or rnd() > .85 then return end
+	local c = {}; for _, e in ipairs(K.events) do if e.fest == sea and e.ph[1] == S.phase then c[#c + 1] = e.id end end
+	if #c == 0 then return end; S.fyr[sea] = y; table.insert(S.queue, { k = "event", id = c[(y % #c) + 1] })
+end
 local function event(p)
 	if rnd() > p then return end
 	local pool, good, n = {}, nil, S.phase
 	for _, e in ipairs(K.events) do local on = false; for _, q in ipairs(e.ph) do if q == n then on = true end end
-		if on and not (S.evcd[e.id] and S.turn - S.evcd[e.id] < 24) and not (e.id == "jahanfather" and (S.pt > 12)) and not (e.id == "drought3" and S.rain ~= "thin") then
+		if on and not e.fest and not (S.evcd[e.id] and S.turn - S.evcd[e.id] < 24) and not (e.id == "jahanfather" and (S.pt > 12)) and not (e.id == "drought3" and S.rain ~= "thin") then
 			local ok = true; if e.need == "son16" then ok = false; for _, c in ipairs(S.kids) do if c.boy and M.kid_age(c) >= 16 then ok = true end end end
 			if ok then pool[#pool + 1] = e.id end end end
 	if #pool > 0 then local id = pool[rnd(#pool)]; S.evcd[id] = S.turn; table.insert(S.queue, { k = "event", id = id }) end
@@ -591,7 +598,7 @@ function M.end_season()
 	S.purse = S.purse + inc - cost
 	if S.phase == 1 then
 		S.mon = S.mon + 3; say("You're paid " .. inc .. " mohurs, and you've " .. floor(S.purse) .. "."); if S.trust < 15 then say("The Babu's stopped asking for you by name.") elseif S.trust > 70 then S.fame = clamp(S.fame + 1); say("'Ask the boy,' says the Babu, about everything.") end
-		due_arcs(1); if #S.queue == 0 then event(.55) end; chance_meet(S.pt == 1 and 1 or .28)
+		due_arcs(1); pre_fest(); if #S.queue == 0 then event(.55) end; chance_meet(S.pt == 1 and 1 or .28)
 		if S.pt >= (cal() == 1647 and 20 or cal() == 1650 and 13 or 10) then table.insert(S.queue, { k = "go_bengal", forced = true }) elseif S.fame >= 45 and not S.flags.offered then S.flags.offered = 1; table.insert(S.queue, { k = "offer" }) end
 	elseif S.phase == 2 then
 		S.mon = S.mon + 3; local i, c = M.bengal_income(); S.khaz = S.khaz + i - c; S.ppl = clamp(S.ppl + (S.rate == 25 and 2 or S.rate == 33 and 0 or -4) + (50 - S.ppl) * .04)
@@ -602,7 +609,7 @@ function M.end_season()
 			if S.p.shuja < 14 then S.p.shuja = 42; S.men = S.men * .55; table.insert(S.queue, { k = "shuja_takes" }) end
 		end
 		for _, x in ipairs({ "ahom", "arakan" }) do if S.x[x] < 22 and rnd() < .3 * chaos() then S.ppl = clamp(S.ppl - 6); S.khaz = max(0, S.khaz - 5); say(idx(D.X, x).name .. " has raided the border.") end end
-		due_arcs(2); if #S.queue == 0 then event(.5) end; chance_meet(S.pt == 1 and 1 or .34)
+		due_arcs(2); pre_fest(); if #S.queue == 0 then event(.5) end; chance_meet(S.pt == 1 and 1 or .34)
 		if S.fallen then if S.mon >= S.second then table.insert(S.queue, { k = "second" }) end elseif S.mon >= (1657 - cal()) * 12 + 8 then table.insert(S.queue, { k = "illness" }) elseif S.mon >= (1657 - cal()) * 12 + 2 and not S.flags.warned then S.flags.warned = 1; say("A merchant from Agra says that the Emperor's tired. He says it very quietly. Be ready by autumn.") end
 	elseif S.phase == 3 then M.harvest(L) end
 	for _, id in ipairs(M.harem()) do local w = S.w[id]; w.hap = clamp(w.hap - (S.phase == 3 and 4 or 2) + (S.works.done.garden and 3 or 0) + (S.first == id and 2 or 0) + (S.purse < 0 and -8 or 0)); w.love = clamp(w.love - (w.love > 70 and .5 or .2))
