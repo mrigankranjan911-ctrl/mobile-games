@@ -61,7 +61,7 @@ M.START = { wazir = "hakimbeg", bakhshi = "barha", hakim = "taqarrub", najumi = 
 
 -- the court's own events. need: c:<man> holds an office; dis:<office> its holder is dishonest; o:<office> filled; no:<office> empty
 M.events = {
-	{ id = "c_skim", ph = { 3 }, need = "dis:wazir", man = "steward", place = "accounts", t = "A clerk who can't sleep", s = "A junior clerk of the revenue asks to see you alone. He has two sets of accounts for Bihar under his arm, and they don't agree.",
+	{ id = "c_skim", ph = { 3 }, need = "dis:wazir", man = "clerk", place = "accounts", t = "A clerk who can't sleep", s = "A junior clerk of the revenue asks to see you alone. He has two sets of accounts for Bihar under his arm, and they don't agree.",
 		N("Read them yourself, tonight", "It takes until dawn. The Wazir has been keeping a little of every province. You call him in, and he doesn't deny it; he asks how you'd like it returned.", { khaz = 20, reveal = "wazir", fire = "wazir", just = 1 }),
 		N("Give the clerk a purse and send him home", "He goes. The Wazir hears of it within the hour, and sends you a very fine horse.", { purse = -5, reveal = "wazir" }),
 		N("Have the clerk whipped for slander", "The Wazir thanks you warmly. Nobody in the revenue will ever bring you anything again.", { crue = 1, danger = 1 }) },

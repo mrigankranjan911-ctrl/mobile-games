@@ -29,7 +29,7 @@ def thumb(im, n):
         g = np.asarray(im.convert("L")); r = [b for b in D.detectMultiScale(g, 1.05, 6, minSize=(70, 70)) if b[1] + b[3] / 2 < im.height * .5]
         if r: x, y, w, h = max(r, key=lambda b: b[2]); f = ((x + w / 2) / im.width, (y + h / 2) / im.height, h / im.height)
     if not f: missed.append(n); f = (.5, .18, .16)
-    W = min(im.width, f[2] * im.height * 2.5); H = W * 7 / 6; x = min(max(0, f[0] * im.width - W / 2), im.width - W); y = min(max(0, f[1] * im.height - H * .42), im.height - H); im.crop((int(x), int(y), int(x + W), int(y + H))).resize((360, 420), Image.LANCZOS).save("assets/women/%s_t.jpg" % n, quality=76)
+    W = min(im.width, f[2] * im.height * 2.5); H = W * 7 / 6; x = min(max(0, f[0] * im.width - W / 2), im.width - W); y = min(max(0, f[1] * im.height - H * .42), im.height - H); im.crop((int(x), int(y), int(x + W), int(y + H))).resize((360, 420), Image.LANCZOS).save("assets/women/%s_t.jpg" % n, quality=68, progressive=True)
 bad = []
 for d in sys.argv[1:]:
     for f in sorted(glob.glob(os.path.join(d, "**", "*"), recursive=True)):
@@ -39,7 +39,7 @@ for d in sys.argv[1:]:
         if n in ids: a, b = halves(im); keep(a, "assets/women/%s_c.jpg" % n); keep(b, "assets/women/%s_p.jpg" % n); thumb(a, n)
         elif n.startswith("privates_"): i = int(n[9:]) - 1; q = open("tools/privates.txt").read().split(); a, b = halves(im); keep(a, "assets/women/%s_p.jpg" % q[i * 2]); keep(b, "assets/women/%s_p.jpg" % q[i * 2 + 1])
         elif n.startswith("men_"): i = int(n[4:]) - 1; a, b = halves(im); fit(a, 480, 560, 85, "assets/men/%s.jpg" % men[i * 2], 0); fit(b, 480, 560, 85, "assets/men/%s.jpg" % men[i * 2 + 1], 0)
-        elif n.startswith("court_"): i = int(n[6:]) - 1; q = open("tools/court.txt").read().split("\n")[1].split(); a, b = halves(im); fit(a, 480, 560, 85, "assets/men/%s.jpg" % q[i * 2], 0); fit(b, 480, 560, 85, "assets/men/%s.jpg" % q[i * 2 + 1], 0)
+        elif n.startswith("court_"): i = int(n[6:]) - 1; q = open("tools/court.txt").read().split("\n")[1].split(); a, b = halves(im); fit(a, 480, 560, 74, "assets/men/%s.jpg" % q[i * 2], 0); fit(b, 480, 560, 74, "assets/men/%s.jpg" % q[i * 2 + 1], 0)
         elif n.startswith("scenes_"): i = int(n[7:]) - 1; q = open("tools/scenes2.txt").read().split("\n")[1].split(); a, b = halves(im); fit(a, 720, 1080, 76, "assets/scenes/%s.jpg" % q[i * 2]); fit(b, 720, 1080, 76, "assets/scenes/%s.jpg" % q[i * 2 + 1])
         elif n.startswith("place_") and n[6:] in places: fit(im, 720, 1080, 76, "assets/scenes/%s.jpg" % n[6:])
         else: bad.append(f)
