@@ -96,7 +96,7 @@ Fair, brown-green eyes, a soft round face, dark brown hair.
 - LEFT: A rose pheran with gold-leaf embroidery, a painted papier-mâché box in her hands, a fine brush behind her ear; a workshop of painted boxes and fine brushes.
 - RIGHT: A short rose-gold silk bandeau and a silk skirt low on her hips, cross-legged on the bed painting a small box, a warm absorbed smile.
 
-**17. takht_kesar** · Kesar Sinsinwar, 22 · Jat wrestler's daughter of Sinsini, near Deeg
+**17. takht_ganga** · Ganga Sinsinwar, 22 · Jat wrestler's daughter of Sinsini, near Deeg
 Tall and strong, wheat-brown skin, bold dark eyes, thick black hair in a long plait.
 - LEFT: A Jat woman's red and mustard ghagra and odhni, heavy silver hasli at her throat, standing in the akhara; an akhara at dawn, oil and earth.
 - RIGHT: A short red silk choli and a mustard silk ghagra slit high, sitting on the edge of the bed, strong arms, long black plait, a bold, daring grin.

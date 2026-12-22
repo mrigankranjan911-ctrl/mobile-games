@@ -1,5 +1,5 @@
 -- A player who isn't there: used by the balance tests and the hidden jump.
-local D = require("game.data"); local K = require("game.matters"); local W = require("game.women"); local sim = require("game.sim")
+local D = require("game.data"); local K = require("game.matters"); local W = require("game.women"); local sim = require("game.sim"); local CT = require("game.court")
 local M = { heart = 1 }
 local rnd = math.random
 function M.person() return { name = "Vikram", birth = D.BIRTH[rnd(#D.BIRTH)].id, gift = D.GIFT[rnd(#D.GIFT)].id, flaw = D.FLAW[rnd(#D.FLAW)].id, face = {} } end
@@ -83,9 +83,15 @@ function M.season(sk)
 	local S = sim.state(); local g = 0; local tk = { "cha", "mar", "lrn", "sub", "loo" }
 	if S.phase == 3 then
 		S.salary = S.purse < 100 and 3 or 1; if rnd() < sk then S.rate = S.khaz > 90 and 25 or 33 end
-		if #sim.building() < 2 and S.khaz > 60 + #sim.building() * 50 then for _, w in ipairs(D.WORKS) do if not S.works.done[w.id] and not sim.building_id(w.id) then if #sim.building() == 0 or sim.budget().net > w.cost * 1.5 + 8 then sim.start_work(w.id) end break end end end
+		if #sim.building() < 2 and S.khaz > 60 + #sim.building() * 50 then for _, w in ipairs(D.WORKS) do if not S.works.done[w.id] and not sim.building_id(w.id) then if #sim.building() == 0 or sim.budget().net - sim.budget().skim > w.cost * 1.5 + 8 then sim.start_work(w.id) end break end end end
 		for _, g2 in ipairs(D.GEAR) do local l = S.gear[g2.id]; if l < 4 and S.purse > g2.lv[l + 1][2] + 150 then sim.buy(g2.id) break end end
 		for i, t in ipairs(D.THRONE) do if i > S.throne and i ~= 4 and S.purse > t[2] + 200 then sim.buy_throne(i) break end end
+	end
+	if S.phase == 3 and S.court then
+		for _, o in ipairs(CT.OFFICES) do if S.moves > 2 then local c = sim.holder(o.id); local bad = c and S.known[c.id] and c.hon < .55
+			if (not c or bad) and rnd() < .3 + sk * .6 then local best; for _, m in ipairs(CT.MEN) do if m.off == o.id and m ~= c and not (S.known[m.id] and m.hon < .55) and (not best or m.rep > best.rep) then best = m end end; if best then sim.court_appoint(o.id, best.id) end end end end
+		if S.moves > 2 and rnd() < sk * .35 then local o = CT.OFFICES[rnd(#CT.OFFICES)]; local c = sim.holder(o.id); if c and not S.known[c.id] then sim.audit(o.id) end end
+		if S.moves > 2 and rnd() < .3 and sim.can_kashmir() and S.khaz > 120 and sim.budget().net > 20 and S.purse > 40 then sim.kashmir_go() end
 	end
 	women(sk); for i, c in ipairs(S.kids) do if c.tt ~= S.turn and rnd() < .3 + sk * .6 then if sim.kid_age(c) < 4 then c.tt = S.turn; c.love = sim.clamp(c.love + 12) else sim.teach(i, sim.TEACH[rnd(4)].id) end end end
 	for id, w in pairs(S.w) do if w.dm and w.told and w.st and not w.hakima and sim.birth_risk(id) > 3 and S.purse > sim.midwife_cost() + 60 and rnd() < sk then sim.midwife(id) end end
@@ -108,7 +114,9 @@ function M.season(sk)
 			elseif r < .72 and S.decturn ~= S.pt then local c = { "toll", "slave", "merit" }; local x; for _, v in ipairs(c) do if not S.dec[v] then x = v end end; if x then sim.decree(x) else sim.sit(low) end
 			elseif r < .74 and (function() for i, c in ipairs(S.kids) do if sim.kid_age(c) >= 18 and c.boy and sim.legit(c) and not c.suba and sim.able(c) and #sim.free_subas() > 0 then sim.appoint(i, sim.free_subas()[1]); return true end end end)() then
 			elseif r < .78 and (S.arrears or 0) > 30 and S.rain == "failed" and S.remitted ~= S.pt then sim.remit()
-			elseif r < .84 then sim.train(tk[rnd(#tk)])
+			elseif r < .79 and S.hunted ~= S.pt then local h = ({ "hawk", "cheetah", "tiger", "ring" })[rnd(4)]; if S.khaz < 60 or sim.budget().net - sim.budget().skim < 10 or (h == "ring" and S.men < 10) then h = "hawk" end; sim.hunt_go(h)
+			elseif r < .82 and S.bazd ~= S.pt then sim.bazaar_go(rnd() < .5)
+			elseif r < .86 then sim.train(tk[rnd(#tk)])
 			elseif S.khaz > 80 and S.f[low] < 45 then sim.gift(low); sim.sit(low) else sim.sit(low) end
 		end
 	end

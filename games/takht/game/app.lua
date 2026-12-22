@@ -1,7 +1,7 @@
 -- App shell: navigation, pop-ups, saving, portraits, the header, the tab dock and the queue of things waiting.
 local ui = require("game.ui"); local sim = require("game.sim"); local W = require("game.women"); local D = require("game.data"); local K = require("game.matters")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.8.2" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.9.0" }
 local popups, current = {}, nil
 M.SAVE = sys.get_save_file("takht", "save1"); M.SETTINGS = sys.get_save_file("takht", "settings"); M.LEGACY = sys.get_save_file("takht", "legacy")
 M.opts = { chaos = "normal", janta = false, childbirth = true, frame = { z = 1, u = .5, v = .3 } }
@@ -257,7 +257,7 @@ function M.next()
 	if not q then M.save(); if S.over then M.go("ending", { p = 1 }) elseif S.phase == "war" then M.go("war") else M.refresh() end return end
 	M.save(); local go = function() M.next() end; local d = q.id and W.by[q.id]
 	local function msg(t, text, mood, o) o = o or {}; o.title, o.text, o.mood = t, text, mood; o.buttons = o.buttons or { { "Go on", go } }; M.popup(o) end
-	if q.k == "event" then M.matter(sim.idx(K.events, q.id), go)
+	if q.k == "event" then local m = sim.idx(K.events, q.id); if m.t:find("{w}", 1, true) or m.s:find("{w}", 1, true) then m = sim.fill_w(m) end; M.matter(m, go)
 	elseif q.k == "arc" then local a = sim.idx(K.arcs, q.a); local b = a.beats[q.n]; local m = { t = b.t, s = b.s, man = a.man, w = a.w }; for i = 1, #b do m[i] = b[i] end; M.matter(m, go)
 	elseif q.k == "child" then local c = S.kids[q.i]; S.askkid = q.i; for _, m in ipairs(K.childs) do if m.age == q.age then M.matter(m, function() S.askkid = nil; go() end, c) end end
 	elseif q.k == "meet" then msg(d.name, d.meet, "love", { pic = M.pic(q.id), buttons = { { "Remember her", go } } })

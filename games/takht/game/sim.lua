@@ -1,5 +1,8 @@
 -- Takht: the simulation. No drawing here. One state table, saved whole.
-local D = require("game.data"); local K = require("game.matters"); local W = require("game.women"); local PIC = require("game.pic_index")
+local D = require("game.data"); local K = require("game.matters"); local W = require("game.women"); local PIC = require("game.pic_index"); local CT = require("game.court")
+-- the court's events and the hunt, bazaar and Kashmir decks join the event list; the three decks only come when you go out
+if not K._court then K._court = true; for _, e in ipairs(CT.events) do K.events[#K.events + 1] = e end
+	for deck, list in pairs({ hunt = CT.hunt, bazaar = CT.bazaar, kashmir = CT.kashmir }) do for _, e in ipairs(list) do e.ph = { 3 }; e.deck = deck; K.events[#K.events + 1] = e end end end
 local M = {}
 local S
 local floor, max, min, rnd = math.floor, math.max, math.min, math.random
@@ -27,7 +30,7 @@ function M.date()
 	if S.phase == "war" then return MON[m + 1] .. " " .. M.year() end
 	return (SEA[m] or (m < 3 and "Spring" or m < 6 and "Summer rains" or m < 9 and "Autumn" or "Winter")) .. " " .. M.year()
 end
-function M.moves_max() return 4 end
+function M.moves_max() return 4 + (S.phase == 3 and 1 or 0) - ((S.hurt or 0) > 0 and 1 or 0) end
 function M.rank()
 	if S.phase == 1 then return S.fame >= 30 and "Right hand of the Babu" or "Hand to the Babu of Arrah" end
 	if S.phase == 2 then return S.fallen and "Rebel lord of Bengal" or S.fame >= 72 and "Diwan of Bengal" or S.fame >= 55 and "Karori of the delta" or "Clerk at Rajmahal" end
@@ -96,6 +99,14 @@ function M.apply(fx)
 		elseif k == "khaz" or k == "iqb" then S[k] = k == "iqb" and max(0, S[k] + v) or S[k] + v; note(LABEL[k], v)
 		elseif k == "pros" or k == "order" then for _, p in ipairs(S.prov) do if not p.lost then p[k] = clamp(p[k] + v, 5, 100) end end; note(k == "pros" and "prosperity everywhere" or "order everywhere", v)
 		elseif k == "build" then local n = 0; for _, w in ipairs(M.building()) do w.n = w.n + v; n = n + 1 end; if n > 0 then note(n == 2 and "harvests' work on both great works" or "harvests' work on the great work", v) end
+		elseif k == "reveal" then local c = M.holder(v); if c then S.known[c.id] = true; out[#out + 1] = "You know " .. c.name .. " now" end
+		elseif k == "fire" then local c = M.court_dismiss(v, true); if c then out[#out + 1] = c.name .. " leaves the court" end
+		elseif k == "hurt" then S.hurt = max(S.hurt or 0, v); out[#out + 1] = "You're hurt: a move fewer next harvest"
+		elseif k == "hp" then S.hp = clamp((S.hp or 78) + v); note("health", v)
+		elseif k == "hap" then for _, id in ipairs(M.harem()) do S.w[id].hap = clamp(S.w[id].hap + v) end; note("the harem's happiness", v)
+		elseif k == "fav" then local id = S.favid; if id and S.w[id] then S.w[id].love = clamp(S.w[id].love + v); note(W.by[id].short, v) end
+		elseif k == "meetc" then local t = M.pool("H"); local c = {}; for _, id in ipairs(t) do if W.by[id].rank == "C" then c[#c + 1] = id end end; if #c == 0 then c = t end; if #c > 0 then M.meet(c[rnd(#c)]) end
+		elseif k == "truth" then S.truthpt = S.pt; out[#out + 1] = "this harvest you see the true Danger and the houses' true mood"
 		elseif k == "danger" then S.dtemp = S.dtemp + v; note("Danger", v)
 		elseif k == "crown" then S.crown = clamp(S.crown + v, 10, 90); note("% crown land", v)
 		elseif k == "dh" then S.dh = clamp(S.dh + v, -100, 100); note(v > 0 and "toward Dharma" or "toward Sulh", math.abs(v))
@@ -177,7 +188,7 @@ function M.forces() local a = M.backing() + (S.phase == 3 and 0 or (S.ally and S
 function M.backing() local t = 0; for _, f in ipairs(D.F) do if S.backed[f.id] then t = t + f.men * (.12 + S.f[f.id] / 170) * (S.fpow and S.fpow[f.id] or 1) end end; return t end
 function M.quality() return 1 + S.drill * .06 + S.inv.guns * .07 + S.ref.arms * .08 + M.trait("mar") / 400 end
 function M.kept() if S.phase ~= 3 then return 1 end; return M.budget().kept end
-function M.strength() return (S.men * (S.phase == 3 and .2 + .8 * M.kept() or 1) + M.backing() + (S.phase == 3 and 0 or (S.ally and S.pstr[S.ally] * .8 or 0))) * M.quality() end
+function M.strength() return (S.men * (S.phase == 3 and .2 + .8 * M.kept() or 1) + M.backing() + (S.phase == 3 and 0 or (S.ally and S.pstr[S.ally] * .8 or 0))) * M.quality() * (S.phase == 3 and S.court and (.86 + M.osk("bakhshi") / 400) or 1) end
 
 ------------------------------------------------------------------ namak: settling what you owe
 function M.debt_options(d)
@@ -311,7 +322,7 @@ local function womb(id)
 	for pass = 1, 2 do for _, m in ipairs(K.womb) do if not S.wused[m.id] and (not m.rival or r) then pool[#pool + 1] = m.id end end; if #pool > 0 then break end; S.wused = {} end
 	local e = pool[rnd(#pool)]; S.wused[e] = true; return { k = "womb", id = id, e = e, r = r }
 end
-function M.birth_risk(id) local w = S.w[id]; if S.cbd == false or not w or not w.dm then return 0 end; local r = ({ calm = .6, normal = 1.1, wild = 2 })[S.chaos] or 1.1; r = r + kids_of(id) * .8 + max(0, M.w_age(id) - 32) * .5; if w.hakima then r = r * .5 end; return floor(min(18, r) * 10 + .5) / 10 end
+function M.birth_risk(id) local w = S.w[id]; if S.cbd == false or not w or not w.dm then return 0 end; local r = ({ calm = .6, normal = 1.1, wild = 2 })[S.chaos] or 1.1; r = r + kids_of(id) * .8 + max(0, M.w_age(id) - 32) * .5; if w.hakima then r = r * .5 end; r = r * M.hak_k(); return floor(min(18, r) * 10 + .5) / 10 end
 function M.midwife_cost() return S.phase == 3 and 60 or S.phase == 1 and 6 or 20 end
 function M.midwife(id) S.purse = S.purse - M.midwife_cost(); S.w[id].hakima = true end
 function M.die(id) local w = S.w[id]; w.gone = S.mon; w.dead = S.mon; w.st = nil; w.dm = nil; if S.first == id then S.first = nil end; S.stats.lost = (S.stats.lost or 0) + 1; for _, o in ipairs(M.harem()) do S.w[o].hap = clamp(S.w[o].hap - 6) end end
@@ -379,7 +390,46 @@ local function next_rain()
 	if r <= 9 * c then return "failed" elseif r <= 9 * c + 20 * c then return "thin" elseif r <= 72 then return "fair" else return "good" end
 end
 function M.forecast() if S.works.done.observatory or S.ftrue then return S.nrain, true end; return S.ftell or S.nrain, false end
-local function roll_forecast() S.nrain = next_rain(); S.ftell = rnd(100) <= 72 and S.nrain or ({ good = "fair", fair = "thin", thin = "fair", failed = "thin" })[S.nrain] end
+local function roll_forecast() S.nrain = next_rain(); S.ftell = rnd(100) <= M.astro_acc() and S.nrain or ({ good = "fair", fair = "thin", thin = "fair", failed = "thin" })[S.nrain] end
+------------------------------------------------------------------ the court: nine offices, the men who hold them, and what you're told
+function M.holder(off) local id = S.court and S.court[off]; return id and CT.by[id] end
+function M.osk(off) local c = M.holder(off); return c and c.sk or 25 end
+function M.ohon(off) local c = M.holder(off); return c and c.hon or 1 end
+function M.court_pay() local p = 0; for _, id in pairs(S.court or {}) do p = p + CT.by[id].pay end; return p end
+function M.saman_k() return S.court and (1.25 - M.osk("saman") / 200) or 1 end
+function M.hak_k() return S.court and (1.5 - M.osk("hakim") / 100) or 1 end
+function M.astro_acc() if not S.court then return 72 end; return S.court.najumi and (36 + M.osk("najumi") * .6) or 45 end
+function M.nine() if not S.court then return false end; local n, s = 0, 0; for _, o in ipairs(CT.OFFICES) do local c = M.holder(o.id); if c then n = n + 1; s = s + c.sk end end; return n == 9 and s / 9 >= 70 end
+function M.new_noise() local A = (100 - M.osk("khufia")) * .3; local bias = M.holder("khufia") and -(1 - M.ohon("khufia")) * 14 or 0; S.noise = { d = (rnd() * 2 - 1) * A + bias, f = {} }; for _, f in ipairs(D.F) do S.noise.f[f.id] = (rnd() * 2 - 1) * A * .8 - bias * .5 end end
+function M.court_init() if S.court or S.phase ~= 3 then return end; S.court = {}; for k, v in pairs(CT.START) do S.court[k] = v end; S.known = S.known or {}; S.hp = S.hp or 78; S.hurt = 0; M.new_noise() end
+function M.sees_true() return S.phase ~= 3 or not S.court or not S.noise or S.truthpt == S.pt end
+function M.seen_danger() local d, t = M.danger(); if M.sees_true() then return d, t, true end; return floor(clamp(d + S.noise.d)), t, false end
+function M.seen_coup() local d = M.seen_danger(); return floor(clamp((d - 38) * .75 * chaos(), 0, 60)) end
+function M.seen_f(id) if M.sees_true() then return S.f[id] end; return floor(clamp(S.f[id] + (S.noise.f[id] or 0))) end
+function M.court_appoint(off, id) M.court_init(); S.moves = S.moves - 1; local old = M.holder(off); if old and old.fac then S.f[old.fac] = clamp(S.f[old.fac] - 5) end; S.court[off] = id; local c = CT.by[id]; if c.fac then S.f[c.fac] = clamp(S.f[c.fac] + 3) end; return old end
+function M.court_dismiss(off, free) local old = M.holder(off); if not old then return end; if not free then S.moves = S.moves - 1 end; if old.fac then S.f[old.fac] = clamp(S.f[old.fac] - 5) end; S.known[old.id] = true; S.court[off] = nil; return old end
+function M.audit_chance(off) local k = M.holder("khufia"); if off == "khufia" or not k then return floor(min(90, S.tr.sub * .7 + 10)) end; return floor(min(95, k.sk * (.45 + k.hon * .55))) end
+function M.audit(off) S.moves = S.moves - 1; local c = M.holder(off); local ok = rnd(100) <= M.audit_chance(off); local got = 0; if ok then S.known[c.id] = true; if off == "wazir" and c.hon < .6 then got = 10; S.khaz = S.khaz + got end end; return ok, c, got end
+-- going out: the hunt, the bazaar, the summer in Kashmir
+function M.hunt_go(id) local h = idx(CT.HUNTS, id); S.moves = S.moves - 1; S.khaz = S.khaz - h.cost; S.hunted = S.pt
+	local sk = M.osk("shikar"); local ok = rnd(100) <= min(95, 30 + S.tr.mar * .3 + sk * .35); local fx = ok and { fame = h.fame, iqb = 1 } or {}
+	if h.id == "ring" then fx.tur = 3; fx.raj = 2; fx.mar = 2; fx.danger = 2 end
+	local hurt = rnd(100) <= h.risk * (1.6 - sk / 100) * 2.5; if hurt then fx.hurt = 1; fx.hp = -8 end
+	local t = {}; for _, e in ipairs(CT.hunt) do if (e.typ == id or e.typ == "any") and e.id ~= S.lasthunt then t[#t + 1] = e.id end end; local e = t[rnd(#t)]; S.lasthunt = e; table.insert(S.queue, 1, { k = "event", id = e })
+	return ok, hurt, M.apply(fx) end
+function M.bazaar_go(dis) S.moves = S.moves - 1; S.bazd = S.pt; local best; for _, id in ipairs(M.harem()) do if not best or S.w[id].love > S.w[best].love then best = id end end; S.favid = best
+	local t = {}; for _, e in ipairs(CT.bazaar) do if (dis or not e.disguise) and (e.need ~= "fav" or best) then t[#t + 1] = e.id end end
+	local a = table.remove(t, rnd(#t)); local b = table.remove(t, rnd(#t)); table.insert(S.queue, 1, { k = "event", id = b }); table.insert(S.queue, 1, { k = "event", id = a })
+	local caught = dis and rnd(100) <= 6; local fx = dis and (caught and { danger = 2, ppl = -2 } or {}) or { ppl = 3, iqb = 1 }; if dis then S.truthpt = S.pt end; return M.apply(fx), caught end
+function M.fill_w(m) local id = S.favid; if not id then return m end; local c = {}; for k, v in pairs(m) do c[k] = v end; local n = W.by[id].short; c.t = m.t:gsub("{w}", n); c.s = m.s:gsub("{w}", n); c.w = id; return c end
+function M.can_kashmir() if S.phase ~= 3 then return false, "" end; local p = idx(S.prov, "kabul"); if not p or p.lost then return false, "Kashmir isn't yours." end; if (S.mon % 12) >= 6 then return false, "The passes open in spring." end; if S.kashyr == M.year() then return false, "The court's been this year." end; if S.moves < 2 then return false, "It takes two moves." end; return true end
+function M.kashmir_go() S.moves = S.moves - 2; S.khaz = S.khaz - 18; S.purse = S.purse - 20; S.kashyr = M.year(); S.kash = S.pt
+	for _, id in ipairs(M.harem()) do S.w[id].hap = clamp(S.w[id].hap + 6) end
+	S.dtemp = S.dtemp + 5; for _, p in ipairs(S.prov) do if p.id == "agra" or p.id == "delhi" then p.order = clamp(p.order - 4, 5, 100) end end
+	local t = {}; for _, e in ipairs(CT.kashmir) do if e.id ~= "k_pass" then t[#t + 1] = e.id end end; local a = table.remove(t, rnd(#t)); local b = table.remove(t, rnd(#t))
+	table.insert(S.queue, 1, { k = "event", id = b }); table.insert(S.queue, 1, { k = "event", id = a }); table.insert(S.queue, 1, { k = "event", id = "k_pass" })
+	local k = {}; for _, d in ipairs(W.list) do local f = d.from or ""; if (f:find("Kashmir") or f:find("Srinagar") or f:find("Pampore") or f:find("Dal Lake")) and M.available(d.id) then k[#k + 1] = d.id end end; if #k > 0 and rnd() < .7 then M.meet(k[rnd(#k)]) end
+	return M.apply({ iqb = 2, hp = 6 }) end
 function M.budget(rain)
 	local r = M.RAIN[rain or S.rain or "fair"][2]; local f = S.ref.fields
 	if r < 1 then local soft = (S.works.done.observatory and .5 or 1) * (1 - f * .08); r = 1 - (1 - r) * soft end
@@ -388,14 +438,15 @@ function M.budget(rain)
 	for _, p in ipairs(S.prov) do if not p.lost then local a = p.jama * (.5 + p.pros / 180) * (S.rate / 33) * coll * (1 + f * .07); due = due + a * .8; land = land + a * r * (.45 + p.order / 180) end; ord = ord + (p.lost and 0 or p.order) end
 	ord = ord / #S.prov
 	-- what's assessed and not collected (failed rains, disorder) is still owed: it accrues as arrears, and some comes in each harvest
-	local cs = S.crown / 100; local crown = land * cs; local short = max(0, due - land) * cs
+	local cs = S.crown / 100; local crown = land * cs * (S.court and (.86 + M.osk("wazir") / 400) or 1); local short = max(0, due - land) * cs
 	local arrin = (S.arrears or 0) * (.2 + S.ref.survey * .04) * (r >= 1 and 1.25 or r < .7 and .3 or .7)
 	local trade = 58 * (1 + S.ref.loom * .09 + S.ref.sea * .09) * (.4 + ord / 160) * (.75 + S.f.mer / 200) * (S.dec.toll and 1.08 or 1) * (S.dec.slave and .96 or 1) * (S.x.firangi < 20 and .85 or 1)
 	if S.china and S.w.zhu_mei and S.w.zhu_mei.st and not S.w.zhu_mei.gone then trade = trade * 1.18 end
 	-- the army, as the Mughals paid it: four men in five are the mansabdars' contingents, kept from their jagirs. The Khazana pays the ahadis, the guns and the guard, and whatever the jagirs can't cover
 	local jg = land - crown; local cont = S.men * .8 * 1.45; local cap = jg * .7; local kept = min(1, cap / max(1, cont))
-	local b = { land = crown, jagir = jg, arrin = arrin, short = short, trade = trade, jizya = S.dec.jizya and 25 or 0, army = S.men * .2 * 1.8, naqd = 0, kept = kept, cont = cont, cap = cap, court = S.courtcost + M.mahal_cost(), mahal = M.mahal_cost(), salary = S.salary * 4, works = 0 }
+	local b = { land = crown, jagir = jg, arrin = arrin, short = short, trade = trade, jizya = S.dec.jizya and 25 or 0, army = S.men * .2 * 1.8 * (1 + (M.holder("bakhshi") and (1 - M.ohon("bakhshi")) * .3 or 0)), naqd = 0, kept = kept, cont = cont, cap = cap, court = S.courtcost + M.mahal_cost() * M.saman_k() + M.court_pay(), mahal = M.mahal_cost() * M.saman_k(), officers = M.court_pay(), salary = S.salary * 4, works = 0 }
 	for _, w in ipairs(M.building()) do b.works = b.works + floor(idx(D.WORKS, w.id).cost * 1.5) end
+	b.skim = M.holder("wazir") and crown * (1 - M.ohon("wazir")) * .1 or 0
 	b.inn = b.land + b.arrin + b.trade + b.jizya; b.out = b.army + b.court + b.salary + b.works; b.net = b.inn - b.out
 	return b
 end
@@ -557,7 +608,7 @@ function M.crown(rite, regnal)
 	for i, d in ipairs(S.ledger) do d.due = 2 + i % 5 end
 	for _, f in ipairs(D.F) do if not S.backed[f.id] then S.f[f.id] = clamp(S.f[f.id] - 2) end end
 	S.jobs = {}; M.deal(); for _, id in ipairs({ "jahanara" }) do if not S.w[id] then M.meet(id) end end
-	S.jhar = 0; M.say("Coins are struck in your name.")
+	S.jhar = 0; M.court_init(); M.say("Coins are struck in your name.")
 end
 function M.pname(id) local p = idx(D.P, id); if p then return p.name, p end; for _, n in pairs(D.NEWP) do if n.id == id then return n.name, n end end end
 function M.jharokha() S.moves = S.moves - 1; S.jhar = 0; S.ppl = clamp(S.ppl + 4); S.dtemp = S.dtemp - 2; S.jhd = S.pt end
@@ -586,10 +637,11 @@ local function event(p)
 	if rnd() > p then return end
 	local pool, good, n = {}, nil, S.phase
 	for _, e in ipairs(K.events) do local on = false; for _, q in ipairs(e.ph) do if q == n then on = true end end
-		if on and not e.fest and not (S.evcd[e.id] and S.turn - S.evcd[e.id] < 24) and not (e.id == "jahanfather" and (S.pt > 12)) and not (e.id == "drought3" and S.rain ~= "thin") then
-			local ok = true; if e.need == "son16" then ok = false; for _, c in ipairs(S.kids) do if c.boy and M.kid_age(c) >= 16 then ok = true end end end
+		if on and not e.fest and not e.deck and not (S.evcd[e.id] and S.turn - S.evcd[e.id] < 24) and not (e.id == "jahanfather" and (S.pt > 12)) and not (e.id == "drought3" and S.rain ~= "thin") then
+			local ok = true; if e.need == "son16" then ok = false; for _, c in ipairs(S.kids) do if c.boy and M.kid_age(c) >= 16 then ok = true end end
+			elseif e.need then local n, a = e.need:match("^(%a+):?(.*)$"); if n == "c" then ok = false; for _, id in pairs(S.court or {}) do if id == a then ok = true end end elseif n == "dis" then local c = M.holder(a); ok = c ~= nil and c.hon < .6 elseif n == "o" then ok = M.holder(a) ~= nil elseif n == "no" then ok = S.court ~= nil and not M.holder(a) elseif n == "nine" then ok = M.nine() and not S.flags.nine end end
 			if ok then pool[#pool + 1] = e.id end end end
-	if #pool > 0 then local id = pool[rnd(#pool)]; S.evcd[id] = S.turn; table.insert(S.queue, { k = "event", id = id }) end
+	if #pool > 0 then local id = pool[rnd(#pool)]; S.evcd[id] = S.turn; if id == "c_nine" then S.flags.nine = 1 end; table.insert(S.queue, { k = "event", id = id }) end
 end
 local function chance_meet(p) if rnd() < p then local t = M.pool(); if #t > 0 then M.meet(t[rnd(#t)]) end end end
 function M.end_season()
@@ -624,7 +676,7 @@ function M.end_season()
 end
 function M.harvest(L)
 	local function say(t) L[#L + 1] = t end
-	S.mon = S.mon + 6; S.rain = S.nrain; roll_forecast(); if S.rain == "failed" then table.insert(S.queue, 1, { k = "famine" }) end; local b = M.budget(); S.khaz = S.khaz + b.net; S.arrears = max(0, ((S.arrears or 0) - b.arrin + b.short) * .92)
+	M.court_init(); S.mon = S.mon + 6; S.rain = S.nrain; roll_forecast(); if S.rain == "failed" then table.insert(S.queue, 1, { k = "famine" }) end; local b = M.budget(); S.khaz = S.khaz + b.net - b.skim; S.arrears = max(0, ((S.arrears or 0) - b.arrin + b.short) * .92)
 	say(M.RAIN[S.rain][3] .. string.format(" The Khazana takes in %d lakh and spends %d.", floor(b.inn), floor(b.out)))
 	if S.khaz < 0 then say("The Khazana's empty. Soldiers are selling their saddles."); S.men = S.men * .93 end
 	if S.purse < 0 then say("Your own purse is empty. The harem's cooks have been very inventive with lentils.") end
@@ -644,7 +696,11 @@ function M.harvest(L)
 	local n = 0; for _, d in ipairs(S.ledger) do if S.pt >= d.due then S.f[d.f] = clamp(S.f[d.f] - 5); n = n + 1 end end; if n > 0 then say(n == 1 and "Somebody you owe is still waiting." or n .. " people you owe are still waiting.") end
 	local p, tot, _, top, used = M.mahals(); if tot >= 10 and p[top] / tot > .6 then local b2 = idx(D.MAHAL, top); S.f[b2.back] = clamp(S.f[b2.back] + 2) end
 	if b.kept < .85 then S.f.tur = clamp(S.f.tur - 2); S.f.raj = clamp(S.f.raj - 1); say(string.format("The jagirs pay only %d%% of what the mansabdars are owed. Their horsemen are drifting home.", floor(b.kept * 100))) end
-	S.courtcost = min(90, S.courtcost + 1.2); S.crown = clamp(S.crown - .5, 10, 90)
+	S.courtcost = min(70, S.courtcost + 1.0 * M.saman_k()); S.crown = clamp(S.crown - .5, 10, 90)
+	-- the court at work: each man pulls his own way, the poet adds to your name, the physician to your health
+	for _, id in pairs(S.court) do for k, v in pairs(CT.by[id].fx or {}) do if S.f[k] then S.f[k] = clamp(S.f[k] + v) elseif k == "dh" then S.dh = clamp(S.dh + v, -100, 100) elseif k == "hap" then for _, w in ipairs(M.harem()) do S.w[w].hap = clamp(S.w[w].hap + v) end end end end
+	if S.court.kavi then S.iqb = S.iqb + M.osk("kavi") / 70 end; if M.nine() then S.iqb = S.iqb + 1; S.dtemp = S.dtemp - 1 end
+	local hpt = 82 - max(0, M.age() - 40) * 1.1 + (M.osk("hakim") - 50) / 5; S.hp = clamp((S.hp or 78) + (hpt - (S.hp or 78)) * .15); if (S.hurt or 0) > 0 then S.hurt = S.hurt - 1 end
 	S.dtemp = S.dtemp * .6; S.iqb = max(0, S.iqb - .4 - S.iqb * .019 + floor(S.ref.learn / 2) + (S.gear.sword == 4 and .5 or 0) + (S.gear.robe == 4 and .5 or 0))
 	for _, x in ipairs(D.X) do if not S.xdone[x.id] then local tgt = (x.id == "maratha" or x.id == "persia") and 27 or 38; S.x[x.id] = clamp(S.x[x.id] + (tgt - S.x[x.id]) * .07 + rnd(-4, 3))
 		if S.x[x.id] < 24 and #S.queue < 3 and (S.lastinv or -9) < S.pt - 3 and rnd() < .28 * chaos() then S.lastinv = S.pt; table.insert(S.queue, { k = "invade", id = x.id }) end end end
@@ -664,11 +720,14 @@ function M.harvest(L)
 	chance_meet(.35)
 	raise(1); M.ageing()
 	-- a move against you
-	if S.pt > 2 and rnd(100) <= M.coup_chance() then table.insert(S.queue, { k = "coup" }) elseif M.danger() >= 45 and not S.flags.dwarn then S.flags.dwarn = 1; say("Zorawar Khan's started tasting your food himself. The Danger's high. Look at why, and soon.") end
+	if S.cwarn and S.cwarn == S.pt - 1 then S.cwarn = nil; if rnd(100) <= M.coup_chance() * 1.5 + 10 then table.insert(S.queue, { k = "coup" }) else say("Whatever was being planned at night has been put away again.") end
+	elseif S.pt > 2 and rnd(100) <= M.coup_chance() then local c = M.holder("khufia"); if c and rnd() < c.sk / 100 * (.4 + c.hon * .6) then S.cwarn = S.pt; local a = M.coup(); local nm = {}; for _, id in ipairs(a) do nm[#nm + 1] = idx(D.F, id).short end; say(c.name .. " comes to you at night: the " .. table.concat(nm, " and the ") .. " are meeting in secret. If nothing changes, they'll move against you next harvest.") else table.insert(S.queue, { k = "coup" }) end
+	elseif M.danger() >= 45 and not S.flags.dwarn then S.flags.dwarn = 1; say("Zorawar Khan's started tasting your food himself. The Danger's high. Look at why, and soon.") end
 	if M.danger() < 35 then S.flags.dwarn = nil end
 	local age = M.age(); if age >= 52 and not S.flags.adoptq and not M.has_future() then S.flags.adoptq = 1; table.insert(S.queue, { k = "adopt" }) end
 	if age >= 58 and not S.flags.tired then S.flags.tired = 1; table.insert(S.queue, { k = "tired" }) end
-	if age >= 90 or (age >= 60 and rnd() * 100 < (2 + (age - 60) * 1.5) / 2) then table.insert(S.queue, { k = "dying" }) end
+	M.new_noise()
+	if age >= 90 or (age >= 60 and rnd() * 100 < (2 + (age - 60) * 1.5) / 2 * M.hak_k() * (1.3 - (S.hp or 78) / 250)) then table.insert(S.queue, { k = "dying" }) end
 end
 function M.coup()
 	local a, st = {}, 12; for _, f in ipairs(D.F) do if S.f[f.id] < 38 then a[#a + 1] = f.id; st = st + (f.men + (f.sway or 0) * 5) * 1.5 * (S.fpow and S.fpow[f.id] or 1) end end
