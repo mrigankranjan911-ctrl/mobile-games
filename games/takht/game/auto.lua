@@ -27,6 +27,7 @@ function M.queue(sk)
 	local S = sim.state(); local g = 0
 	while #S.queue > 0 and g < 60 do g = g + 1; local q = table.remove(S.queue, 1)
 		if q.k == "event" then local e = sim.idx(K.events, q.id); sim.choose(e, pick(e, sk))
+		elseif q.k == "story" then local m = sim.arc_beat(); if m then sim.arc_choose(pick(m, sk)) end
 		elseif q.k == "famine" then local m = sim.famine(); sim.choose(m, sim.can(m[1].cost) and sk > .3 and 1 or sim.can(m[2].cost) and 2 or 3)
 		elseif q.k == "chakra" then S.chakra = true; sim.choose(K.chakra, S.khaz > 80 and 2 or S.khaz > 50 and 1 or 3)
 		elseif q.k == "passed" then
@@ -86,6 +87,14 @@ function M.season(sk)
 		if #sim.building() < 2 and S.khaz > 60 + #sim.building() * 50 then for _, w in ipairs(D.WORKS) do if not S.works.done[w.id] and not sim.building_id(w.id) then if #sim.building() == 0 or sim.budget().net - sim.budget().skim > w.cost * 1.5 + 8 then sim.start_work(w.id) end break end end end
 		for _, g2 in ipairs(D.GEAR) do local l = S.gear[g2.id]; if l < 4 and S.purse > g2.lv[l + 1][2] + 150 then sim.buy(g2.id) break end end
 		for i, t in ipairs(D.THRONE) do if i > S.throne and i ~= 4 and S.purse > t[2] + 200 then sim.buy_throne(i) break end end
+	end
+	if S.phase == 3 then
+		if not sim.morning_done() then local KH = require("game.khas"); local o
+			if rnd() < .12 * (1 - sk) then o = ({ "wine", "opium", "harem" })[rnd(3)] elseif sim.craving() and rnd() > sk then o = (S.opium or 0) >= 40 and "opium" or "wine" else local lo, lk = 999; for _, k in ipairs({ "mar", "loo", "lrn", "cha", "sub" }) do if S.tr[k] < lo then lo, lk = S.tr[k], k end end; for _, m in ipairs(KH.MORNING) do if m.k == lk then o = m.id end end end
+			sim.morning(o) end
+		while #S.jobs > 0 and rnd() < .6 + sk * .4 do local j = sim.job(S.jobs[1]); sim.do_job(j.id, pick(j, sk)) end
+		if S.khas and rnd() < .6 + sk * .4 then local m = sim.khas_m(); sim.do_khas(pick(m, sk)) end
+		if #S.kids > 0 and S.moves > 1 and rnd() < .2 + sk * .5 then local KH = require("game.khas"); for s = 1, 2 do if not sim.tutor(s) and S.moves > 1 then local t = KH.TUTORS[s == 1 and 1 or (sk > .5 and 5 or rnd(#KH.TUTORS))]; if not sim.tutor(3 - s) or sim.tutor(3 - s).id ~= t.id then sim.set_tutor(s, t.id) end end end end
 	end
 	if S.phase == 3 and S.court then
 		for _, o in ipairs(CT.OFFICES) do if S.moves > 2 then local c = sim.holder(o.id); local bad = c and S.known[c.id] and c.hon < .55

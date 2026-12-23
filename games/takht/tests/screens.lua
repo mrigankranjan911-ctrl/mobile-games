@@ -90,7 +90,14 @@ do local CT = require("game.court"); st.known = {}; st.moves = 9; st.khaz = 400;
 	for _, c in ipairs(CT.hunt) do st.queue = { { k = "event", id = c.id } }; app.go("home"); app.next(); shot("hn_" .. c.id); popups() end
 	for _, c in ipairs(CT.events) do st.queue = { { k = "event", id = c.id } }; app.go("home"); app.next(); shot("ce_" .. c.id); popups() end
 	st.mon = st.mon - st.mon % 12 + 2; st.kashyr = nil; st.moves = 5; local p = sim.idx(st.prov, "kabul"); p.lost = nil; app.go("home"); shot("home_outings"); tap("kashmir"); shot("kashmir_menu"); app.close_popup(app.current_popup().buttons[1][2]); shot("kashmir_go"); popups(true)
-	for _, c in ipairs(CT.kashmir) do st.queue = { { k = "event", id = c.id } }; app.go("home"); app.next(); shot("ks_" .. c.id); popups() end end
+	for _, c in ipairs(CT.kashmir) do st.queue = { { k = "event", id = c.id } }; app.go("home"); app.next(); shot("ks_" .. c.id); popups() end
+	local KH = require("game.khas"); st.kids[#st.kids + 1] = { name = "Salim", boy = true, born = st.mon - 12 * 19, love = 50, sk = 40, les = {}, mom = "adopted" }; st.kids[#st.kids + 1] = { name = "Gauri", boy = false, born = st.mon - 12 * 15, love = 50, sk = 40, les = {}, mom = "adopted" }
+	for k = 1, #KH.MORNING do st.morn = nil; st.queue = {}; app.go("home"); shot("home_day"); tap("morning"); shot("morning_menu"); app.close_popup(app.current_popup().buttons[k][2]); shot("morning_" .. k); popups(true) end
+	st.wine = 60; st.morn = nil; app.go("home"); tap("morning"); shot("morning_crave"); popups(true); st.wine = 0
+	for _, m in ipairs(KH.khas) do st.khas = m.id; st.queue = {}; app.go("home"); shot("home_khas"); tap("khas"); shot("kh_" .. m.id); popups() end
+	for _, a in ipairs(sim.ARCS) do st.story = { id = a.id, b = 1, sc = 0, her = a.her and sim.pick_her(a.her), kid = sim.eldest16() }
+		for b = 1, 5 do if not st.story then break end; if b == 5 and a.id:byte(1) % 2 == 0 then st.story.sc = 0 end; st.queue = { { k = "story" } }; app.go("home"); app.next(); shot("arc_" .. a.id .. "_" .. b); popups() end; st.story = nil end
+	st.moves = 5; app.go("me", { t = "kids" }); shot("kids_tutors"); tap("tutors"); shot("tutors_menu"); app.close_popup(app.current_popup().buttons[1][2]); shot("tutor_seat"); app.close_popup(app.current_popup().buttons[1][2]); shot("tutor_set"); popups(true); app.go("me", { t = "kids" }); shot("kids_tutors2") end
 st.moves = 4; st.ledger[1].due = 0; for _, t in ipairs({ "f", "x", "salt" }) do app.go("court", { t = t }); shot("court_" .. t) end; tap("settle 1"); shot("settle"); popups(true); for i = 1, 4 do st.ledger[i] = { f = D.F[i].id, k = ({ "land", "rank", "gold", "marriage" })[i], due = 1, made = 1 } end; app.go("court", { t = "salt" }); shot("salt4"); st.moves = 4; tap("settle 4"); popups(true)
 app.go("house", { id = "ula" }); shot("house3"); for _, t in ipairs({ "you", "arms", "kids" }) do app.go("me", { t = t }); shot("me_" .. t) end; app.go("me", { t = "arms" }); tap("buy sword"); popups(true)
 -- every woman: meeting, page, wish, joining, night, leaving

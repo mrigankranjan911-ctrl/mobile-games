@@ -1,5 +1,5 @@
 -- Takht: the simulation. No drawing here. One state table, saved whole.
-local D = require("game.data"); local K = require("game.matters"); local W = require("game.women"); local PIC = require("game.pic_index"); local CT = require("game.court")
+local D = require("game.data"); local K = require("game.matters"); local W = require("game.women"); local PIC = require("game.pic_index"); local CT = require("game.court"); local KH = require("game.khas")
 -- the court's events and the hunt, bazaar and Kashmir decks join the event list; the three decks only come when you go out
 if not K._court then K._court = true; for _, e in ipairs(CT.events) do K.events[#K.events + 1] = e end
 	for deck, list in pairs({ hunt = CT.hunt, bazaar = CT.bazaar, kashmir = CT.kashmir }) do for _, e in ipairs(list) do e.ph = { 3 }; e.deck = deck; K.events[#K.events + 1] = e end end end
@@ -30,7 +30,7 @@ function M.date()
 	if S.phase == "war" then return MON[m + 1] .. " " .. M.year() end
 	return (SEA[m] or (m < 3 and "Spring" or m < 6 and "Summer rains" or m < 9 and "Autumn" or "Winter")) .. " " .. M.year()
 end
-function M.moves_max() return 4 + (S.phase == 3 and 1 or 0) - ((S.hurt or 0) > 0 and 1 or 0) end
+function M.moves_max() return (S.phase == 3 and 3 or 4) - ((S.hurt or 0) > 0 and 1 or 0) end
 function M.rank()
 	if S.phase == 1 then return S.fame >= 30 and "Right hand of the Babu" or "Hand to the Babu of Arrah" end
 	if S.phase == 2 then return S.fallen and "Rebel lord of Bengal" or S.fame >= 72 and "Diwan of Bengal" or S.fame >= 55 and "Karori of the delta" or "Clerk at Rajmahal" end
@@ -99,6 +99,10 @@ function M.apply(fx)
 		elseif k == "khaz" or k == "iqb" then S[k] = k == "iqb" and max(0, S[k] + v) or S[k] + v; note(LABEL[k], v)
 		elseif k == "pros" or k == "order" then for _, p in ipairs(S.prov) do if not p.lost then p[k] = clamp(p[k] + v, 5, 100) end end; note(k == "pros" and "prosperity everywhere" or "order everywhere", v)
 		elseif k == "build" then local n = 0; for _, w in ipairs(M.building()) do w.n = w.n + v; n = n + 1 end; if n > 0 then note(n == 2 and "harvests' work on both great works" or "harvests' work on the great work", v) end
+		elseif k == "arc" then if S.story then S.story.sc = S.story.sc + v end
+		elseif k == "aend" then S.aend = true
+		elseif k == "hwin" then local id = S.story and S.story.her; if id then local w = M.meet(id, true); w.love = clamp(w.love + v); note(W.by[id].short, v) end
+		elseif k == "slove" or k == "ssk" then local c = S.kids[(S.story and S.story.kid) or S.skid or 0]; if c then if k == "slove" then c.love = clamp(c.love + v); note(c.name .. "'s love", v) else c.sk = min(100, c.sk + v); note(c.name .. "'s skill", v) end end
 		elseif k == "reveal" then local c = M.holder(v); if c then S.known[c.id] = true; out[#out + 1] = "You know " .. c.name .. " now" end
 		elseif k == "fire" then local c = M.court_dismiss(v, true); if c then out[#out + 1] = c.name .. " leaves the court" end
 		elseif k == "hurt" then S.hurt = max(S.hurt or 0, v); out[#out + 1] = "You're hurt: a move fewer next harvest"
@@ -146,10 +150,54 @@ local function draw(deck, key, n, ban)
 	return out
 end
 M.DECK = { [1] = "work1", [2] = "work2", [3] = "work3" }
-function M.deal() if M.DECK[S.phase] then S.jobs = draw(K[M.DECK[S.phase]], M.DECK[S.phase], 3) end end
+function M.deal() if M.DECK[S.phase] then S.jobs = draw(K[M.DECK[S.phase]], M.DECK[S.phase], S.phase == 3 and 2 or 3) end; if S.phase == 3 then M.deal_khas() end end
+-- what a petition or story needs before it can come
+local function need_ok(n)
+	if not n then return true end; if n == "son16" then return M.eldest16() ~= nil elseif n == "dau14" then return M.daughter14() ~= nil end
+	local k, a = n:match("^(%a+):?(.*)$")
+	if k == "c" then for _, id in pairs(S.court or {}) do if id == a then return true end end; return false elseif k == "dis" then local c = M.holder(a); return c ~= nil and c.hon < .6 elseif k == "o" then return M.holder(a) ~= nil elseif k == "no" then return S.court ~= nil and not M.holder(a) end
+	return true
+end
+M.need_ok = need_ok
+function M.eldest16() local b; for i, c in ipairs(S.kids) do if c.boy and M.kid_age(c) >= 16 and (not b or c.born < S.kids[b].born) then b = i end end; return b end
+function M.daughter14() local b; for i, c in ipairs(S.kids) do if not c.boy and M.kid_age(c) >= 14 and not c.wed and (not b or c.born < S.kids[b].born) then b = i end end; return b end
+-- the Diwan-i Khas: one petition a harvest, from the great
+function M.deal_khas() S.used.khas = S.used.khas or {}; local p = {}; for _, m in ipairs(KH.khas) do if not S.used.khas[m.id] and need_ok(m.need) then p[#p + 1] = m.id end end
+	if #p == 0 then S.used.khas = {}; for _, m in ipairs(KH.khas) do if need_ok(m.need) then p[#p + 1] = m.id end end end; S.khas = #p > 0 and p[rnd(#p)] or nil end
+function M.khas_m() return S.khas and M.fill(idx(KH.khas, S.khas)) end
+function M.do_khas(i) local m = M.khas_m(); S.used.khas = S.used.khas or {}; S.used.khas[S.khas] = true; S.khas = nil; return M.choose(m, i) end
+-- names in the text: {h} the woman in a story, {s} your eldest son, {d} a daughter of fourteen or more
+function M.fill(m) local map = {}; local her = S.story and S.story.her; if her then map["{h}"] = W.by[her].short end; local ki = S.story and S.story.kid or M.eldest16(); S.skid = ki; if ki then map["{s}"] = S.kids[ki].name end; local di = M.daughter14(); if di then map["{d}"] = S.kids[di].name end
+	local function f(x) if type(x) ~= "string" then return x end; return (x:gsub("{%a}", function(k) return map[k] or k end)) end
+	local c = {}; for k, v in pairs(m) do c[k] = f(v) end; for i, o in ipairs(m) do local q = {}; for k, v in pairs(o) do q[k] = f(v) end; c[i] = q end; return c end
+-- the morning: one each harvest. Gains shrink as a skill rises; the pleasures build a habit
+function M.morning_done() return S.morn == S.pt end
+function M.craving() return ((S.wine or 0) >= 40 and S.vwine ~= S.pt) or ((S.opium or 0) >= 40 and S.vopium ~= S.pt) end
+function M.morning_gain(k) local s = S.tr[k]; return s >= 85 and .5 or max(1, floor((100 - s) / 22 + .5)) end
+function M.morning(id) local o = idx(KH.MORNING, id); S.morn = S.pt; local fx = {}; for k, v in pairs(o.fx or {}) do fx[k] = v end
+	if o.k then local g = M.morning_gain(o.k); if g < 1 then g = rnd() < g and 1 or 0 end; if M.craving() then g = floor(g / 2) end; fx[o.k] = (fx[o.k] or 0) + g end
+	if o.vice then S[o.vice] = min(100, (S[o.vice] or 0) + (o.vice == "opium" and 14 or 9)); S["v" .. o.vice] = S.pt end
+	if o.idle then S.idle = (S.idle or 0) + 2 end
+	fx.hp = (fx.hp or 0) + (o.hp or 0); local best; for _, w in ipairs(M.harem()) do if not best or S.w[w].love > S.w[best].love then best = w end end; S.favid = best
+	return o.t, M.apply(fx) end
+-- what the physician tells you, which isn't always what's true
+function M.health_report() local h = M.holder("hakim"); local r = S.hp or 78; if h then r = clamp(r + (rnd() * 2 - 1) * (100 - h.sk) * .25 + (1 - h.hon) * 22) end; local w = r >= 80 and "excellent" or r >= 65 and "good" or r >= 50 and "fair" or r >= 35 and "poor" or "grave"; return h, w end
+-- the tutors: two seats, shared by all the children
+function M.tutor(slot) local id = S.tutors and S.tutors[slot]; return id and idx(KH.TUTORS, id) end
+function M.set_tutor(slot, id) S.tutors = S.tutors or {}; S.moves = S.moves - 1; S.tutors[slot] = id end
+function M.kid_traits(c) local t = {}; local d, p = c.disc or 0, c.pride or 0; if d >= 15 then t[#t + 1] = "disciplined" elseif d <= -15 then t[#t + 1] = "indolent" end; if p >= 15 then t[#t + 1] = "proud" elseif p <= -15 then t[#t + 1] = "humble" end; return t end
+-- the stories: one at a time, a beat each harvest
+M.ARCS = {}; for _, f in ipairs({ "game.arcs_a", "game.arcs_b" }) do for _, a in ipairs(require(f)) do M.ARCS[#M.ARCS + 1] = a end end
+function M.pick_her(f) local best, cand = {}, {}; for _, d in ipairs(W.list) do if M.available(d.id) and d.region == "H" and f.rank:find(d.rank, 1, true) and (not f.faith or d.faith == f.faith) then cand[#cand + 1] = d.id; for _, w in ipairs(f.like or {}) do if (d.from or ""):find(w, 1, true) then best[#best + 1] = d.id break end end end end; local t = #best > 0 and best or cand; return #t > 0 and t[rnd(#t)] or nil end
+function M.arc_start() local pool = {}; S.arcsdone = S.arcsdone or {}; for _, a in ipairs(M.ARCS) do if not S.arcsdone[a.id] and need_ok(a.need) then pool[#pool + 1] = a end end; if #pool == 0 then return end
+	local a = pool[rnd(#pool)]; local her; if a.her then her = M.pick_her(a.her); if not her then return end end
+	S.story = { id = a.id, b = 1, sc = 0, her = her, kid = M.eldest16() }; table.insert(S.queue, 1, { k = "story" }) end
+function M.arc_def() return S.story and idx(M.ARCS, S.story.id) end
+function M.arc_beat() local a = M.arc_def(); if not a then return end; local m = S.story.b <= 4 and a.b[S.story.b] or (S.story.sc >= (a.goal or 3) and a.b.win or a.b.lose); local c = M.fill(m); c.man = c.man or a.man; c.src = a.src; if S.story.b == 1 then c.t = (a.src == "khas" and "Diwan-i Khas: " or "Diwan-i Aam: ") .. c.t end; c.arct = M.fill({ t = a.t }).t; return c end
+function M.arc_choose(i) local m = M.arc_beat(); S.aend = nil; local g, fx, ok = M.choose(m, i); if S.story then local fin = S.story.b >= 5 or S.aend; S.story.b = S.story.b + 1; if fin then S.arcsdone = S.arcsdone or {}; S.arcsdone[S.story.id] = true; S.story = nil end end; S.aend = nil; return g, fx, ok end
 function M.job(id) return idx(K[M.DECK[S.phase]], id) end
 function M.do_job(id, i)
-	S.moves = S.moves - 1; local u = M.DECK[S.phase]; S.used[u] = S.used[u] or {}; S.used[u][id] = true
+	if S.phase ~= 3 then S.moves = S.moves - 1 end; local u = M.DECK[S.phase]; S.used[u] = S.used[u] or {}; S.used[u][id] = true
 	for k, j in ipairs(S.jobs) do if j == id then table.remove(S.jobs, k) break end end
 	return M.choose(idx(K[u], id), i)
 end
@@ -395,7 +443,7 @@ local function roll_forecast() S.nrain = next_rain(); S.ftell = rnd(100) <= M.as
 function M.holder(off) local id = S.court and S.court[off]; return id and CT.by[id] end
 function M.osk(off) local c = M.holder(off); return c and c.sk or 25 end
 function M.ohon(off) local c = M.holder(off); return c and c.hon or 1 end
-function M.court_pay() local p = 0; for _, id in pairs(S.court or {}) do p = p + CT.by[id].pay end; return p end
+function M.court_pay() local p = 0; for _, id in pairs(S.court or {}) do p = p + CT.by[id].pay end; for s = 1, 2 do local t = M.tutor(s); if t then p = p + t.pay end end; return p end
 function M.saman_k() return S.court and (1.25 - M.osk("saman") / 200) or 1 end
 function M.hak_k() return S.court and (1.5 - M.osk("hakim") / 100) or 1 end
 function M.astro_acc() if not S.court then return 72 end; return S.court.najumi and (36 + M.osk("najumi") * .6) or 45 end
@@ -422,7 +470,7 @@ function M.bazaar_go(dis) S.moves = S.moves - 1; S.bazd = S.pt; local best; for 
 	local a = table.remove(t, rnd(#t)); local b = table.remove(t, rnd(#t)); table.insert(S.queue, 1, { k = "event", id = b }); table.insert(S.queue, 1, { k = "event", id = a })
 	local caught = dis and rnd(100) <= 6; local fx = dis and (caught and { danger = 2, ppl = -2 } or {}) or { ppl = 3, iqb = 1 }; if dis then S.truthpt = S.pt end; return M.apply(fx), caught end
 function M.fill_w(m) local id = S.favid; if not id then return m end; local c = {}; for k, v in pairs(m) do c[k] = v end; local n = W.by[id].short; c.t = m.t:gsub("{w}", n); c.s = m.s:gsub("{w}", n); c.w = id; return c end
-function M.can_kashmir() if S.phase ~= 3 then return false, "" end; local p = idx(S.prov, "kabul"); if not p or p.lost then return false, "Kashmir isn't yours." end; if (S.mon % 12) >= 6 then return false, "The passes open in spring." end; if S.kashyr == M.year() then return false, "The court's been this year." end; if S.moves < 2 then return false, "It takes two moves." end; return true end
+function M.can_kashmir() if S.phase ~= 3 then return false, "" end; local p = idx(S.prov, "kabul"); if not p or p.lost then return false, "Not yours" end; if (S.mon % 12) >= 6 then return false, "In spring" end; if S.kashyr == M.year() then return false, "Been this year" end; if S.moves < 2 then return false, "Two moves" end; return true end
 function M.kashmir_go() S.moves = S.moves - 2; S.khaz = S.khaz - 18; S.purse = S.purse - 20; S.kashyr = M.year(); S.kash = S.pt
 	for _, id in ipairs(M.harem()) do S.w[id].hap = clamp(S.w[id].hap + 6) end
 	S.dtemp = S.dtemp + 5; for _, p in ipairs(S.prov) do if p.id == "agra" or p.id == "delhi" then p.order = clamp(p.order - 4, 5, 100) end end
@@ -492,6 +540,9 @@ function M.danger()
 	if M.age() >= 52 then t[#t + 1] = { "You're getting old", min(12, (M.age() - 50) * .8) } end
 	local gv = 0; for _, c in ipairs(S.kids) do if c.suba and c.love < 35 then gv = gv + 1 end end; if gv > 0 then t[#t + 1] = { "Governor sons who don't love you", gv * 5 } end
 	if S.chakra == true then t[#t + 1] = { "Samrat Chakravartin", -8 } end
+	if (S.unheard or 0) >= 1 then t[#t + 1] = { "Petitions unheard", S.unheard * 1.5 } end
+	local vd = max(S.opium or 0, (S.wine or 0) * .8); if vd >= 45 then t[#t + 1] = { "The emperor's seldom seen", (vd - 40) * .35 } end
+	if (S.idle or 0) >= 1 then t[#t + 1] = { "An idle emperor", S.idle } end
 	t[#t + 1] = { "Your own army", -min(22, S.men * (.2 + .8 * kp) * .28) }; t[#t + 1] = { "Plots and rumours", S.dtemp }; if S.works.done.mosque then t[#t + 1] = { "The Friday Mosque", -4 } end
 	local s = 0; for _, v in ipairs(t) do s = s + v[2] end; return floor(clamp(s)), t
 end
@@ -685,7 +736,7 @@ function M.harvest(L)
 	for _, p in ipairs(S.prov) do if not p.lost then p.pros = clamp(p.pros + 1 + S.ref.fields * .35 - (S.rate - 33) * .22 - bad * (S.works.done.observatory and .5 or 1) + (p.order < 35 and -2 or 0), 5, 100)
 		local tgt = 30 + S.ppl * .42 + min(18, S.men * .22) + (S.iqb > 60 and 6 or 0) + ((p.id == "deccan" or p.id == "kabul") and -10 or 0); p.order = clamp(p.order + (tgt - p.order) * .18 + rnd(-4, 4) * chaos())
 		if p.order < 27 and not p.rebel then p.rebel = true; table.insert(S.queue, { k = "revolt", id = p.id }) end end end
-	for _, c in ipairs(S.kids) do if c.suba then local p = idx(S.prov, c.post); if p and not p.lost then p.order = clamp(p.order + (c.sk - 35) / 30) end; c.sk = min(100, c.sk + .6) end end
+	for _, c in ipairs(S.kids) do if c.suba then local p = idx(S.prov, c.post); if p and not p.lost then p.order = clamp(p.order + (c.sk - 35) / 30 + (c.disc or 0) / 80) end; c.sk = min(100, c.sk + .6) end end
 	-- people and powers
 	local t = 47 - (S.rate - 33) * 1.5 + S.ref.fields * 2 + (S.dec.merit and 4 or 0) + (S.dec.toll and 4 or 0) + (S.dec.jizya and -26 or 0) + (S.works.done.temple and 4 or 0) - bad * 1.4; S.ppl = clamp(S.ppl + (t - S.ppl) * .2)
 	S.jhar = S.jhar + 1; if S.jhar >= 3 then S.ppl = clamp(S.ppl - 3); S.dtemp = S.dtemp + 3; say("You haven't stood at the window for a long time. In the bazaar they say that you're dead, and that the one on the throne's a cousin.") end
@@ -701,6 +752,25 @@ function M.harvest(L)
 	for _, id in pairs(S.court) do for k, v in pairs(CT.by[id].fx or {}) do if S.f[k] then S.f[k] = clamp(S.f[k] + v) elseif k == "dh" then S.dh = clamp(S.dh + v, -100, 100) elseif k == "hap" then for _, w in ipairs(M.harem()) do S.w[w].hap = clamp(S.w[w].hap + v) end end end end
 	if S.court.kavi then S.iqb = S.iqb + M.osk("kavi") / 70 end; if M.nine() then S.iqb = S.iqb + 1; S.dtemp = S.dtemp - 1 end
 	local hpt = 82 - max(0, M.age() - 40) * 1.1 + (M.osk("hakim") - 50) / 5; S.hp = clamp((S.hp or 78) + (hpt - (S.hp or 78)) * .15); if (S.hurt or 0) > 0 then S.hurt = S.hurt - 1 end
+	-- petitions nobody heard: the people and the houses notice. In a haze, the first lady hears the Khas for you
+	local un = #(S.jobs or {}); local hz = (S.opium or 0) >= 60 or (S.wine or 0) >= 70
+	if S.khas and hz and S.first and S.w[S.first] then local m = M.khas_m(); M.choose(m, 1); S.used.khas = S.used.khas or {}; S.used.khas[S.khas] = true; S.khas = nil; S.w[S.first].love = clamp(S.w[S.first].love + 2); say(W.by[S.first].short .. " heard the Diwan-i Khas in your place, and decided it as she thought best.") end
+	if un > 0 then S.ppl = clamp(S.ppl - 3 * un); S.iqb = S.iqb - un; S.unheard = (S.unheard or 0) + un * 2 end
+	if S.khas then local m = idx(KH.khas, S.khas); if m and m.fac then S.f[m.fac] = clamp(S.f[m.fac] - 5) end; S.unheard = (S.unheard or 0) + 3; S.used.khas = S.used.khas or {}; S.used.khas[S.khas] = true; S.khas = nil; un = un + 1 end
+	if un > 0 then say(un == 1 and "A petitioner went home unheard, and said so." or un .. " petitioners went home unheard, and said so.") end
+	S.unheard = (S.unheard or 0) * .6; S.idle = (S.idle or 0) * .7
+	-- the pleasures: a habit fades if you leave it alone; a strong one makes you ill and short with everyone
+	for _, v in ipairs({ "wine", "opium" }) do local d = S[v] or 0
+		if d > 0 and S["v" .. v] ~= S.pt then if d >= 40 then S.hp = clamp((S.hp or 78) - 2); S.iqb = S.iqb - 1; say(v == "wine" and "You went without wine this harvest, and were short with everyone." or "You went without opium this harvest. Your hands shook in the Diwan-i Khas.") end; S[v] = max(0, d - (v == "opium" and 3 or 5)) end
+		if d >= 60 then S.hp = clamp((S.hp or 78) - 2) end end
+	-- the tutors, and the children's own natures
+	local T = {}; for s = 1, 2 do local t = M.tutor(s); if t then T[#T + 1] = t end end
+	local tsk, tst, tpr = 0, 0, 0; for _, t in ipairs(T) do tsk = tsk + t.sk / 2; tst = tst + t.str; tpr = tpr + t.pri end
+	for _, c in ipairs(S.kids) do local a = M.kid_age(c)
+		if a >= 5 and a <= 17 then if #T > 0 then local u = S.works.done.university and 1.5 or 1; c.sk = min(100, c.sk + tsk / 40 * u * (1 + (c.disc or 0) / 100)); c.disc = clamp((c.disc or 0) + tst * 1.5, -40, 40); c.pride = clamp((c.pride or 0) + tpr * 1.5, -40, 40); for _, t in ipairs(T) do c.les[t.les] = (c.les[t.les] or 0) + .07; if t.love then c.love = clamp(c.love + t.love) end end else c.disc = clamp((c.disc or 0) - .5, -40, 40) end end
+		if a >= 16 and (c.pride or 0) >= 15 and not c.suba then c.love = clamp(c.love - .4) elseif (c.pride or 0) <= -15 then c.love = clamp(c.love + .4) end end
+	-- a story that's running comes back each harvest; otherwise one may start
+	if S.story then table.insert(S.queue, 1, { k = "story" }) elseif S.pt > 1 and rnd() < .15 then M.arc_start() end
 	S.dtemp = S.dtemp * .6; S.iqb = max(0, S.iqb - .4 - S.iqb * .019 + floor(S.ref.learn / 2) + (S.gear.sword == 4 and .5 or 0) + (S.gear.robe == 4 and .5 or 0))
 	for _, x in ipairs(D.X) do if not S.xdone[x.id] then local tgt = (x.id == "maratha" or x.id == "persia") and 27 or 38; S.x[x.id] = clamp(S.x[x.id] + (tgt - S.x[x.id]) * .07 + rnd(-4, 3))
 		if S.x[x.id] < 24 and #S.queue < 3 and (S.lastinv or -9) < S.pt - 3 and rnd() < .28 * chaos() then S.lastinv = S.pt; table.insert(S.queue, { k = "invade", id = x.id }) end end end

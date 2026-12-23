@@ -11,10 +11,11 @@ local function end_button(y)
 	local st = sim.state(); local left = st.moves > 0; local word = st.phase == 3 and "harvest" or "season"
 	ui.button(left and "End the " .. word .. " early" or "End the " .. word, 24, y, 672, 84, function() if left then app.popup({ title = "Already?", text = "You've " .. st.moves .. (st.moves == 1 and " move" or " moves") .. " left.", buttons = { { "End it anyway", end_season }, { "Stay", nil } } }) else end_season() end end, { style = left and "secondary" or "primary" })
 end
+local function clip(s, w, n) local out, k = {}, 0; for l in (ui.wrap(s, w, F.tiny) .. "\n"):gmatch("(.-)\n") do k = k + 1; if k <= n then out[k] = l end end; if k <= n then return s end; return (table.concat(out, "\n"):gsub("[%s,%.;:]+%S*$", "")) .. "..." end
 local function jobs(y, h)
 	local st = sim.state()
 	for i, id in ipairs(st.jobs) do
-		local m = sim.job(id); ui.button("", 24, y, 672, h - 8, function() if app.need_move() then return end; app.matter(m, function() app.next() end, nil, function(k) return sim.do_job(id, k) end) end, { style = "card", name = "job " .. i })
+		local m = sim.job(id); ui.button("", 24, y, 672, h - 8, function() if st.phase ~= 3 and app.need_move() then return end; app.matter(m, function() app.next() end, nil, function(k) return sim.do_job(id, k) end) end, { style = "card", name = "job " .. i })
 		if m.man then app.man(m.man, 32, y + 8, h - 40, h - 24) else ui.icon(st.phase == 3 and "people" or "home", 24 + h / 2 - 8, y + h / 2 - 4, 56, C.gold) end
 		ui.text(m.t, h + 18, y + 12, 660 - h, { font = F.bold, fit = true }); local s = m.s; if ui.text_height(s, 660 - h, F.tiny) > (h - 60) then local n = math.floor((h - 60) / ui.line_h(F.tiny)); local _, k = 0, 0; local out = {}; for l in (ui.wrap(s, 660 - h, F.tiny) .. "\n"):gmatch("(.-)\n") do k = k + 1; if k <= n then out[k] = l end end; s = table.concat(out, "\n"):gsub("[%s,%.;:]+%S*$", "") .. "..." end
 		ui.text(s, h + 18, y + 46, 662 - h, { font = F.tiny, color = C.dim }); y = y + h
@@ -51,7 +52,11 @@ S.home = function()
 		ui.card(474, y - 10, 222, 92); ui.icon("rain", 506, y + 36, 38, f == "failed" and C.bad or f == "thin" and C.warn or C.info); ui.text("Next rains", 534, y + 4, 156, { font = F.tiny, color = C.dim }); ui.text((sure and "" or "Likely ") .. sim.RAIN[f][1], 534, y + 34, 154, { font = F.small, fit = true }); y = y + 96
 		ui.button("", 24, y, 672, 92, function() if app.need_move() then return end; sim.jharokha(); app.save(); ui.sfx("fanfare"); app.popup({ place = "jharokha", small = true, title = "The jharokha", text = "They've been there since before it was light. When you step out there's a sound like the sea drawing back. You aren't required to do anything. You're only required to be there.\n\nThe people +4, Danger -2.", mood = "good", buttons = { { "Go in" } } }) end, { style = "card", name = "jharokha", enabled = st.moves > 0 and st.jhd ~= st.pt }); ui.icon("eye", 66, y + 46, 46, C.gold); ui.text("Stand at the window", 106, y + 14, 570, { font = F.bold }); ui.text(st.jhd == st.pt and "They've seen you this harvest." or st.jhar >= 2 and "They haven't seen you for a year. They're starting to say that you're dead." or "Show yourself at dawn. Miss it for too long and they'll think the worst.", 106, y + 50, 576, { font = F.tiny, color = st.jhar >= 2 and C.warn or C.dim, fit = true }); y = y + 102
 		y = S._outings(y)
-		y = app.section("Petitions in the Diwan-i Am", y); y = jobs(y, 124); if y < 1010 then news(y + 4, 1066) end; end_button(1076)
+		y = app.section("Diwan-i Aam: the people", y); y = jobs(y, 104)
+		y = app.section("Diwan-i Khas: the great", y); local km = sim.khas_m()
+		if km then ui.button("", 24, y, 672, 96, function() app.matter(km, function() app.next() end, nil, function(k) return sim.do_khas(k) end) end, { style = "card", name = "khas" }); if km.man then app.man(km.man, 32, y + 8, 64, 80) else ui.icon("crown", 64, y + 48, 48, C.gold) end; ui.text(km.t, 112, y + 10, 568, { font = F.bold, fit = true }); ui.text(clip(km.s, 568, 2), 112, y + 44, 568, { font = F.tiny, color = C.dim }); y = y + 104
+		else ui.text("Nobody's waiting in the Hall of Private Audience.", 24, y + 6, 672, { font = F.small, color = C.faint }); y = y + 46 end
+		if y < 1010 then news(y + 4, 1066) end; end_button(1076)
 	end
 	app.tabbar("home")
 end
@@ -162,9 +167,10 @@ S.me = function(a)
 		for _, g in ipairs(D.GEAR) do local l = st.gear[g.id]; local n = g.lv[l + 1]; ui.card(24, y, 672, 102); ui.icon(g.icon, 72, y + 51, 54, ({ C.faint, C.info, C.violet, C.gold })[l]); ui.text(g.lv[l][1], 120, y + 8, 390, { font = F.bold, fit = true }); ui.text(g.lv[l][3] or "It'll do.", 120, y + 42, 390, { font = F.tiny, color = C.good, fit = true }); ui.text(n and "Next: " .. n[1] .. ". " .. (n[3] or "") or "There's nothing finer in the world.", 120, y + 69, 390, { font = F.tiny, color = C.dim, fit = true }); if n then ui.button(app.num(n[2]), 526, y + 19, 154, 64, function() local t = sim.buy(g.id); app.save(); ui.sfx("cash"); app.msg("It's yours: " .. t .. ".", "coin", g.name) end, { font = F.small, enabled = st.purse >= n[2], name = "buy " .. g.id, icon = "gem" }) end; y = y + 108 end
 		if st.phase == 3 then y = app.section("Your throne", y + 2); ui.card(24, y, 672, 138); ui.icon("crown", 72, y + 62, 62, C.gold); local t = D.THRONE[st.throne]; ui.text(t[1], 120, y + 10, 390, { font = F.bold, fit = true }); ui.text(t[3], 120, y + 44, 390, { font = F.tiny, color = C.dim }); if st.throne < 5 then local n = D.THRONE[5]; ui.button(app.num(n[2]), 526, y + 24, 154, 64, function() confirm(n[1], n[3] .. " It'll be nine years' income, and they'll talk about it for a thousand.", "Commission it", function() sim.buy_throne(5); app.save(); ui.sfx("fanfare"); app.refresh() end, "throne") end, { font = F.small, enabled = st.purse >= n[2], name = "buy throne", icon = "gem" }); ui.text(n[1], 500, y + 98, 190, { font = F.tiny, color = C.gold, align = "center", fit = true }) end end
 	else
+		if st.phase == 3 and #st.kids > 0 then y = S._tutors(y) end
 		if #st.kids == 0 then ui.text("No children yet. The astrologers are very tactful about it.", 40, y + 60, 640, { align = "center", color = C.dim }) end
 		local y0 = ui.vscroll_begin("kids", 0, y, 720, 1168 - y); local yy = y0
-		for i, c in ipairs(st.kids) do local m = W.by[c.mom]; local ch = sim.character(c); ui.card(24, yy, 672, 188); if m then app.photo(app.thumb(c.mom), 34, yy + 10, 96, 112) end; ui.text(c.name .. ", " .. (sim.kid_age(c) < 1 and "newborn" or sim.kid_age(c)) .. (st.heir == i and "  ·  your heir" or ""), 146, yy + 10, 534, { font = F.head, fit = true, color = st.heir == i and C.gold or C.text }); ui.text((c.boy and "Son" or "Daughter") .. (m and " of " .. m.short or ", by choice") .. (sim.legit(c) and "" or ", a concubine's child") .. (c.suba and ". Governor of " .. sim.SUBAS[c.suba][1] or c.post and ". Governs " .. sim.pname(c.post) or "") .. (c.cmd and ". Commands horse" or "") .. (sim.kid_age(c) >= 14 and (sim.able(c) and ". Able" or ". Not yet able") or ""), 146, yy + 50, 534, { font = F.tiny, color = C.dim, fit = true }); ui.text(sim.kid_age(c) >= 5 and sim.CHAR[ch] or "Has your nose, poor thing.", 146, yy + 76, 534, { font = F.tiny, color = (ch == "crue" or ch == "trea") and C.warn or C.good }); app.stat("Loves you", c.love, 34, yy + 136, 180, app.mood(c.love)); app.stat("Able", c.sk, 232, yy + 136, 180, C.info)
+		for i, c in ipairs(st.kids) do local m = W.by[c.mom]; local ch = sim.character(c); ui.card(24, yy, 672, 188); if m then app.photo(app.thumb(c.mom), 34, yy + 10, 96, 112) end; ui.text(c.name .. ", " .. (sim.kid_age(c) < 1 and "newborn" or sim.kid_age(c)) .. (st.heir == i and "  ·  your heir" or ""), 146, yy + 10, 534, { font = F.head, fit = true, color = st.heir == i and C.gold or C.text }); ui.text((c.boy and "Son" or "Daughter") .. (m and " of " .. m.short or ", by choice") .. (sim.legit(c) and "" or ", a concubine's child") .. (c.suba and ". Governor of " .. sim.SUBAS[c.suba][1] or c.post and ". Governs " .. sim.pname(c.post) or "") .. (c.cmd and ". Commands horse" or "") .. (sim.kid_age(c) >= 14 and (sim.able(c) and ". Able" or ". Not yet able") or "") .. (#sim.kid_traits(c) > 0 and (". " .. table.concat(sim.kid_traits(c), ", ")):gsub("%. %l", string.upper) or ""), 146, yy + 50, 534, { font = F.tiny, color = C.dim, fit = true }); ui.text(sim.kid_age(c) >= 5 and sim.CHAR[ch] or "Has your nose, poor thing.", 146, yy + 76, 534, { font = F.tiny, color = (ch == "crue" or ch == "trea") and C.warn or C.good }); app.stat("Loves you", c.love, 34, yy + 136, 180, app.mood(c.love)); app.stat("Able", c.sk, 232, yy + 136, 180, C.info)
 			local free = c.tt ~= st.turn; ui.button(free and "Spend time" or "Again next " .. (st.phase == 3 and "harvest" or "season"), 428, yy + 124, 252, 54, function() S._kid(i) end, { style = "secondary", font = F.small, name = "kid " .. i, enabled = free }); yy = yy + 198 end
 		ui.vscroll_end(yy - y0 + 10)
 	end
@@ -215,11 +221,12 @@ end
 -- going out: the hunt, the bazaar, the summer in Kashmir
 local CT = require("game.court"); local CP = require("game.court_pics")
 function S._outings(y)
-	local st = sim.state(); local w = 216
+	local st = sim.state(); local w = 159
 	local function cell(i, icon, t, s, fn, on, name) local x = 24 + (i - 1) * (w + 12); ui.button("", x, y, w, 84, fn, { style = "card", enabled = on, name = name }); ui.icon(icon, x + 36, y + 42, 34, on and C.gold or C.faint); ui.text(t, x + 62, y + 12, w - 72, { font = F.small, fit = true, color = on and C.text or C.faint }); ui.text(s, x + 62, y + 46, w - 72, { font = F.tiny, color = C.dim, fit = true }) end
-	cell(1, "spear", "Hunt", st.hunted == st.pt and "Done this harvest" or "A move", function() if app.need_move() then return end; S._hunt() end, st.moves > 0 and st.hunted ~= st.pt, "hunt")
-	cell(2, "people", "Bazaar", st.bazd == st.pt and "Done this harvest" or "A move", function() if app.need_move() then return end; S._bazaar() end, st.moves > 0 and st.bazd ~= st.pt, "bazaar")
-	local ok, why = sim.can_kashmir(); cell(3, "landmark", "Kashmir", ok and "Two moves" or why, function() S._kashmir() end, ok, "kashmir")
+	cell(1, "lamp", "Morning", sim.morning_done() and "Done" or "Free", function() S._morning() end, not sim.morning_done(), "morning")
+	cell(2, "spear", "Hunt", st.hunted == st.pt and "Done" or "A move", function() if app.need_move() then return end; S._hunt() end, st.moves > 0 and st.hunted ~= st.pt, "hunt")
+	cell(3, "people", "Bazaar", st.bazd == st.pt and "Done" or "A move", function() if app.need_move() then return end; S._bazaar() end, st.moves > 0 and st.bazd ~= st.pt, "bazaar")
+	local ok, why = sim.can_kashmir(); cell(4, "landmark", "Kashmir", ok and "Two moves" or why, function() S._kashmir() end, ok, "kashmir")
 	return y + 96
 end
 function S._hunt()
@@ -266,4 +273,34 @@ S.office = function(a)
 		else ui.button(cur and "Give him the office  (a move)" or "Appoint him  (a move)", 44, y + 170, 632, 54, function() if app.need_move() then return end; local old = sim.court_appoint(o.id, c.id); app.save(); ui.sfx("fanfare"); app.msg(c.name .. " takes the seal of the " .. o.name .. "." .. (old and " " .. old.name .. " goes home." or ""), "good", o.name, function() app.refresh() end) end, { font = F.tiny, enabled = st.moves > 0, name = "appoint " .. c.id }) end
 		y = y + 242 end
 	ui.button("Back to the court", 24, 1086, 672, 72, function() app.go("court", { t = "nine" }) end, { style = "secondary", font = F.small }); app.tabbar("court")
+end
+
+-- the morning, and the physician's word on your health
+local KH = require("game.khas")
+local SKN = { mar = "Martial", loo = "Looks", lrn = "Learning", cha = "Charisma", sub = "Subterfuge" }
+function S._morning()
+	local st = sim.state(); local b = {}
+	for _, o in ipairs(KH.MORNING) do local g = o.k and sim.morning_gain(o.k); local tag = o.k and (SKN[o.k] .. " +" .. (g < 1 and "1, perhaps" or g)) or o.vice and ((st[o.vice] or 0) >= 40 and "you've come to need it" or "a pleasure") or o.idle and "the harem +" or "Iqbal +1"
+		b[#b + 1] = { o.name .. "  (" .. tag .. ")", function() local t, fx = sim.morning(o.id); app.save(); local h, w = sim.health_report()
+			app.popup({ title = o.name, small = true, mood = o.vice and "love" or "good", text = t .. (fx ~= "" and "\n\n" .. fx or "") .. "\n\n" .. (h and (h.name .. " takes your pulse: your health is " .. w .. ".") or ("With no physician at court, you'd say your health is " .. w .. ".")), buttons = { { "To the Diwan-i Aam", function() app.refresh() end } } }) end, style = o.vice and "danger" or "secondary", font = F.tiny } end
+	b[#b + 1] = { "Not yet", nil }
+	app.popup({ title = "The morning", text = (sim.craving() and "You woke wanting something, and you know what it is. Anything else will go half as well this morning.\n\n" or "The court won't sit for an hour. How will you spend it?"), buttons = b, tall = true })
+end
+
+-- the children's tutors: two seats for all of them
+local function tw(t) local a = {}; a[#a + 1] = t.str > 0 and "strict" or t.str < 0 and "indulgent" or nil; a[#a + 1] = t.pri > 0 and "proud" or t.pri < 0 and "humble" or nil; return table.concat(a, ", ") end
+function S._tutors(y)
+	local st = sim.state(); ui.card(24, y, 672, 112); ui.icon("book", 64, y + 56, 44, C.gold); ui.text("Tutors", 104, y + 8, 200, { font = F.bold })
+	local L = {}; for s = 1, 2 do local t = sim.tutor(s); L[#L + 1] = t and (t.name .. " (" .. tw(t) .. ")") or "an empty seat" end
+	ui.text(L[1] .. "; " .. L[2] .. ". The children become what the two of them add up to.", 104, y + 42, 420, { font = F.tiny, color = C.dim })
+	ui.button("Change", 540, y + 26, 140, 60, function() S._tutor_pick() end, { style = "secondary", font = F.small, name = "tutors" })
+	return y + 122
+end
+function S._tutor_pick()
+	local st = sim.state(); local b = {}
+	for s = 1, 2 do local cur = sim.tutor(s); b[#b + 1] = { "Seat " .. s .. ": " .. (cur and cur.name or "empty"), function()
+		local c = {}; for _, t in ipairs(KH.TUTORS) do local other = sim.tutor(3 - s); if not (other and other.id == t.id) and not (cur and cur.id == t.id) then c[#c + 1] = { t.name .. "  (" .. tw(t) .. ")", function() sim.set_tutor(s, t.id); app.save(); app.msg(t.t, "good", t.name, function() app.refresh() end) end, style = "secondary", font = F.tiny, enabled = st.moves > 0 } end end
+		c[#c + 1] = { "Back", nil }; app.popup({ title = "Seat " .. s, text = "Appointing a tutor takes a move. Strict and indulgent cancel out, and so do proud and humble.", buttons = c, tall = true }) end, style = "secondary" } end
+	b[#b + 1] = { "Close", nil }
+	app.popup({ title = "The children's tutors", text = "Two tutors teach all the children. A good one makes them able; strict ones make them disciplined, indulgent ones idle; proud ones make proud children, humble ones humble.", buttons = b })
 end
