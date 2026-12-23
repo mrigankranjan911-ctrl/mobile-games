@@ -1,7 +1,7 @@
 -- App shell: navigation, pop-ups, saving, portraits, the header, the tab dock and the queue of things waiting.
 local ui = require("game.ui"); local sim = require("game.sim"); local W = require("game.women"); local D = require("game.data"); local K = require("game.matters")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.10.0" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.10.1" }
 local popups, current = {}, nil
 M.SAVE = sys.get_save_file("takht", "save1"); M.SETTINGS = sys.get_save_file("takht", "settings"); M.LEGACY = sys.get_save_file("takht", "legacy")
 M.opts = { chaos = "normal", janta = false, childbirth = true, frame = { z = 1, u = .5, v = .3 } }

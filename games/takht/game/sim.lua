@@ -187,7 +187,7 @@ function M.tutor(slot) local id = S.tutors and S.tutors[slot]; return id and idx
 function M.set_tutor(slot, id) S.tutors = S.tutors or {}; S.moves = S.moves - 1; S.tutors[slot] = id end
 function M.kid_traits(c) local t = {}; local d, p = c.disc or 0, c.pride or 0; if d >= 15 then t[#t + 1] = "disciplined" elseif d <= -15 then t[#t + 1] = "indolent" end; if p >= 15 then t[#t + 1] = "proud" elseif p <= -15 then t[#t + 1] = "humble" end; return t end
 -- the stories: one at a time, a beat each harvest
-M.ARCS = {}; for _, f in ipairs({ "game.arcs_a", "game.arcs_b" }) do for _, a in ipairs(require(f)) do M.ARCS[#M.ARCS + 1] = a end end
+M.ARCS = {}; for _, list in ipairs({ require("game.arcs_a"), require("game.arcs_b") }) do for _, a in ipairs(list) do M.ARCS[#M.ARCS + 1] = a end end
 function M.pick_her(f) local best, cand = {}, {}; for _, d in ipairs(W.list) do if M.available(d.id) and d.region == "H" and f.rank:find(d.rank, 1, true) and (not f.faith or d.faith == f.faith) then cand[#cand + 1] = d.id; for _, w in ipairs(f.like or {}) do if (d.from or ""):find(w, 1, true) then best[#best + 1] = d.id break end end end end; local t = #best > 0 and best or cand; return #t > 0 and t[rnd(#t)] or nil end
 function M.arc_start() local pool = {}; S.arcsdone = S.arcsdone or {}; for _, a in ipairs(M.ARCS) do if not S.arcsdone[a.id] and need_ok(a.need) then pool[#pool + 1] = a end end; if #pool == 0 then return end
 	local a = pool[rnd(#pool)]; local her; if a.her then her = M.pick_her(a.her); if not her then return end end
