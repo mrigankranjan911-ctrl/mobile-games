@@ -282,15 +282,15 @@ function S._morning()
 	local st = sim.state(); local b = {}
 	for _, o in ipairs(KH.MORNING) do local g = o.k and sim.morning_gain(o.k); local tag = o.k and (SKN[o.k] .. " +" .. (g < 1 and "1, perhaps" or g)) or o.vice and ((st[o.vice] or 0) >= 40 and "you've come to need it" or "a pleasure") or o.idle and "the harem +" or "Iqbal +1"
 		b[#b + 1] = { o.name .. "  (" .. tag .. ")", function() local t, fx = sim.morning(o.id); app.save(); local h, w = sim.health_report()
-			app.popup({ title = o.name, small = true, mood = o.vice and "love" or "good", text = t .. (fx ~= "" and "\n\n" .. fx or "") .. "\n\n" .. (h and (h.name .. " takes your pulse: your health is " .. w .. ".") or ("With no physician at court, you'd say your health is " .. w .. ".")), buttons = { { "To the Diwan-i Aam", function() app.refresh() end } } }) end, style = o.vice and "danger" or "secondary", font = F.tiny } end
+			app.popup({ title = o.name, small = true, manface = h and CP[h.id] and h.id or nil, place = not (h and CP[h.id]) and app.place("hakim") or nil, mood = o.vice and "love" or "good", text = t .. (fx ~= "" and "\n\n" .. fx or "") .. "\n\n" .. (h and (h.name .. " takes your pulse: your health is " .. w .. ".") or ("With no physician at court, you'd say your health is " .. w .. ".")), buttons = { { "To the Diwan-i Aam", function() app.refresh() end } } }) end, style = o.vice and "danger" or "secondary", font = F.tiny } end
 	b[#b + 1] = { "Not yet", nil }
-	app.popup({ title = "The morning", text = (sim.craving() and "You woke wanting something, and you know what it is. Anything else will go half as well this morning.\n\n" or "The court won't sit for an hour. How will you spend it?"), buttons = b, tall = true })
+	app.popup({ title = "The morning", place = app.place("morning"), small = true, text = (sim.craving() and "You woke wanting something, and you know what it is. Anything else will go half as well this morning.\n\n" or "The court won't sit for an hour. How will you spend it?"), buttons = b, tall = true })
 end
 
 -- the children's tutors: two seats for all of them
 local function tw(t) local a = {}; a[#a + 1] = t.str > 0 and "strict" or t.str < 0 and "indulgent" or nil; a[#a + 1] = t.pri > 0 and "proud" or t.pri < 0 and "humble" or nil; return table.concat(a, ", ") end
 function S._tutors(y)
-	local st = sim.state(); ui.card(24, y, 672, 112); ui.icon("book", 64, y + 56, 44, C.gold); ui.text("Tutors", 104, y + 8, 200, { font = F.bold })
+	local st = sim.state(); ui.card(24, y, 672, 112); local t1, t2 = sim.tutor(1), sim.tutor(2); if t1 and CP[t1.id] then app.man(t1.id, 34, y + 12, 60, 88) elseif t2 and CP[t2.id] then app.man(t2.id, 34, y + 12, 60, 88) else ui.icon("book", 64, y + 56, 44, C.gold) end; ui.text("Tutors", 104, y + 8, 200, { font = F.bold })
 	local L = {}; for s = 1, 2 do local t = sim.tutor(s); L[#L + 1] = t and (t.name .. " (" .. tw(t) .. ")") or "an empty seat" end
 	ui.text(L[1] .. "; " .. L[2] .. ". The children become what the two of them add up to.", 104, y + 42, 420, { font = F.tiny, color = C.dim })
 	ui.button("Change", 540, y + 26, 140, 60, function() S._tutor_pick() end, { style = "secondary", font = F.small, name = "tutors" })
@@ -299,8 +299,8 @@ end
 function S._tutor_pick()
 	local st = sim.state(); local b = {}
 	for s = 1, 2 do local cur = sim.tutor(s); b[#b + 1] = { "Seat " .. s .. ": " .. (cur and cur.name or "empty"), function()
-		local c = {}; for _, t in ipairs(KH.TUTORS) do local other = sim.tutor(3 - s); if not (other and other.id == t.id) and not (cur and cur.id == t.id) then c[#c + 1] = { t.name .. "  (" .. tw(t) .. ")", function() sim.set_tutor(s, t.id); app.save(); app.msg(t.t, "good", t.name, function() app.refresh() end) end, style = "secondary", font = F.tiny, enabled = st.moves > 0 } end end
-		c[#c + 1] = { "Back", nil }; app.popup({ title = "Seat " .. s, text = "Appointing a tutor takes a move. Strict and indulgent cancel out, and so do proud and humble.", buttons = c, tall = true }) end, style = "secondary" } end
+		local c = {}; for _, t in ipairs(KH.TUTORS) do local other = sim.tutor(3 - s); if not (other and other.id == t.id) and not (cur and cur.id == t.id) then c[#c + 1] = { t.name .. "  (" .. tw(t) .. ")", function() app.popup({ title = t.name, text = t.t .. "\n\nAble " .. t.sk .. "; " .. (tw(t) ~= "" and tw(t) or "even-tempered") .. "; " .. t.pay .. " lakh a harvest.", manface = CP[t.id] and t.id or nil, small = true, buttons = { { "Appoint him (a move)", function() sim.set_tutor(s, t.id); app.save(); app.refresh() end, enabled = st.moves > 0 }, { "Back", nil, style = "secondary" } } }) end, style = "secondary", font = F.tiny } end end
+		c[#c + 1] = { "Back", nil }; app.popup({ title = "Seat " .. s, place = app.place("schoolroom"), small = true, text = "Appointing a tutor takes a move. Strict and indulgent cancel out, and so do proud and humble.", buttons = c, tall = true }) end, style = "secondary" } end
 	b[#b + 1] = { "Close", nil }
 	app.popup({ title = "The children's tutors", text = "Two tutors teach all the children. A good one makes them able; strict ones make them disciplined, indulgent ones idle; proud ones make proud children, humble ones humble.", buttons = b })
 end

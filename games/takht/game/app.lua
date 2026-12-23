@@ -1,7 +1,7 @@
 -- App shell: navigation, pop-ups, saving, portraits, the header, the tab dock and the queue of things waiting.
 local ui = require("game.ui"); local sim = require("game.sim"); local W = require("game.women"); local D = require("game.data"); local K = require("game.matters")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.10.2" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.10.3" }
 local popups, current = {}, nil
 M.SAVE = sys.get_save_file("takht", "save1"); M.SETTINGS = sys.get_save_file("takht", "settings"); M.LEGACY = sys.get_save_file("takht", "legacy")
 M.opts = { chaos = "normal", janta = false, childbirth = true, frame = { z = 1, u = .5, v = .3 } }
@@ -121,7 +121,7 @@ function M.draw_popup(p)
 			if not (i == nb and nb % 2 == 1) then bx, bw = 40 + ((i - 1) % 2) * 328, 312 end
 		end
 		ui.button(b[1], bx, by + row * rh, bw, rh - 12, function() close(b[2]) end,
-			{ enabled = b.enabled ~= false, style = b.style or (i == 1 and "primary" or "secondary"), font = (p.cols == 2 or #b[1] > 30) and F.small or nil, icon = b.icon, text_color = b.color })
+			{ enabled = b.enabled ~= false, style = b.style or (i == 1 and "primary" or "secondary"), font = b.font or ((p.cols == 2 or #b[1] > 30) and F.small or nil), icon = b.icon, text_color = b.color })
 	end
 	ui.group_end()
 	if not p._shown then
