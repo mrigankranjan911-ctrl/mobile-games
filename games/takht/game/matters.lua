@@ -447,7 +447,7 @@ M.fests = {
 		"Light the fort", { "It's beautiful. It's enough.", { pan = 3, mer = 3 } }, { khaz = 6 },
 		"Keep the palace dark", { "The bankers notice before anybody.", { mer = -4, pan = -3 } }),
 	F("durgapuja", "autumn", "durgapuja", "Durga Puja in Bengal", "The Bengal zamindars are spending a year's rent on the goddess, and they've all invited the Emperor.",
-		"Send your own image, and a prince to attend", { "The prince dances with the drummers. Bengal's never been so loyal.", { pan = 5, ppl = 4, sonlove = 2 } }, { khaz = 12 },
+		"Send your own image, and your household to attend", { "Your people dance with the drummers. Bengal's never been so loyal.", { pan = 5, ppl = 4 } }, { khaz = 12 },
 		"Send gifts to the greatest zamindars", { "They compete over whose was best.", { pan = 2 } }, { khaz = 4 },
 		"Ignore it", { "Bengal's a long way off, and gets further.", { pan = -3 } }),
 	F("eid", "eid", "eid", "Eid", "Ramadan's over. At dawn the whole city's in white at the Friday Mosque, and the Emperor is expected to ride there in state.",

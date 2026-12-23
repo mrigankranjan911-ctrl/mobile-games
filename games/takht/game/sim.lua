@@ -153,21 +153,25 @@ M.DECK = { [1] = "work1", [2] = "work2", [3] = "work3" }
 function M.deal() if M.DECK[S.phase] then S.jobs = draw(K[M.DECK[S.phase]], M.DECK[S.phase], S.phase == 3 and 2 or 3) end; if S.phase == 3 then M.deal_khas() end end
 -- what a petition or story needs before it can come
 local function need_ok(n)
-	if not n then return true end; if n == "son16" then return M.eldest16() ~= nil elseif n == "dau14" then return M.daughter14() ~= nil end
+	if not n then return true end
+	if n:find(",", 1, true) then for p in n:gmatch("[^,]+") do if not need_ok(p) then return false end end; return true end
+	local w, d = n:match("^(%a+)(%d+)$"); if w == "son" then return M.eldest(tonumber(d)) ~= nil elseif w == "dau" then return M.daughter(tonumber(d)) ~= nil elseif w == "harem" then return #M.harem() >= tonumber(d) end
 	local k, a = n:match("^(%a+):?(.*)$")
-	if k == "c" then for _, id in pairs(S.court or {}) do if id == a then return true end end; return false elseif k == "dis" then local c = M.holder(a); return c ~= nil and c.hon < .6 elseif k == "o" then return M.holder(a) ~= nil elseif k == "no" then return S.court ~= nil and not M.holder(a) end
+	if k == "nine" then return M.nine() and not S.flags.nine elseif k == "c" then for _, id in pairs(S.court or {}) do if id == a then return true end end; return false elseif k == "dis" then local c = M.holder(a); return c ~= nil and c.hon < .6 elseif k == "o" then return M.holder(a) ~= nil elseif k == "no" then return S.court ~= nil and not M.holder(a) end
 	return true
 end
 M.need_ok = need_ok
-function M.eldest16() local b; for i, c in ipairs(S.kids) do if c.boy and M.kid_age(c) >= 16 and (not b or c.born < S.kids[b].born) then b = i end end; return b end
-function M.daughter14() local b; for i, c in ipairs(S.kids) do if not c.boy and M.kid_age(c) >= 14 and not c.wed and (not b or c.born < S.kids[b].born) then b = i end end; return b end
+function M.eldest(n) local b; for i, c in ipairs(S.kids) do if c.boy and not c.dead and M.kid_age(c) >= n and (not b or c.born < S.kids[b].born) then b = i end end; return b end
+function M.eldest16() return M.eldest(16) end
+function M.daughter14() return M.daughter(14) end
+function M.daughter(n) local b; for i, c in ipairs(S.kids) do if not c.boy and not c.dead and M.kid_age(c) >= n and not c.wed and (not b or c.born < S.kids[b].born) then b = i end end; return b end
 -- the Diwan-i Khas: one petition a harvest, from the great
 function M.deal_khas() S.used.khas = S.used.khas or {}; local p = {}; for _, m in ipairs(KH.khas) do if not S.used.khas[m.id] and need_ok(m.need) then p[#p + 1] = m.id end end
 	if #p == 0 then S.used.khas = {}; for _, m in ipairs(KH.khas) do if need_ok(m.need) then p[#p + 1] = m.id end end end; S.khas = #p > 0 and p[rnd(#p)] or nil end
 function M.khas_m() return S.khas and M.fill(idx(KH.khas, S.khas)) end
 function M.do_khas(i) local m = M.khas_m(); S.used.khas = S.used.khas or {}; S.used.khas[S.khas] = true; S.khas = nil; return M.choose(m, i) end
 -- names in the text: {h} the woman in a story, {s} your eldest son, {d} a daughter of fourteen or more
-function M.fill(m) local map = {}; local her = S.story and S.story.her; if her then map["{h}"] = W.by[her].short end; local ki = S.story and S.story.kid or M.eldest16(); S.skid = ki; if ki then map["{s}"] = S.kids[ki].name end; local di = M.daughter14(); if di then map["{d}"] = S.kids[di].name end
+function M.fill(m) local map = {}; local her = S.story and S.story.her; if her then map["{h}"] = W.by[her].short end; local ki = S.story and S.story.kid or M.eldest(12); S.skid = ki; if ki then map["{s}"] = S.kids[ki].name end; local di = M.daughter14(); if di then map["{d}"] = S.kids[di].name end
 	local function f(x) if type(x) ~= "string" then return x end; return (x:gsub("{%a}", function(k) return map[k] or k end)) end
 	local c = {}; for k, v in pairs(m) do c[k] = f(v) end; for i, o in ipairs(m) do local q = {}; for k, v in pairs(o) do q[k] = f(v) end; c[i] = q end; return c end
 -- the morning: one each harvest. Gains shrink as a skill rises; the pleasures build a habit
@@ -188,7 +192,7 @@ function M.set_tutor(slot, id) S.tutors = S.tutors or {}; S.moves = S.moves - 1;
 function M.kid_traits(c) local t = {}; local d, p = c.disc or 0, c.pride or 0; if d >= 15 then t[#t + 1] = "disciplined" elseif d <= -15 then t[#t + 1] = "indolent" end; if p >= 15 then t[#t + 1] = "proud" elseif p <= -15 then t[#t + 1] = "humble" end; return t end
 -- the stories: one at a time, a beat each harvest
 M.ARCS = {}; for _, list in ipairs({ require("game.arcs_a"), require("game.arcs_b") }) do for _, a in ipairs(list) do M.ARCS[#M.ARCS + 1] = a end end
-function M.pick_her(f) local best, cand = {}, {}; for _, d in ipairs(W.list) do if M.available(d.id) and d.region == "H" and f.rank:find(d.rank, 1, true) and (not f.faith or d.faith == f.faith) then cand[#cand + 1] = d.id; for _, w in ipairs(f.like or {}) do if (d.from or ""):find(w, 1, true) then best[#best + 1] = d.id break end end end end; local t = #best > 0 and best or cand; return #t > 0 and t[rnd(#t)] or nil end
+function M.pick_her(f) local best, cand = {}, {}; for _, d in ipairs(W.list) do if M.available(d.id) and d.region == (f.region or "H") and f.rank:find(d.rank, 1, true) and (not f.faith or d.faith == f.faith) then cand[#cand + 1] = d.id; for _, w in ipairs(f.like or {}) do if (d.from or ""):find(w, 1, true) then best[#best + 1] = d.id break end end end end; local t = #best > 0 and best or cand; return #t > 0 and t[rnd(#t)] or nil end
 function M.arc_start() local pool = {}; S.arcsdone = S.arcsdone or {}; for _, a in ipairs(M.ARCS) do if not S.arcsdone[a.id] and need_ok(a.need) then pool[#pool + 1] = a end end; if #pool == 0 then return end
 	local a = pool[rnd(#pool)]; local her; if a.her then her = M.pick_her(a.her); if not her then return end end
 	S.story = { id = a.id, b = 1, sc = 0, her = her, kid = M.eldest16() }; table.insert(S.queue, 1, { k = "story" }) end
@@ -463,7 +467,7 @@ function M.hunt_go(id) local h = idx(CT.HUNTS, id); S.moves = S.moves - 1; S.kha
 	local sk = M.osk("shikar"); local ok = rnd(100) <= min(95, 30 + S.tr.mar * .3 + sk * .35); local fx = ok and { fame = h.fame, iqb = 1 } or {}
 	if h.id == "ring" then fx.tur = 3; fx.raj = 2; fx.mar = 2; fx.danger = 2 end
 	local hurt = rnd(100) <= h.risk * (1.6 - sk / 100) * 2.5; if hurt then fx.hurt = 1; fx.hp = -8 end
-	local t = {}; for _, e in ipairs(CT.hunt) do if (e.typ == id or e.typ == "any") and e.id ~= S.lasthunt then t[#t + 1] = e.id end end; local e = t[rnd(#t)]; S.lasthunt = e; table.insert(S.queue, 1, { k = "event", id = e })
+	local t = {}; for _, e in ipairs(CT.hunt) do if (e.typ == id or e.typ == "any") and e.id ~= S.lasthunt and need_ok(e.need) then t[#t + 1] = e.id end end; local e = t[rnd(#t)]; S.lasthunt = e; table.insert(S.queue, 1, { k = "event", id = e })
 	return ok, hurt, M.apply(fx) end
 function M.bazaar_go(dis) S.moves = S.moves - 1; S.bazd = S.pt; local best; for _, id in ipairs(M.harem()) do if not best or S.w[id].love > S.w[best].love then best = id end end; S.favid = best
 	local t = {}; for _, e in ipairs(CT.bazaar) do if (dis or not e.disguise) and (e.need ~= "fav" or best) then t[#t + 1] = e.id end end
@@ -689,8 +693,7 @@ local function event(p)
 	local pool, good, n = {}, nil, S.phase
 	for _, e in ipairs(K.events) do local on = false; for _, q in ipairs(e.ph) do if q == n then on = true end end
 		if on and not e.fest and not e.deck and not (S.evcd[e.id] and S.turn - S.evcd[e.id] < 24) and not (e.id == "jahanfather" and (S.pt > 12)) and not (e.id == "drought3" and S.rain ~= "thin") then
-			local ok = true; if e.need == "son16" then ok = false; for _, c in ipairs(S.kids) do if c.boy and M.kid_age(c) >= 16 then ok = true end end
-			elseif e.need then local n, a = e.need:match("^(%a+):?(.*)$"); if n == "c" then ok = false; for _, id in pairs(S.court or {}) do if id == a then ok = true end end elseif n == "dis" then local c = M.holder(a); ok = c ~= nil and c.hon < .6 elseif n == "o" then ok = M.holder(a) ~= nil elseif n == "no" then ok = S.court ~= nil and not M.holder(a) elseif n == "nine" then ok = M.nine() and not S.flags.nine end end
+			local ok = need_ok(e.need)
 			if ok then pool[#pool + 1] = e.id end end end
 	if #pool > 0 then local id = pool[rnd(#pool)]; S.evcd[id] = S.turn; if id == "c_nine" then S.flags.nine = 1 end; table.insert(S.queue, { k = "event", id = id }) end
 end

@@ -145,7 +145,7 @@ M.hunt = {
 		N("Ride round him", "He's still standing there when the dust settles.", { ppl = -2 }) },
 	{ id = "h_thirst", typ = "any", place = "hunt", t = "Lost", s = "You've chased a nilgai into the scrub, and the guard's somewhere behind you, and the sun's straight up. You don't know which way the camp is.",
 		O("Read the land", "lrn", 42, "You find a stream and follow it down to a village. They give you buttermilk and don't know who you are, and it's the best afternoon you've had in a year.", { lrn = 1, hp = 3 }, "You ride in a circle until the guard finds you, at dusk, half dead of thirst.", { hp = -8 }) },
-	{ id = "h_rival", typ = "any", place = "hunt", t = "Your son's spear", s = "Your eldest son's spear takes the boar a moment before yours does. Everyone's watching to see what you'll say.",
+	{ id = "h_rival", typ = "any", need = "son14", place = "hunt", t = "Your son's spear", s = "Your eldest son's spear takes the boar a moment before yours does. Everyone's watching to see what you'll say.",
 		N("Praise him in front of everyone", "He glows. The Turanis note it, and so does he.", { iqb = 1, merc = 1 }),
 		N("Say that the boar was already dead", "Everyone laughs. He laughs a moment late.", { trea = 1 }) },
 }
@@ -181,7 +181,7 @@ M.bazaar = {
 		N("Grant it", "The Dutch protest. The Armenian sends you a Venetian mirror and a very good price for indigo.", { mer = 3, khaz = 4 }),
 		N("Make him outbid the Dutch", "He does. So do they. The Khazana does well out of both.", { khaz = 8, firangi = -3 }) },
 	{ id = "b_fortune", place = "bazaar", disguise = true, t = "A fortune teller", s = "A woman with a parrot offers to tell your fortune. The parrot picks a card with a crown on it, and the woman looks at you very hard.",
-		N("Pay her, and laugh", "She doesn't laugh. 'Watch your sons,' she says, 'and your cook.'", { sub = 1 }, { purse = 1 }) },
+		N("Pay her, and laugh", "She doesn't laugh. 'Watch your house,' she says, 'and your cook.'", { sub = 1 }, { purse = 1 }) },
 	{ id = "b_sweets", place = "bazaar", t = "The sweet-sellers' lane", s = "The sweet-sellers have heard you're coming, and every one of them has made something new and named it after you.",
 		N("Taste them all", "There are nineteen. You're ill for a day, and loved for a month.", { ppl = 5, hp = -3 }),
 		N("Buy one from each, for the harem", "The harem's delighted, and argues about which was best for a week.", { hap = 3 }, { purse = 3 }) },
