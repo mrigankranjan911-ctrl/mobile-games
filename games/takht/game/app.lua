@@ -1,7 +1,7 @@
 -- App shell: navigation, pop-ups, saving, portraits, the header, the tab dock and the queue of things waiting.
 local ui = require("game.ui"); local sim = require("game.sim"); local W = require("game.women"); local D = require("game.data"); local K = require("game.matters")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.10.6" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.11.0" }
 local popups, current = {}, nil
 M.SAVE = sys.get_save_file("takht", "save1"); M.SETTINGS = sys.get_save_file("takht", "settings"); M.LEGACY = sys.get_save_file("takht", "legacy")
 M.opts = { chaos = "normal", janta = false, childbirth = true, frame = { z = 1, u = .5, v = .3 } }
@@ -294,6 +294,9 @@ function M.next()
 	elseif q.k == "illness" then sim.start_war(); M.save(); msg("The window stays shut", "6 September 1657. The Emperor doesn't come to the window. By noon the bazaars of Delhi are shut. By the week's end there are four emperors, and all of them are brothers.\n\nIn Rajmahal, Shah Shuja's having coins struck. He'd like you beside him when he tells the city.", "level", { place = "jharokha", buttons = { { "Choose", function() M.go("side") end } } })
 	elseif q.k == "second" then sim.start_war(); sim.choose_side("self"); M.save(); msg("Two years is long enough", sim.idx(D.PRINCES, S.war.holder).name .. " sits in Agra, and he's stopped looking east. Your people have had two harvests. Nobody's forgotten you. This is the last time they'll come if you call.", "level", { place = "river", buttons = { { "March again", function() M.go("war") end } } })
 	elseif q.k == "famine" then M.matter(sim.famine(), go)
+	elseif q.k == "abgift" then local c = sim.AB.by[q.id]; local i, m = sim.ab_present(q.id); M.popup({ title = "A present from " .. c.seat, text = "An embassy from " .. sim.court_ruler(c) .. " comes up the river with elephants, musicians and a list. " .. (i and ("At the head of the list: " .. i.n .. ". " .. i.t .. "\n\n" .. sim.boost_text(i) .. ". It's in your wardrobe.") or ("It's mostly gold: " .. m .. " mohurs, for your own purse.")), mood = "good", buttons = { { "Thank them", go } } })
+	elseif q.k == "campev" then if not S.camp then go() else local e = sim.camp_event(); M.matter({ t = e.t, s = e.s, place = sim.CP.LANDS[S.camp.x].field, e[1], e[2], e[3] }, go) end
+	elseif q.k == "campbattle" then if not S.camp then go() else local c = S.camp; local b, k = sim.camp_battle(); M.popup({ title = "The last battle", place = sim.CP.LANDS[c.x].field, text = string.format("%d harvests in the field, and it comes down to a morning at %s. Your campaign has worn them down by %d%%. They have %d thousand; you have %d.", c.n, b.place, math.floor((1 - k) * 100 + .5), math.floor(b.str), math.floor(sim.strength())), mood = "bad", buttons = { { "To battle", function() sim.battle(b); M.go("battle") end } } }) end
 	elseif q.k == "story" then local m = sim.arc_beat(); if m then M.matter(m, go, nil, function(k) return sim.arc_choose(k) end) else go() end
 	elseif q.k == "revolt" then M.revolt(q.id, go)
 	elseif q.k == "invade" then M.invade(q.id, go)

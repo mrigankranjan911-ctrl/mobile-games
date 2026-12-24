@@ -3,7 +3,7 @@ local dir, out = arg[1] or ".", arg[2] or "/tmp/shots"
 package.path = dir .. "/?.lua;" .. dir .. "/tests/?.lua;" .. package.path
 local G = require("gui_stub"); G.dir = dir; gui.EASING_OUTCUBIC = 0
 local ui, app, sim = require("game.ui"), require("game.app"), require("game.sim")
-require("game.scr_start"); require("game.scr_life"); require("game.scr_harem"); require("game.scr_war")
+require("game.scr_start"); require("game.scr_life"); require("game.scr_harem"); require("game.scr_war"); require("game.scr_world")
 local W, D, K, auto = require("game.women"), require("game.data"), require("game.matters"), require("game.auto")
 math.randomseed(11); ui.init(); local n = 0
 local function ok(w) assert(not app.last_error, tostring(w) .. ": " .. tostring(app.last_error)) end
@@ -99,7 +99,31 @@ do local CT = require("game.court"); st.known = {}; st.moves = 9; st.khaz = 400;
 		for b = 1, 5 do if not st.story then break end; if b == 5 and a.id:byte(1) % 2 == 0 then st.story.sc = 0 end; st.queue = { { k = "story" } }; app.go("home"); app.next(); shot("arc_" .. a.id .. "_" .. b); popups() end; st.story = nil end
 	st.moves = 5; app.go("me", { t = "kids" }); shot("kids_tutors"); tap("tutors"); shot("tutors_menu"); app.close_popup(app.current_popup().buttons[1][2]); shot("tutor_seat"); app.close_popup(app.current_popup().buttons[1][2]); shot("tutor_set"); popups(true); app.go("me", { t = "kids" }); shot("kids_tutors2") end
 st.moves = 4; st.ledger[1].due = 0; for _, t in ipairs({ "f", "x", "salt" }) do app.go("court", { t = t }); shot("court_" .. t) end; tap("settle 1"); shot("settle"); popups(true); for i = 1, 4 do st.ledger[i] = { f = D.F[i].id, k = ({ "land", "rank", "gold", "marriage" })[i], due = 1, made = 1 } end; app.go("court", { t = "salt" }); shot("salt4"); st.moves = 4; tap("settle 4"); popups(true)
-app.go("house", { id = "ula" }); shot("house3"); for _, t in ipairs({ "you", "arms", "kids" }) do app.go("me", { t = t }); shot("me_" .. t) end; app.go("me", { t = "arms" }); tap("buy sword"); popups(true)
+app.go("house", { id = "ula" }); shot("house3"); for _, t in ipairs({ "you", "arms", "kids" }) do app.go("me", { t = t }); shot("me_" .. t) end; app.go("me", { t = "arms" }); shot("wardrobe_court"); tap("outfit field"); shot("wardrobe_field"); tap("outfit court")
+do -- the wardrobe: every slot, the toshakhana, every piece worn somewhere, the image, the best outfit
+	st.purse = 99999; app.go("toshakhana"); shot("toshakhana"); local b1 = sim.shop()[1]; tap("buy " .. b1.id); shot("bought"); popups(); assert(sim.own(b1.id), "bought")
+	for _, i in ipairs(sim.IT.list) do sim.give_item(i.id) end; for _, sl in ipairs(sim.SLOTS) do app.go("wear", { slot = sl[1], which = "court" }); shot("wear_" .. sl[1]) end
+	app.go("wear", { slot = "dress", which = "court" }); tap("wear kimkhwab"); assert(sim.outfit("court").dress == "kimkhwab" and app.nav.name == "me"); app.go("wear", { slot = "j1", which = "court" }); tap("wear koh_i_noor"); app.go("wear", { slot = "j2", which = "court" }); tap("wear koh_i_noor"); assert(sim.outfit("court").j2 == "koh_i_noor" and not sim.outfit("court").j1, "one Koh-i-Noor")
+	tap("dress best"); shot("wardrobe_best"); local l0 = sim.trait("loo"); assert(sim.gear_b("loo") <= sim.GEAR_CAP and sim.trait("loo") >= st.tr.loo, "capped boosts")
+	for _, id in ipairs({ "darvesh", "kulah", "tulsi_mala", "tasbih" }) do end; local o = sim.outfit("court"); o.dress, o.head, o.j1, o.j2, o.main, o.side, o.armour = "darvesh", "kulah", "tulsi_mala", "tasbih", "gurz", "bichuwa", "leather"; assert(sim.image("court") == "Austere"); app.go("me", { t = "arms" }); shot("wardrobe_austere")
+	local p0 = st.ppl; sim.image_turn(); assert(st.ppl >= p0, "austerity pleases the people"); sim.dress_best("court"); assert(sim.image("court") ~= "Austere")
+	st.queue = { { k = "abgift", id = "siam" } }; app.go("home"); app.next(); shot("abgift"); popups()
+end
+do -- the courts abroad: every court, every action, brides offered and refused
+	st.moves = 3; app.go("court", { t = "abroad" }); shot("court_abroad"); for _, c in ipairs(sim.AB.COURTS) do st.ab = st.ab or {}; sim.ab_add(c.id, 100); st.aby = {}; st.abask = {}; tap("abroad " .. c.id); shot("ab_" .. c.id); app.close_popup(nil) end
+	st.aby = {}; tap("abroad persia"); app.close_popup(app.current_popup().buttons[1][2]); shot("ab_gift"); popups()
+	st.aby = {}; tap("abroad ottoman"); app.close_popup(app.current_popup().buttons[2][2]); shot("ab_trade"); popups()
+	st.aby = {}; tap("abroad siam"); app.close_popup(app.current_popup().buttons[3][2]); shot("ab_scholars"); popups()
+	for _, id in ipairs({ "siam", "persia", "kandy", "ottoman" }) do st.aby = {}; st.abask = {}; app.go("court", { t = "abroad" }); tap("abroad " .. id); local p = app.current_popup(); if p.buttons[4].enabled ~= false then app.close_popup(p.buttons[4][2]); shot("ab_brides_" .. id); local q = app.current_popup(); app.close_popup(q.buttons[id == "kandy" and #q.buttons or 1][2]); popups(true) else app.close_popup(nil) end end
+	st.mon = (1685 - st.cal) * 12; st.flags.qing = nil; local L = {}; sim.ab_turn(L); assert(st.flags.qing and #L > 0, "the Qing take the sea"); st.aby = {}; app.go("court", { t = "abroad" }); shot("court_abroad_qing"); assert(sim.ab_bride_why("china"))
+end
+do -- a campaign: the setup, the regent, companions, the card, every camp event, the last battle
+	st.camp = nil; st.camplost = {}; st.xdone.deccan = nil; st.moves = 3; st.queue = {}; app.go("court", { t = "x" }); shot("court_x_camp"); tap("war deccan"); shot("camp_setup"); app.close_popup(app.current_popup().buttons[1][2]); shot("camp_with"); app.close_popup(app.current_popup().buttons[1][2]); shot("camp_with2"); local p = app.current_popup(); app.close_popup(p.buttons[#p.buttons - 1][2])
+	assert(st.camp and st.camp.x == "deccan" and st.moves == 2, "marched"); app.go("home"); shot("home_camp"); assert(sim.danger() > 0 and #st.jobs == 0)
+	for i, e in ipairs(sim.CP.events) do st.campused = {}; for j = 1, #sim.CP.events do if j ~= i then st.campused[j] = true end end; st.camp.x = e.land or "deccan"; st.queue = { { k = "campev" } }; app.go("home"); app.next(); shot("camp_ev" .. i); popups() end
+	st.camp.x = "deccan"; st.camp.sc = 3; st.queue = { { k = "campbattle" } }; app.go("home"); app.next(); shot("camp_battle"); popups(); fight(); popups(true); assert(not st.camp, "the campaign ends with the battle")
+	st.camp = nil; st.camplost = {}; st.xdone.ahom = nil; app.go("court", { t = "x" }); tap("war ahom"); app.close_popup(app.current_popup().buttons[1][2]); local p2 = app.current_popup(); app.close_popup(p2.buttons[#p2.buttons - 1][2]); app.go("home"); tap("camp back"); shot("camp_back"); app.close_popup(app.current_popup().buttons[1][2]); assert(not st.camp, "turned back")
+end
 -- every woman: meeting, page, wish, joining, night, leaving
 for i, d in ipairs(W.list) do
 	st.queue = { { k = "meet", id = d.id } }; sim.meet(d.id, true); app.go("home"); app.next(); if i % 5 == 0 then shot("meet_" .. d.id) end; popups(); local w = st.w[d.id]; if w.gone then w.gone = nil end; w.love = 80; w.st = nil; w.wish = nil; w.eves = 9; w.eve = nil; w.nt = nil; w.asked_t = nil; w.mt = nil; st.moves = 0; st.men = 60; st.khaz = 500; st.purse = 5000; st.iqb = 70; app.go("woman", { id = d.id }); shot("w_" .. d.id); tap("grant"); if i % 5 == 1 then shot("granted_" .. d.id) end; popups(); st.moves = 4; app.go("woman", { id = d.id }); w.love = 95; tap(sim.can_wed(d.id) and "Ask her to marry" or "Ask her to share"); if i % 9 == 0 then shot("asked_" .. d.id) end; popups(); assert(w.st, d.id); if i % 7 == 0 then app.go("woman", { id = d.id }); shot("in_" .. d.id); tap("She's asked"); shot("night_" .. d.id); popups() end

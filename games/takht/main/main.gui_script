@@ -6,6 +6,7 @@ require("game.scr_start")
 require("game.scr_life")
 require("game.scr_harem")
 require("game.scr_war")
+require("game.scr_world")
 
 function init(self)
 	msg.post(".", "acquire_input_focus")

@@ -34,6 +34,9 @@ function M.queue(sk)
 		elseif q.k == "fest" then local e = sim.idx(K.fests, q.id); sim.choose(e, pick(e, sk))
 		elseif q.k == "jubilee" then sim.choose(K.jubilee, pick(K.jubilee, sk))
 		elseif q.k == "spoils" then sim.spoils(q.x)
+		elseif q.k == "abgift" then sim.ab_present(q.id)
+		elseif q.k == "campev" then if S.camp then local e = sim.camp_event(); sim.choose(e, pick(e, sk)) end
+		elseif q.k == "campbattle" then if S.camp then local b = sim.camp_battle(); sim.battle(b); M.fight(sk); local r = sim.after_battle(); S.camps = (S.camps or 0) + 1; if r == "x_won" then S.campwon = (S.campwon or 0) + 1 end end
 		elseif q.k == "arc" then local b = sim.idx(K.arcs, q.a).beats[q.n]; sim.choose(b, pick(b, sk))
 		elseif q.k == "child" then S.askkid = q.i; for _, m in ipairs(K.childs) do if m.age == q.age then sim.choose(m, pick(m, sk)) end end; S.askkid = nil
 		elseif q.k == "bride" then if #sim.harem() < 10 and rnd() < .7 then sim.meet(q.id, true); S.w[q.id].promised = true; S.w[q.id].love = S.w[q.id].love + 14 end
@@ -86,6 +89,12 @@ function M.season(sk)
 		S.salary = S.purse < 100 and 3 or 1; if rnd() < sk then S.rate = S.khaz > 90 and 25 or 33 end
 		if #sim.building() < 2 and S.khaz > 60 + #sim.building() * 50 then for _, w in ipairs(D.WORKS) do if not S.works.done[w.id] and not sim.building_id(w.id) then if #sim.building() == 0 or sim.budget().net - sim.budget().skim > w.cost * 1.5 + 8 then sim.start_work(w.id) end break end end end
 		for _, g2 in ipairs(D.GEAR) do local l = S.gear[g2.id]; if l < 4 and S.purse > g2.lv[l + 1][2] + 150 then sim.buy(g2.id) break end end
+		do local best; for _, i in ipairs(sim.shop()) do if S.purse > i.p + 150 and (not best or i.p > best.p) then best = i end end; if best then sim.buy_item(best.id); sim.dress_best("court"); sim.dress_best("field") end end
+		for _, c in ipairs(sim.AB.COURTS) do if sim.ab_ready(c.id) then
+			if not sim.ab_bride_why(c.id) and #sim.harem() < 12 and rnd() < .5 then local t = sim.ab_ask(c.id); if #t > 0 then sim.ab_take(c.id, t[rnd(#t)]) end
+			elseif not sim.ab_trade_why(c.id) and S.khaz > 40 then sim.ab_trade(c.id)
+			elseif S.purse > 250 + sim.AB_GIFT then sim.ab_gift(c.id) elseif rnd() < .5 then sim.ab_scholars(c.id) end end end
+		if not S.camp and S.pt > 6 and S.moves > 0 and S.khaz > 100 and sim.danger() < 30 and rnd() < .05 + sk * .25 then for x in pairs(sim.CAMP_X) do if not S.xdone[x] and not sim.camp_why(x) and sim.strength() > sim.xstr(x) * 1.1 then local r = sim.camp_regents(); table.sort(r, function(p, q) return p.q > q.q end); local h = sim.harem(); table.sort(h, function(p, q) return S.w[p].love > S.w[q].love end); sim.camp_start(x, r[1], { h[1] }); break end end end
 		for i, t in ipairs(D.THRONE) do if i > S.throne and i ~= 4 and S.purse > t[2] + 200 then sim.buy_throne(i) break end end
 	end
 	if S.phase == 3 then
