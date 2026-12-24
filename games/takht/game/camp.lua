@@ -2,10 +2,10 @@
 local K = require("game.matters"); local O, N = K.lib.O, K.lib.N
 local M = {}
 M.LANDS = {
-	deccan = { n = 4, place = "Bijapur", field = "khyber", t = "The Deccan: Bijapur and Golconda", s = "Four harvests at least. Aurangzeb spent half his life down there and died in it.", w = { "salima_d", "taramati", "premamati" } },
-	ahom = { n = 3, place = "Saraighat", field = "river", t = "The Ahom kingdom", s = "Three harvests, up the Brahmaputra, in rain that never stops. Mir Jumla took Garhgaon this way and died of it.", w = { "sukapha", "jaymoti", "ramani", "bhanu", "thoibi" } },
-	arakan = { n = 2, place = "Chittagong", field = "river", t = "Arakan", s = "Two harvests: the fleet down the Bengal coast, and the army through the jungle to Chittagong.", w = { "sawpai", "sandathu" } },
-	maratha = { n = 3, place = "Purandar", field = "hillfort", t = "Shivaji's forts", s = "Three harvests in the Western Ghats, fort by fort. Jai Singh did it at Purandar in 1665.", w = { "jamuna", "ahilya" } },
+	deccan = { n = 5, place = "Bijapur", field = "khyber", booty = 60, t = "The Deccan: Bijapur and Golconda", s = "Five harvests: two and a half years. Bijapur held out for eighteen months in 1685-86, and Golconda for eight more.", w = { "salima_d", "taramati", "premamati" } },
+	ahom = { n = 3, place = "Saraighat", field = "river", booty = 20, t = "The Ahom kingdom", s = "Three harvests, a year and a half, up the Brahmaputra in rain that never stops. Mir Jumla took Garhgaon this way in 1662, and died of it on the way home.", w = { "sukapha", "jaymoti", "ramani", "bhanu", "thoibi" } },
+	arakan = { n = 1, place = "Chittagong", field = "river", booty = 10, t = "Arakan", s = "One harvest: the fleet down the Bengal coast and the army through the jungle. Shaista Khan took Chittagong in six weeks in 1666, after a year of building boats.", w = { "sawpai", "sandathu" } },
+	maratha = { n = 1, place = "Purandar", field = "hillfort", booty = 8, t = "Shivaji's forts", s = "One harvest in the Western Ghats, as Jai Singh did at Purandar between March and June 1665. Holding the forts afterwards is another matter.", w = { "jamuna", "ahilya" } },
 }
 M.events = {
 	{ land = "deccan", t = "The guns at Bijapur", s = "The walls are six miles round and thirty feet thick. Your gunners want the Malik-i Maidan, the biggest cannon in the world, which is on the walls, pointing at you.",

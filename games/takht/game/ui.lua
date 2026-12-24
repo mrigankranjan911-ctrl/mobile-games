@@ -499,6 +499,7 @@ function M.bg_tex(name) return M.texture("bg_" .. name, "/assets/scenes/" .. nam
 function M.layer_tex(name) return M.texture("ly_" .. name, "/assets/scenes/" .. name .. ".png") end
 -- small copies (assets/women_t, 480 px) for anything drawn small; the full photo only where it's drawn big
 function M.man_tex(p) return M.texture("mn_" .. p, "/assets/men/" .. p .. ".jpg") end
+function M.item_tex(p) return M.texture("it_" .. p, "/assets/items/" .. p .. ".jpg") end
 function M.photo_tex(p) return M.texture("ph_" .. p, "/assets/women/" .. p .. ".jpg") end
 
 ------------------------------------------------------------------------------

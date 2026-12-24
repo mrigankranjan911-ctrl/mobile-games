@@ -1,2 +1,2 @@
-# takht_court_NN: left then right, from the v7 brief (01-14) and the v8 brief's tutors (15-17)
-raghunath jafar hakimbeg shaista ramsingh barha kavindra wahhab barakat bernier manucci taqarrub farid ratnakar daulat kishandas itibar ilyas amin sukhlal bakhtawar bahadur qaravul moti chandarbhan lalkhan jagannath clerk vishwanath salih haidar harinath ghazi mubarak
+# takht_court_NN: left then right, from the v7 brief (01-14), the v8 tutors (15-17) and the v10 envoys (18-21)
+raghunath jafar hakimbeg shaista ramsingh barha kavindra wahhab barakat bernier manucci taqarrub farid ratnakar daulat kishandas itibar ilyas amin sukhlal bakhtawar bahadur qaravul moti chandarbhan lalkhan jagannath clerk vishwanath salih haidar harinath ghazi mubarak e_persia e_uzbek e_ottoman e_ava e_siam e_aceh e_kandy e_china

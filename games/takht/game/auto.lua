@@ -35,6 +35,8 @@ function M.queue(sk)
 		elseif q.k == "jubilee" then sim.choose(K.jubilee, pick(K.jubilee, sk))
 		elseif q.k == "spoils" then sim.spoils(q.x)
 		elseif q.k == "abgift" then sim.ab_present(q.id)
+		elseif q.k == "peshkash" then sim.peshkash(q.f)
+		elseif q.k == "jeweller" then for _, i in ipairs(sim.jeweller_offer()) do if S.purse > i.p + 200 then sim.buy_item(i.id); sim.dress_best("court"); sim.dress_best("field") break end end
 		elseif q.k == "campev" then if S.camp then local e = sim.camp_event(); sim.choose(e, pick(e, sk)) end
 		elseif q.k == "campbattle" then if S.camp then local b = sim.camp_battle(); sim.battle(b); M.fight(sk); local r = sim.after_battle(); S.camps = (S.camps or 0) + 1; if r == "x_won" then S.campwon = (S.campwon or 0) + 1 end end
 		elseif q.k == "arc" then local b = sim.idx(K.arcs, q.a).beats[q.n]; sim.choose(b, pick(b, sk))

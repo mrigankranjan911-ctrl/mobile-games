@@ -496,10 +496,10 @@ function M.budget(rain)
 	local cs = S.crown / 100; local crown = land * cs * .78 * (S.court and (.86 + M.osk("wazir") / 400) or 1); local short = max(0, due - land) * cs
 	local arrin = (S.arrears or 0) * (.2 + S.ref.survey * .04) * (r >= 1 and 1.25 or r < .7 and .3 or .7)
 	local trade = 58 * (1 + S.ref.loom * .09 + S.ref.sea * .09) * (.4 + ord / 160) * (.75 + S.f.mer / 200) * (S.dec.toll and 1.08 or 1) * (S.dec.slave and .96 or 1) * (S.x.firangi < 20 and .85 or 1)
-	if S.china and S.w.zhu_mei and S.w.zhu_mei.st and not S.w.zhu_mei.gone then trade = trade * 1.18 end; trade = trade * M.ab_tradek()
+	if S.china and S.w.zhu_mei and S.w.zhu_mei.st and not S.w.zhu_mei.gone then trade = trade * 1.18 end; local b_abroad = M.ab_trade_sum()
 	-- the army, as the Mughals paid it: four men in five are the mansabdars' contingents, kept from their jagirs. The Khazana pays the ahadis, the guns and the guard, and whatever the jagirs can't cover
 	local jg = land - crown; local cont = S.men * .8 * 1.45; local cap = jg * .7; local kept = min(1, cap / max(1, cont))
-	local b = { land = crown, jagir = jg, arrin = arrin, short = short, trade = trade, jizya = S.dec.jizya and 25 or 0, army = S.men * .2 * 1.8 * (1 + (M.holder("bakhshi") and (1 - M.ohon("bakhshi")) * .3 or 0)), naqd = 0, kept = kept, cont = cont, cap = cap, court = S.courtcost + (S.courtx or 0) + M.mahal_cost() * M.saman_k() + M.court_pay(), mahal = M.mahal_cost() * M.saman_k(), officers = M.court_pay(), salary = S.salary * 4, works = 0 }
+	local b = { land = crown, jagir = jg, arrin = arrin, short = short, trade = trade + (b_abroad or 0), abroad = b_abroad or 0, jizya = S.dec.jizya and 25 or 0, army = S.men * .2 * 1.8 * (1 + (M.holder("bakhshi") and (1 - M.ohon("bakhshi")) * .3 or 0)), naqd = 0, kept = kept, cont = cont, cap = cap, court = S.courtcost + (S.courtx or 0) + M.mahal_cost() * M.saman_k() + M.court_pay(), mahal = M.mahal_cost() * M.saman_k(), officers = M.court_pay(), salary = S.salary * 4, works = 0 }
 	for _, w in ipairs(M.building()) do b.works = b.works + floor(idx(D.WORKS, w.id).cost * 1.5) end; b.camp = S.camp and M.camp_cost() or 0; b.army = b.army + 5 * max(0, #S.prov - #D.P)    -- garrisons in the conquered lands
 	b.skim = M.holder("wazir") and crown * (1 - M.ohon("wazir")) * .1 or 0
 	b.inn = b.land + b.arrin + b.trade + b.jizya; b.out = b.army + b.court + b.salary + b.works + b.camp; b.net = b.inn - b.out
@@ -640,7 +640,7 @@ function M.fight(tac)
 end
 -- what the battle decides; returns a code the shell knows how to show
 function M.after_battle()
-	local b = S.bt; S.bt = nil; local won = b.over == "won"
+	local b = S.bt; S.bt = nil; local won = b.over == "won"; if won and S.phase == 3 then M.booty(b) end
 	if b.kind == "shuja" then if won then S.fate = S.fate or {}; S.fate.shuja = "fled"; S.pstr.shuja = 0; S.men = S.men + 5; return "shuja_won" else S.war.losses = S.war.losses + 1; return S.war.losses >= 2 and "ruin" or "war_lost" end
 	elseif b.kind == "prince" then
 		if won then S.fate = S.fate or {}; S.fate[b.arg] = "caught"; S.pstr[b.arg] = 0; S.men = S.men + 4; if S.war.holder == b.arg then S.war.holder = "you" end; return "prince_won"
@@ -779,7 +779,7 @@ function M.harvest(L)
 		if a >= 16 and (c.pride or 0) >= 15 and not c.suba then c.love = clamp(c.love - .4) elseif (c.pride or 0) <= -15 then c.love = clamp(c.love + .4) end end
 	-- a story that's running comes back each harvest; otherwise one may start
 	if S.story then table.insert(S.queue, 1, { k = "story" }) elseif S.pt > 1 and rnd() < .15 then M.arc_start() end
-	M.ab_turn(L); M.camp_turn(L)
+	M.ab_turn(L); M.camp_turn(L); M.goods_turn()
 	S.dtemp = S.dtemp * .6; S.iqb = max(0, S.iqb - .4 - S.iqb * .019 + floor(S.ref.learn / 2) + M.gear_iqb())
 	for _, x in ipairs(D.X) do if not S.xdone[x.id] then local tgt = (x.id == "maratha" or x.id == "persia") and 27 or 38; S.x[x.id] = clamp(S.x[x.id] + (tgt - S.x[x.id]) * .07 + rnd(-4, 3))
 		if S.x[x.id] < 24 and #S.queue < 3 and (S.lastinv or -9) < S.pt - 3 and rnd() < .28 * chaos() then S.lastinv = S.pt; table.insert(S.queue, { k = "invade", id = x.id }) end end end
@@ -853,7 +853,7 @@ function M.items_for(slot) local t = {}; for _, i in ipairs(IT.list) do if i.s =
 function M.owned_n() local n = 0; for _ in pairs(S.own or {}) do n = n + 1 end; return n end
 -- the toshakhana's dealers: six pieces a turn, from what you haven't got
 function M.shop() local t = {}; for _, i in ipairs(IT.list) do if i.src == "shop" and not M.own(i.id) then t[#t + 1] = i end end
-	local seed, out, pick = (S.turn * 7919 + 13) % 2147483647, {}, {}; for _ = 1, min(6, #t) do seed = (seed * 48271) % 2147483647; local j = seed % #t + 1; while pick[j] do j = j % #t + 1 end; pick[j] = true; out[#out + 1] = t[j] end
+	local seed, out, pick = (S.turn * 7919 + 13) % 2147483647, {}, {}; for _ = 1, min(4, #t) do seed = (seed * 48271) % 2147483647; local j = seed % #t + 1; while pick[j] do j = j % #t + 1 end; pick[j] = true; out[#out + 1] = t[j] end
 	table.sort(out, function(a, b) return a.p < b.p end); return out end
 function M.buy_item(id) local i = IT.by[id]; S.purse = S.purse - i.p; M.give_item(id); return i end
 function M.boost_text(i) local t = {}; for _, k in ipairs({ "mar", "loo", "cha", "sub", "lrn" }) do local v = i.b[k]; if v and v ~= 0 then t[#t + 1] = (v > 0 and "+" or "") .. v .. " " .. D.TN[k] end end; if i.safe > 0 then t[#t + 1] = "arrows less likely" .. string.rep("+", i.safe - 1) end; if i.iqb then t[#t + 1] = "Iqbal a year" end; return #t > 0 and table.concat(t, ", ") or "No boosts" end
@@ -887,10 +887,15 @@ function M.ab_ready(id) S.aby = S.aby or {}; return S.phase == 3 and S.aby[id] ~
 local function ab_done(id) S.aby = S.aby or {}; S.aby[id] = M.year() end
 M.AB_GIFT = 100
 function M.ab_gift(id) S.purse = S.purse - M.AB_GIFT; local ok = M.roll("cha", 46); local g = ok and 8 or 4; M.ab_add(id, g); ab_done(id); return ok, g end
-function M.ab_trade_lv(id) return (S.abt or {})[id] or 0 end
-function M.ab_trade_why(id) if M.ab_trade_lv(id) >= 1 then return "Signed already" end; if M.ab_rel(id) < 50 then return "They'll talk at 50" end end
-function M.ab_trade(id) S.khaz = S.khaz - 8; local ok = M.roll("cha", 50); S.abt = S.abt or {}; if ok then S.abt[id] = M.ab_trade_lv(id) + 1; M.ab_add(id, 3) end; ab_done(id); return ok end
-function M.ab_tradek() local n = 0; for _, v in pairs(S.abt or {}) do n = n + v end; return 1 + n * .02 end
+function M.ab_treaty(id) local t = (S.abt or {})[id]; if type(t) == "number" then t = t > 0 and { y = M.year() } or nil; S.abt[id] = t end; return t end
+function M.ab_trade_lv(id) return M.ab_treaty(id) and 1 or 0 end
+function M.ab_trade_why(id) if M.ab_treaty(id) then return "Signed already" end; if M.ab_rel(id) < 50 then return "They'll talk at 50" end end
+function M.ab_trade(id) S.khaz = S.khaz - 8; local ok = M.roll("cha", 50); S.abt = S.abt or {}; if ok then S.abt[id] = { y = M.year() }; M.ab_add(id, 3); S.f.mer = clamp(S.f.mer + 2) end; ab_done(id); return ok end
+-- a treaty's worth grows with the trade: twice as much after ten years, more while they're friendly and less when they're not
+function M.ab_trade_base(id) local c = AB.by[id]; return id == "china" and M.year() >= 1684 and 1.5 or c.tv end
+function M.ab_trade_val(id) local t = M.ab_treaty(id); if not t then return 0 end; return M.ab_trade_base(id) * min(2, 1 + (M.year() - t.y) / 10) * clamp(M.ab_rel(id) / 70, .5, 1.2) end
+function M.ab_trade_sum() local v = 0; for _, c in ipairs(AB.COURTS) do v = v + M.ab_trade_val(c.id) end; return v end
+function M.ab_tradek() return 1 end
 function M.ab_scholars(id) local c = AB.by[id]; local ok = M.roll("lrn", 46); local fx = {}; for k, v in pairs(c.scholars) do if ok or k ~= "iqb" then fx[k] = ok and v or math.ceil(v / 2) end end; if fx.iqb then fx.iqb = math.max(1, fx.iqb - 1) end; local t = M.apply(fx); M.ab_add(id, ok and 3 or 1); ab_done(id); return ok, t end
 function M.ab_bride_why(id) if M.ab_rel(id) < 60 then return "They'll listen at 60" end; if id == "china" and M.year() >= 1684 then return "Not from Beijing" end; if (S.abask or {})[id] and S.pt - S.abask[id] < 4 then return "Asked lately" end; if #M.ab_offers(id, true) == 0 then return "Nobody to send" end end
 function M.ab_offers(id, count) local c = AB.by[id]; local hi, lo = {}, {}
@@ -905,9 +910,9 @@ function M.ab_present(id) local t = {}; for _, i in ipairs(IT.list) do if i.src 
 -- every harvest: relations drift, the warmest courts send presents, and in 1684 the Qing take the sea
 function M.ab_turn(L) if S.phase ~= 3 then return end
 	for _, c in ipairs(AB.COURTS) do if c.id ~= "persia" then local r = M.ab_rel(c.id); S.ab[c.id] = clamp(r + (45 - r) * .07) end
-		if (S.abt or {})[c.id] and M.ab_rel(c.id) < 30 then S.abt[c.id] = nil; L[#L + 1] = "The treaty with " .. c.name .. " has lapsed. Their merchants have stopped coming." end
+		if M.ab_treaty(c.id) and M.ab_rel(c.id) < 30 then S.abt[c.id] = nil; L[#L + 1] = "The treaty with " .. c.name .. " has lapsed. Their merchants have stopped coming." end
 		if M.ab_rel(c.id) >= 80 and rnd() < .08 and #S.queue < 4 then table.insert(S.queue, { k = "abgift", id = c.id }) end end
-	if M.year() >= 1684 and not S.flags.qing then S.flags.qing = 1; S.abt = S.abt or {}; local had = (S.abt.china or 0) > 0; S.abt.china = 0; S.ab = S.ab or {}; S.ab.china = had and 22 or 36
+	if M.year() >= 1684 and not S.flags.qing then S.flags.qing = 1; S.abt = S.abt or {}; local had = M.ab_treaty("china") ~= nil; S.abt.china = nil; S.ab = S.ab or {}; S.ab.china = had and 22 or 36
 		L[#L + 1] = "The Qing have taken Taiwan. The Zheng fleets are gone, and the China trade's Beijing's now." .. (had and " Beijing remembers whom you traded with." or "") end
 end
 
@@ -935,7 +940,19 @@ function M.camp_turn(L) local c = S.camp; if not c then return end
 	if c.reg and c.reg.k == "son" and S.kids[c.reg.i] then local k = S.kids[c.reg.i]; k.sk = min(100, k.sk + 1); k.love = clamp(k.love + 1) elseif c.reg and c.reg.k == "lady" and S.w[c.reg.id] then S.w[c.reg.id].love = clamp(S.w[c.reg.id].love + 2) end
 	for _, id in ipairs(M.harem()) do local w = S.w[id]; if M.with_you(id) then w.love = clamp(w.love + 2); w.hap = clamp(w.hap + 4) else w.hap = clamp(w.hap - 1) end end
 	L[#L + 1] = (c.reg and c.reg.n or "The council") .. " heard the petitions in Agra" .. (q >= .6 and ", and heard them well." or q < .4 and ", badly. The provinces have noticed." or ".")
-	if c.left <= 0 then table.insert(S.queue, 1, { k = "campbattle" }) else table.insert(S.queue, 1, { k = "campev" }); if rnd() < .2 then local id = M.camp_meet(); if id then L[#L + 1] = "In camp you meet " .. W.by[id].short .. "." end end end
+	if c.left <= 0 then table.insert(S.queue, 1, { k = "campbattle" }) end; table.insert(S.queue, 1, { k = "campev" }); if c.left > 0 then if rnd() < .2 then local id = M.camp_meet(); if id then L[#L + 1] = "In camp you meet " .. W.by[id].short .. "." end end end
 end
-function M.camp_battle() local c = S.camp; local l = CP.LANDS[c.x]; local x = idx(D.X, c.x); local k = 1 - .08 * min(5, c.sc); return { name = x.name, str = M.xstr(c.x) * 1.6 * k, kind = "campx", arg = c.x, place = l.place, man = x.man }, k end
+function M.camp_battle() local c = S.camp; local l = CP.LANDS[c.x]; local x = idx(D.X, c.x); local k = (1.15 + .1 * c.n + (c.x == "ahom" and .25 or 0)) * (1 - .3 * min(1, c.sc / c.n)); return { name = x.name, str = M.xstr(c.x) * k, kind = "campx", arg = c.x, place = l.place, man = x.man }, k end
+
+------------------------------------------------------------------ booty, peshkash and the jewellers: how most of the wardrobe really came
+function M.booty(b) local t = {}; for _, i in ipairs(IT.list) do if not M.own(i.id) and (i.src == "booty" or ((i.s == "main" or i.s == "side" or i.s == "armour") and (i.src == "merchant" or i.src:sub(1, 6) == "house:"))) then t[#t + 1] = i end end
+	local big = b.kind == "x" or b.kind == "campx"; local m = big and rnd(300, 800) or rnd(40, 160); S.purse = S.purse + m; local lk = big and (CP.LANDS[b.arg] and CP.LANDS[b.arg].booty or 12) or 0; S.khaz = S.khaz + lk
+	local got; if #t > 0 and rnd() < (big and .9 or .45) then got = t[rnd(#t)]; M.give_item(got.id) end
+	S.lastbooty = { m = m, lk = lk, item = got and got.id }; M.say("Booty: " .. m .. " mohurs" .. (lk > 0 and (", " .. lk .. " lakh for the Khazana") or "") .. (got and (", and " .. got.n) or "") .. "."); return S.lastbooty end
+function M.peshkash_items(f) local t = {}; for _, i in ipairs(IT.list) do if i.src == "house:" .. f and not M.own(i.id) then t[#t + 1] = i end end; return t end
+function M.peshkash(f) local t = M.peshkash_items(f); if #t > 0 then local i = t[rnd(#t)]; M.give_item(i.id); return i end; local m = rnd(40, 120); S.purse = S.purse + m; return nil, m end
+function M.jeweller_offer() local t = {}; for _, i in ipairs(IT.list) do if i.src == "merchant" and not M.own(i.id) then t[#t + 1] = i end end; local o = {}; for _ = 1, min(2, #t) do o[#o + 1] = table.remove(t, rnd(#t)) end; table.sort(o, function(a, c) return a.p < c.p end); return o end
+function M.goods_turn() if S.phase ~= 3 or S.pt < 2 then return end
+	for _, f in ipairs(D.F) do if S.f[f.id] >= 62 and #M.peshkash_items(f.id) > 0 and rnd() < .07 and #S.queue < 4 then table.insert(S.queue, { k = "peshkash", f = f.id }) break end end
+	if rnd() < .07 and #S.queue < 4 and #M.jeweller_offer() > 0 then table.insert(S.queue, { k = "jeweller" }) end end
 return M

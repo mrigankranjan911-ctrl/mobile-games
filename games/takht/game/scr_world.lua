@@ -2,11 +2,15 @@
 local app = require("game.app"); local ui = require("game.ui"); local sim = require("game.sim"); local D = require("game.data"); local W = require("game.women")
 local C, F = ui.COL, ui.FONT
 local S = app.screens
+local IP = require("game.item_pics"); local CPX = require("game.court_pics")
+local SICON = { dress = "loom", head = "crown", armour = "shield", main = "sword", side = "spear", jewel = "gem" }
+local function item_pic(i, x, y, s) if IP[i.id] then ui.panel("card", x, y, s, s, C.card); ui.cover(ui.item_tex(i.id), x + 2, y + 2, s - 4, s - 4) else ui.icon(SICON[i.s] or "gem", x + s / 2, y + s / 2, s * .5, C.gold) end end
 local SL = { dress = "Dress", head = "Headgear", armour = "Armour", main = "First weapon", side = "Second weapon", j1 = "Jewel", j2 = "Jewel" }
-local function item_card(i, x, y, w, h, sel)
-	ui.card(x, y, w, h, sel and vmath.vector4(.2, .17, .09, 1) or nil); ui.text(i.n, x + 20, y + 10, w - 40, { font = F.bold, fit = true, color = sel and C.gold or C.text })
-	ui.text(sim.boost_text(i) .. "  ·  " .. sim.grand_word(i.g), x + 20, y + 46, w - 40, { font = F.tiny, color = C.good, fit = true })
-	ui.text(i.t, x + 20, y + 74, w - 40, { font = F.tiny, color = C.dim, fit = true })
+local function item_card(i, x, y, w, h, sel, lab)
+	ui.card(x, y, w, h, sel and vmath.vector4(.2, .17, .09, 1) or nil); local ps = math.min(h - 20, 86); item_pic(i, x + 10, y + 10, ps); local tx = x + ps + 24; local tw = w - ps - 40
+	ui.text(i.n, tx, y + 10, tw, { font = F.bold, fit = true, color = sel and C.gold or C.text })
+	ui.text((lab and lab .. "  ·  " or "") .. sim.boost_text(i) .. "  ·  " .. sim.grand_word(i.g), tx, y + 46, tw, { font = F.tiny, color = C.good, fit = true })
+	ui.text(i.t, tx, y + 74, tw, { font = F.tiny, color = C.dim })
 end
 
 ------------------------------------------------------------------ the wardrobe tab (inside the You page's scroll)
@@ -19,11 +23,11 @@ function S._wardrobe(y)
 	ui.text("From what you wear: " .. (#tot > 0 and table.concat(tot, ", ") or "nothing yet") .. ". At most +" .. sim.GEAR_CAP .. " to a skill.", 24, y, 672, { font = F.tiny, color = C.dim, fit = true }); y = y + 34
 	local o = sim.outfit(wh)
 	for _, sl in ipairs(sim.SLOTS) do local i = o[sl[1]] and sim.IT.by[o[sl[1]]]; ui.button("", 24, y, 672, 88, function() app.go("wear", { slot = sl[1], which = wh }) end, { style = "card", name = "slot " .. sl[1] })
-		ui.icon(sl[3], 66, y + 44, 40, i and C.gold or C.faint); ui.text(sl[2], 108, y + 10, 200, { font = F.tiny, color = C.dim }); ui.text(i and i.n or "Nothing", 108, y + 34, 560, { font = F.small, fit = true, color = i and C.text or C.faint }); if i then ui.text(sim.boost_text(i), 108, y + 62, 560, { font = F.tiny, color = C.good, fit = true }) end; y = y + 96 end
+		if i and IP[i.id] then item_pic(i, 30, y + 8, 72) else ui.icon(sl[3], 66, y + 44, 40, i and C.gold or C.faint) end; ui.text(sl[2], 108, y + 10, 200, { font = F.tiny, color = C.dim }); ui.text(i and i.n or "Nothing", 108, y + 34, 560, { font = F.small, fit = true, color = i and C.text or C.faint }); if i then ui.text(sim.boost_text(i), 108, y + 62, 560, { font = F.tiny, color = C.good, fit = true }) end; y = y + 96 end
 	ui.card(24, y, 672, 88); ui.icon("ringgem", 66, y + 44, 40, C.gold); ui.text("Ring", 108, y + 10, 200, { font = F.tiny, color = C.dim }); ui.text("Your signet ring", 108, y + 34, 560, { font = F.small }); ui.text("+1 Charisma. It seals every farman, and it never comes off.", 108, y + 62, 560, { font = F.tiny, color = C.good, fit = true }); y = y + 100
 	ui.button("Wear the best I own", 24, y, 332, 66, function() sim.dress_best(wh); app.save(); ui.sfx("tap"); app.refresh() end, { style = "secondary", font = F.small, name = "dress best" })
-	ui.button("The toshakhana", 366, y, 330, 66, function() app.go("toshakhana") end, { font = F.small, name = "toshakhana", icon = "gem" }); y = y + 78
-	ui.text("You own " .. sim.owned_n() .. " of " .. #sim.IT.list .. " pieces. Courts abroad send the rest, and conquests bring their treasures.", 24, y, 672, { font = F.tiny, color = C.faint, fit = true }); return y + 40
+	ui.button("The karkhanas", 366, y, 330, 66, function() app.go("toshakhana") end, { font = F.small, name = "toshakhana", icon = "gem" }); y = y + 78
+	ui.text("You own " .. sim.owned_n() .. " of " .. #sim.IT.list .. " pieces. The rest come as peshkash from the houses, from jewellers, from courts abroad and as booty.", 24, y, 672, { font = F.tiny, color = C.faint, fit = true }); return y + 40
 end
 
 ------------------------------------------------------------------ choosing what goes in a slot
@@ -31,17 +35,17 @@ S.wear = function(a)
 	local st = sim.state(); ui.background(); app.back("me", { t = "arms" }); ui.text(SL[a.slot] .. ((a.which or "court") == "field" and ", for the field" or ", for court"), 110, 24, 560, { font = F.title, fit = true })
 	local o = sim.outfit(a.which); local list = sim.items_for(a.slot); local y0 = ui.vscroll_begin("wear", 0, 110, 720, 1058); local y = y0
 	if a.slot == "side" or a.slot == "j1" or a.slot == "j2" or a.slot == "head" then ui.button("Nothing", 24, y, 672, 66, function() sim.wear_item(a.which, a.slot, nil); app.save(); app.go("me", { t = "arms" }) end, { style = "secondary", font = F.small, name = "wear none" }); y = y + 76 end
-	for _, i in ipairs(list) do item_card(i, 24, y, 672, 106, o[a.slot] == i.id); ui.hit(24, y, 672, 106, function() sim.wear_item(a.which, a.slot, i.id); app.save(); ui.sfx("tap"); app.go("me", { t = "arms" }) end, "wear " .. i.id); y = y + 114 end
+	for _, i in ipairs(list) do item_card(i, 24, y, 672, 128, o[a.slot] == i.id); ui.hit(24, y, 672, 128, function() sim.wear_item(a.which, a.slot, i.id); app.save(); ui.sfx("tap"); app.go("me", { t = "arms" }) end, "wear " .. i.id); y = y + 136 end
 	if #list == 0 then ui.text("You've nothing for this yet. Try the toshakhana.", 40, y + 30, 640, { align = "center", color = C.dim }); y = y + 90 end
 	ui.vscroll_end(y - y0 + 20)
 end
 
 ------------------------------------------------------------------ the toshakhana's dealers
 S.toshakhana = function(a)
-	local st = sim.state(); ui.background(); app.back("me", { t = "arms" }); ui.text("The toshakhana", 110, 24, 500, { font = F.title, fit = true })
-	ui.text("The dealers come each " .. (st.phase == 3 and "harvest" or "season") .. " with something new. You pay from your own purse: " .. app.num(math.floor(st.purse)) .. " mohurs.", 24, 108, 672, { font = F.small, color = C.dim })
-	local y = 190; local list = sim.shop()
-	for _, i in ipairs(list) do item_card(i, 24, y, 500, 132); ui.text(SL[i.s] or "Jewel", 44, y + 102, 300, { font = F.tiny, color = C.faint }); ui.button(app.num(i.p), 534, y + 34, 162, 64, function() sim.buy_item(i.id); local o = sim.outfit("court"); app.save(); ui.sfx("cash"); app.popup({ title = i.n, text = "It's yours, and it's in your wardrobe. " .. i.t, mood = "good", buttons = { { "Wear it now", function() sim.wear_item("court", i.s == "jewel" and (o.j1 and "j2" or "j1") or i.s, i.id); app.save(); app.go("toshakhana") end }, { "Put it away", function() app.go("toshakhana") end, style = "secondary" } } }) end, { font = F.small, enabled = st.purse >= i.p, name = "buy " .. i.id, icon = "gem" }); y = y + 142 end
+	local st = sim.state(); ui.background(); app.back("me", { t = "arms" }); ui.text("The karkhanas", 110, 24, 500, { font = F.title, fit = true })
+	ui.text("The imperial workshops send up what they've made this " .. (st.phase == 3 and "harvest" or "season") .. ": everyday clothes and arms. Finer things come as peshkash from the great houses, from jewellers, from courts abroad and from the battlefield. Your purse: " .. app.num(math.floor(st.purse)) .. " mohurs.", 24, 108, 672, { font = F.small, color = C.dim })
+	local y = 236; local list = sim.shop()
+	for _, i in ipairs(list) do item_card(i, 24, y, 500, 132, nil, SL[i.s] or "Jewel"); ui.button(app.num(i.p), 534, y + 34, 162, 64, function() sim.buy_item(i.id); local o = sim.outfit("court"); app.save(); ui.sfx("cash"); app.popup({ title = i.n, text = "It's yours, and it's in your wardrobe. " .. i.t, mood = "good", buttons = { { "Wear it now", function() sim.wear_item("court", i.s == "jewel" and (o.j1 and "j2" or "j1") or i.s, i.id); app.save(); app.go("toshakhana") end }, { "Put it away", function() app.go("toshakhana") end, style = "secondary" } } }) end, { font = F.small, enabled = st.purse >= i.p, name = "buy " .. i.id, icon = "gem" }); y = y + 142 end
 	if #list == 0 then ui.text("You've bought everything they have. They're going to retire on you.", 40, 300, 640, { align = "center", color = C.dim }) end
 	app.tabbar("me")
 end
@@ -53,9 +57,9 @@ function S._abroad(y)
 	local y0 = ui.vscroll_begin("abroad", 0, y, 720, 1168 - y); local yy = y0
 	for _, c in ipairs(sim.AB.COURTS) do local r = math.floor(sim.ab_rel(c.id)); local ready = sim.ab_ready(c.id)
 		ui.button("", 24, yy, 672, 122, function() S._court_pop(c.id) end, { style = "card", name = "abroad " .. c.id })
-		ui.icon(CI[c.id] or "landmark", 70, yy + 52, 48, ready and C.gold or C.faint); ui.text(c.name, 118, yy + 10, 400, { font = F.bold, fit = true }); ui.text(sim.court_ruler(c) .. ", at " .. c.seat, 118, yy + 44, 560, { font = F.tiny, color = C.dim, fit = true })
+		if CPX["e_" .. c.id] then app.man("e_" .. c.id, 32, yy + 8, 78, 106) else ui.icon(CI[c.id] or "landmark", 70, yy + 52, 48, ready and C.gold or C.faint) end; ui.text(c.name, 118, yy + 10, 400, { font = F.bold, fit = true }); ui.text(sim.court_ruler(c) .. ", at " .. c.seat, 118, yy + 44, 560, { font = F.tiny, color = C.dim, fit = true })
 		app.stat("Goodwill", r, 118, yy + 72, 280, app.mood(r)); local tl = sim.ab_trade_lv(c.id)
-		ui.text((ready and "An embassy this year" or "Next year") .. (tl > 0 and "  ·  treaty" or ""), 418, yy + 80, 262, { font = F.tiny, color = ready and C.gold or C.faint, fit = true, align = "right" }); yy = yy + 130 end
+		ui.text((ready and "An embassy this year" or "Next year") .. (tl > 0 and string.format("  ·  treaty, %.1f lakh", sim.ab_trade_val(c.id)) or ""), 418, yy + 80, 262, { font = F.tiny, color = ready and C.gold or C.faint, fit = true, align = "right" }); yy = yy + 130 end
 	ui.vscroll_end(yy - y0 + 10)
 end
 local function offer_line(id) local d = W.by[id]; return d.from .. ". " .. d.look end
@@ -64,11 +68,11 @@ function S._court_pop(id)
 	local function done(t, mood) app.save(); app.popup({ title = c.name, text = t, mood = mood or "good", buttons = { { "Go on", function() app.refresh() end } } }) end
 	local b = {
 		{ "Send gifts  (" .. sim.AB_GIFT .. " mohurs)", function() local ok, g = sim.ab_gift(id); ui.sfx("cash"); done((ok and "Your envoy's received in the great hall, and the presents are admired out loud." or "The presents are accepted, and counted.") .. " Goodwill +" .. g .. ".") end, enabled = ready and st.purse >= sim.AB_GIFT, style = "secondary" },
-		{ "Seek a trade treaty  (8 lakh" .. (why_t and ", " .. why_t:lower() or "") .. ")", function() local ok = sim.ab_trade(id); done(ok and "They sign. Their merchants will come to Surat and Hooghly, and yours to " .. c.seat .. ". Trade income +2%, while they stay friendly." or "They'll think about it, which means no.", ok and "coin" or "scene") end, enabled = ready and not why_t and st.khaz >= 8, style = "secondary" },
+		{ "Seek a trade treaty  (8 lakh" .. (why_t and ", " .. why_t:lower() or "") .. ")", function() local ok = sim.ab_trade(id); done(ok and string.format("They sign. Their merchants will come to Surat and Hooghly, and yours to %s. The customs should bring about %.1f lakh a harvest at first, and twice that in ten years if you stay friends. Below 30 goodwill it lapses.", c.seat, sim.ab_trade_base(id)) or "They'll think about it, which means no.", ok and "coin" or "scene") end, enabled = ready and not why_t and st.khaz >= 8, style = "secondary" },
 		{ "Exchange scholars", function() local ok, t = sim.ab_scholars(id); done((ok and c.sch or "A few come, and argue about the food.") .. (t ~= "" and "\n\n" .. t or "")) end, enabled = ready, style = "secondary" },
 		{ "Ask for a bride" .. (why_b and "  (" .. why_b:lower() .. ")" or ""), function() S._brides(id) end, enabled = ready and not why_b },
 		{ "Close", nil, style = "secondary" } }
-	app.popup({ title = c.name, text = c.t .. "\n\n" .. sim.court_ruler(c) .. " rules from " .. c.seat .. ". Goodwill " .. math.floor(sim.ab_rel(id)) .. "." .. (ready and "" or "\n\nYou've sent an embassy this year already."), buttons = b })
+	app.popup({ title = c.name, manface = CPX["e_" .. id] and "e_" .. id or nil, text = c.t .. "\n\n" .. sim.court_ruler(c) .. " rules from " .. c.seat .. ". Goodwill " .. math.floor(sim.ab_rel(id)) .. "." .. (sim.ab_treaty(id) and string.format(" The treaty brings %.1f lakh a harvest.", sim.ab_trade_val(id)) or string.format(" A treaty would bring about %.1f lakh a harvest at first.", sim.ab_trade_base(id))) .. (ready and "" or "\n\nYou've sent an embassy this year already."), buttons = b })
 end
 function S._brides(id)
 	local c = sim.AB.by[id]; local t = sim.ab_ask(id); app.save()
