@@ -48,14 +48,14 @@ M.NEWP = { ahom = { id = "assam", name = "Assam", jama = 30, x = 0.87, y = 0.35,
 
 -- great works [owner]: 8 to 12 years each, one at a time; a harvest is half a year
 M.WORKS = {
-	{ id = "palace", name = "The Palace of Nine Courts", icon = "palace", n = 20, cost = 22, iqb = 16, t = "White marble, running water and a hall for every season.", fx = "The court gets on better: every faction's mood rises a little each harvest." },
-	{ id = "library", name = "The House of Books", icon = "book", n = 16, cost = 15, iqb = 12, t = "Persian, Sanskrit, Arabic, Greek and Chinese under one roof, and a reading lamp for anybody who asks.", fx = "Reforms cost a fifth less." },
-	{ id = "temple", name = "The Great Temple at Kashi", icon = "temple", n = 20, cost = 18, iqb = 15, t = "A tower that the boatmen will see from a day down the river.", fx = "The pandits and the people warm to you, every harvest." },
-	{ id = "mosque", name = "The Friday Mosque of the Two Rivers", icon = "moon", n = 18, cost = 17, iqb = 13, t = "Red stone and black, with room for forty thousand to kneel.", fx = "The ulama's mood rises every harvest, and plots get harder to start." },
-	{ id = "observatory", name = "The Instrument of the Heavens", icon = "star", n = 16, cost = 13, iqb = 11, t = "Sundials as high as a house. You'll know the hour to a breath, and the rains a season early.", fx = "Failed rains hurt half as much." },
-	{ id = "garden", name = "The Garden of the Moon", icon = "tree", n = 16, cost = 12, iqb = 10, t = "A river terrace, planted for scent, to be seen at night.", fx = "The harem's happier, every harvest." },
-	{ id = "university", name = "The University of Nalanda", icon = "campus", n = 22, cost = 18, iqb = 16, t = "It burned four hundred and sixty years ago. You're having it built again on its own bricks.", fx = "Every child's taught better, and learning costs nothing to keep up." },
-	{ id = "tomb", name = "The Tomb", icon = "landmark", n = 24, cost = 24, iqb = 20, t = "For somebody you lost, or for yourself. You don't have to say which.", fx = "Nobody who sees it will call you an upstart again." },
+	{ id = "palace", name = "The Palace of Nine Courts", icon = "palace", n = 18, cost = 5.5, iqb = 16, t = "White marble, running water and a hall for every season.", fx = "Every great house settles 6 points warmer. After a quarrel, they drift back to a kinder mood." },
+	{ id = "library", name = "The House of Books", icon = "book", n = 12, cost = 2.3, iqb = 12, t = "Persian, Sanskrit, Arabic, Greek and Chinese under one roof, and a reading lamp for anybody who asks.", fx = "Reforms cost a fifth less." },
+	{ id = "temple", name = "The Great Temple at Kashi", icon = "temple", n = 14, cost = 2.9, iqb = 15, t = "A tower that the boatmen will see from a day down the river.", fx = "The pandits and the people warm to you, every harvest." },
+	{ id = "mosque", name = "The Friday Mosque of the Two Rivers", icon = "moon", n = 12, cost = 2.8, iqb = 13, t = "Red stone and black, with room for forty thousand to kneel.", fx = "The ulama's mood rises every harvest, and plots get harder to start." },
+	{ id = "observatory", name = "The Instrument of the Heavens", icon = "star", n = 10, cost = 2, iqb = 11, t = "Sundials as high as a house. You'll know the hour to a breath, and the rains a season early.", fx = "Failed rains hurt half as much." },
+	{ id = "garden", name = "The Garden of the Moon", icon = "tree", n = 10, cost = 2.7, iqb = 10, t = "A river terrace, planted for scent, to be seen at night.", fx = "The harem's happier, every harvest." },
+	{ id = "university", name = "The University of Nalanda", icon = "campus", n = 16, cost = 4.2, iqb = 16, t = "It burned four hundred and sixty years ago. You're having it built again on its own bricks.", fx = "Children learn half as fast again, from you and from their tutors; scholars come to court, and your own Learning grows by 1 a harvest, up to 85." },
+	{ id = "tomb", name = "The Tomb", icon = "landmark", n = 24, cost = 11, iqb = 20, t = "For somebody you lost, or for yourself. You don't have to say which.", fx = "Nobody who sees it will call you an upstart again." },
 }
 -- reform and technology: five levels each; someone always loses by it
 M.REFORM = {

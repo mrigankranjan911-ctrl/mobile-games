@@ -253,7 +253,7 @@ function M.settle(i, how)
 	local d = S.ledger[i]; local f = idx(D.F, d.f); S.moves = S.moves - 1
 	if how == "pay" then
 		table.remove(S.ledger, i); S.stats.paid = S.stats.paid + 1; S.f[d.f] = clamp(S.f[d.f] + 20); S.les.just = (S.les.just or 0) + 1; local extra
-		if d.k == "land" then S.crown = S.crown - 5 elseif d.k == "rank" then S.courtcost = S.courtcost + 6 elseif d.k == "gold" then S.khaz = S.khaz - 40
+		if d.k == "land" then S.crown = S.crown - 5 elseif d.k == "rank" then S.courtx = (S.courtx or 0) + 6 elseif d.k == "gold" then S.khaz = S.khaz - 40
 		elseif d.k == "faith" then S.khaz = S.khaz - 15; S.dec[d.f == "ula" and "mosque" or "temple"] = true
 		elseif d.k == "marriage" then S.purse = S.purse - 120; extra = M.match_for(d.f) end
 		return true, "The debt's paid, in public, with drums. " .. f.lead .. " touches his forehead, and then his heart. The word goes round: true to his salt.", extra
@@ -490,13 +490,13 @@ function M.budget(rain)
 	for _, p in ipairs(S.prov) do if not p.lost then local a = p.jama * (.5 + p.pros / 180) * (S.rate / 33) * coll * (1 + f * .07); due = due + a * .8; land = land + a * r * (.45 + p.order / 180) end; ord = ord + (p.lost and 0 or p.order) end
 	ord = ord / #S.prov
 	-- what's assessed and not collected (failed rains, disorder) is still owed: it accrues as arrears, and some comes in each harvest
-	local cs = S.crown / 100; local crown = land * cs * (S.court and (.86 + M.osk("wazir") / 400) or 1); local short = max(0, due - land) * cs
+	local cs = S.crown / 100; local crown = land * cs * .78 * (S.court and (.86 + M.osk("wazir") / 400) or 1); local short = max(0, due - land) * cs
 	local arrin = (S.arrears or 0) * (.2 + S.ref.survey * .04) * (r >= 1 and 1.25 or r < .7 and .3 or .7)
 	local trade = 58 * (1 + S.ref.loom * .09 + S.ref.sea * .09) * (.4 + ord / 160) * (.75 + S.f.mer / 200) * (S.dec.toll and 1.08 or 1) * (S.dec.slave and .96 or 1) * (S.x.firangi < 20 and .85 or 1)
 	if S.china and S.w.zhu_mei and S.w.zhu_mei.st and not S.w.zhu_mei.gone then trade = trade * 1.18 end
 	-- the army, as the Mughals paid it: four men in five are the mansabdars' contingents, kept from their jagirs. The Khazana pays the ahadis, the guns and the guard, and whatever the jagirs can't cover
 	local jg = land - crown; local cont = S.men * .8 * 1.45; local cap = jg * .7; local kept = min(1, cap / max(1, cont))
-	local b = { land = crown, jagir = jg, arrin = arrin, short = short, trade = trade, jizya = S.dec.jizya and 25 or 0, army = S.men * .2 * 1.8 * (1 + (M.holder("bakhshi") and (1 - M.ohon("bakhshi")) * .3 or 0)), naqd = 0, kept = kept, cont = cont, cap = cap, court = S.courtcost + M.mahal_cost() * M.saman_k() + M.court_pay(), mahal = M.mahal_cost() * M.saman_k(), officers = M.court_pay(), salary = S.salary * 4, works = 0 }
+	local b = { land = crown, jagir = jg, arrin = arrin, short = short, trade = trade, jizya = S.dec.jizya and 25 or 0, army = S.men * .2 * 1.8 * (1 + (M.holder("bakhshi") and (1 - M.ohon("bakhshi")) * .3 or 0)), naqd = 0, kept = kept, cont = cont, cap = cap, court = S.courtcost + (S.courtx or 0) + M.mahal_cost() * M.saman_k() + M.court_pay(), mahal = M.mahal_cost() * M.saman_k(), officers = M.court_pay(), salary = S.salary * 4, works = 0 }
 	for _, w in ipairs(M.building()) do b.works = b.works + floor(idx(D.WORKS, w.id).cost * 1.5) end
 	b.skim = M.holder("wazir") and crown * (1 - M.ohon("wazir")) * .1 or 0
 	b.inn = b.land + b.arrin + b.trade + b.jizya; b.out = b.army + b.court + b.salary + b.works; b.net = b.inn - b.out
@@ -750,7 +750,7 @@ function M.harvest(L)
 	local n = 0; for _, d in ipairs(S.ledger) do if S.pt >= d.due then S.f[d.f] = clamp(S.f[d.f] - 5); n = n + 1 end end; if n > 0 then say(n == 1 and "Somebody you owe is still waiting." or n .. " people you owe are still waiting.") end
 	local p, tot, _, top, used = M.mahals(); if tot >= 10 and p[top] / tot > .6 then local b2 = idx(D.MAHAL, top); S.f[b2.back] = clamp(S.f[b2.back] + 2) end
 	if b.kept < .85 then S.f.tur = clamp(S.f.tur - 2); S.f.raj = clamp(S.f.raj - 1); say(string.format("The jagirs pay only %d%% of what the mansabdars are owed. Their horsemen are drifting home.", floor(b.kept * 100))) end
-	S.courtcost = min(70, S.courtcost + 1.0 * M.saman_k()); S.crown = clamp(S.crown - .5, 10, 90)
+	S.courtcost = min(70, S.courtcost + 1.0 * M.saman_k()); if S.works.done.university and S.tr.lrn < 85 then S.tr.lrn = min(85, S.tr.lrn + 1) end; S.crown = clamp(S.crown - .5, 10, 90)
 	-- the court at work: each man pulls his own way, the poet adds to your name, the physician to your health
 	for _, id in pairs(S.court) do for k, v in pairs(CT.by[id].fx or {}) do if S.f[k] then S.f[k] = clamp(S.f[k] + v) elseif k == "dh" then S.dh = clamp(S.dh + v, -100, 100) elseif k == "hap" then for _, w in ipairs(M.harem()) do S.w[w].hap = clamp(S.w[w].hap + v) end end end end
 	if S.court.kavi then S.iqb = S.iqb + M.osk("kavi") / 70 end; if M.nine() then S.iqb = S.iqb + 1; S.dtemp = S.dtemp - 1 end
