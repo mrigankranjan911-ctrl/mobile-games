@@ -1,7 +1,7 @@
 -- App shell: navigation, pop-ups, saving, portraits, the header, the tab dock and the queue of things waiting.
 local ui = require("game.ui"); local sim = require("game.sim"); local W = require("game.women"); local D = require("game.data"); local K = require("game.matters")
 local C, F = ui.COL, ui.FONT
-local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.12.1" }
+local M = { screens = {}, nav = { name = "title", args = {} }, updater = nil, VERSION = "1.13.0" }
 local popups, current = {}, nil
 M.SAVE = sys.get_save_file("takht", "save1"); M.SETTINGS = sys.get_save_file("takht", "settings"); M.LEGACY = sys.get_save_file("takht", "legacy")
 M.opts = { chaos = "normal", janta = false, childbirth = true, frame = { z = 1, u = .5, v = .3 } }
@@ -206,6 +206,7 @@ function M.tip(key, title, text) local S = sim.state(); if S.seen[key] then retu
 function M.subtabs(list, cur, y, cb) local w = (672 - (#list - 1) * 8) / #list; for i, t in ipairs(list) do ui.button(t[2], 24 + (i - 1) * (w + 8), y, w, 58, function() cb(t[1]) end, { style = "card", selected = cur == t[1], font = F.tiny, name = "sub " .. t[1] }) end; return y + 72 end
 function M.need_move(n) if sim.state().moves < (n or 1) then ui.sfx("deny"); M.msg("You've no moves left. End the season.", nil, "Enough for now"); return true end end
 function M.mood(v) return v >= 62 and C.good or v >= 40 and C.gold or C.bad end
+function M.mood_word(v) return v >= 75 and "devoted" or v >= 62 and "warm" or v >= 45 and "content" or v >= 30 and "cool" or "angry" end
 function M.num(v) v = math.floor(v); local s, n = tostring(math.abs(v)), 1; while n > 0 do s, n = s:gsub("^(%d+)(%d%d%d)", "%1,%2") end; return (v < 0 and "-" or "") .. s end
 
 ------------------------------------------------------------------ header and tabs
@@ -235,17 +236,17 @@ local function sub(t, c) if not c then return t end; local w = c.boy and { "him"
 -- a family matter with its two women's names written in
 function M.named(m, q)
 	local a, b = W.by[q.id].short, q.r and W.by[q.r].short or "her"; local function f(t) return t and (t:gsub("{w}", a):gsub("{r}", b)) end
-	local n = { t = f(m.t), s = f(m.s), w = q.id }; for i, o in ipairs(m) do n[i] = { l = f(o.l), tr = o.tr, d = o.d, g = f(o.g), gx = o.gx, b = f(o.b), bx = o.bx, cost = o.cost } end; return n
+	local n = { t = f(m.t), s = f(m.s), w = q.id }; for i, o in ipairs(m) do n[i] = { l = f(o.l), tr = o.tr, d = o.d, g = f(o.g), gx = o.gx, b = f(o.b), bx = o.bx, cost = o.cost, x = o.x or sim.xs(o), need = o.need } end; return n
 end
 local SCN = require("game.scene_index")
 function M.place(n) if not n then return nil end; if SCN.have[n] then return n end; return SCN.instead[n] end
 function M.matter(m, after, kid, do_it)
 	local b = {}
-	for i = 1, #m do local o = m[i]; local tag = o.tr and "  (" .. D.TN[o.tr] .. ", " .. sim.chance(o.tr, o.d) .. "%)" or o.cost and "  (" .. sim.cost_text(o.cost) .. ")" or ""
-		b[i] = { sub(o.l, kid) .. tag, function()
+	for i = 1, #m do local o = m[i]; local tag = o.tr and sim.otag(o.tr, o.d, sim.omix(o)) or o.cost and "  (" .. sim.cost_text(o.cost) .. ")" or ""
+		if sim.meets(o.need) then b[#b + 1] = { sub(o.l, kid) .. tag, function()
 			local t, fx, ok; if do_it then t, fx, ok = do_it(i) else t, fx, ok = sim.choose(m, i) end; M.save()
 			M.popup({ title = ok and sub(m.t, kid) or "It doesn't go well", text = sub(t, kid) .. (fx ~= "" and "\n\n" .. fx or ""), mood = ok and "good" or "bad", manface = m.man, face = m.w and M.pic(m.w), buttons = { { "Go on", after } } })
-		end, style = "secondary", enabled = sim.can(o.cost) } end
+		end, style = o.need and "primary" or "secondary", enabled = sim.can(o.cost) } end end
 	local face = kid and M.pic(kid.mom) or m.w and M.pic(m.w)
 	M.popup({ title = sub(m.t, kid), text = sub(m.s, kid), mood = "scene", manface = m.man, face = face, place = not face and not m.man and M.place(m.place) or nil, small = true, buttons = b, tall = true })
 end
@@ -285,7 +286,7 @@ function M.next()
 		msg(c.boy and "A son" or "A daughter", t, "love", { pic = M.pic(q.id) })
 	elseif q.k == "leave" then local w = S.w[q.id]; local cost = S.phase == 3 and 80 or 20
 		msg(d.short .. " would like to go", "'You haven't done anything,' she says. 'That's rather it. You haven't done anything at all.' Her boxes are by the door.", "bad", { pic = M.pic(q.id), buttons = {
-			{ "Ask her to stay  (Charisma, " .. sim.chance("cha", 66 - w.love / 3) .. "%)", function() if sim.roll("cha", 66 - w.love / 3) then w.hap = 55; w.love = sim.clamp(w.love + 6); msg("She sits down on the box", "'One season,' she says. She doesn't unpack. Then, one by one, the things come out of the boxes.", "love") else sim.leave(q.id); msg("She's gone", "She hears you out, to the end. Then she kisses your forehead, and goes.", "bad") end end, style = "secondary" },
+			{ "Ask her to stay" .. sim.otag("cha", 66 - w.love / 3), function() if sim.roll("cha", 66 - w.love / 3) then w.hap = 55; w.love = sim.clamp(w.love + 6); msg("She sits down on the box", "'One season,' she says. She doesn't unpack. Then, one by one, the things come out of the boxes.", "love") else sim.leave(q.id); msg("She's gone", "She hears you out, to the end. Then she kisses your forehead, and goes.", "bad") end end, style = "secondary" },
 			{ "Send her off with gold  (" .. cost .. " mohurs)", function() S.purse = S.purse - cost; sim.leave(q.id); sim.apply({ merc = 1, love = 2 }); msg("She goes well", "A house of her own, an income, and an escort. She waves from the bend in the road. You hadn't expected that.", "good") end, style = "secondary", enabled = S.purse >= cost },
 			{ "Let her go", function() sim.leave(q.id); sim.apply({ love = -3 }); msg("She's gone", "She takes what she came with. The others watch from the windows, and draw their own conclusions.", "bad") end, style = "secondary" } } })
 	elseif q.k == "offer" then msg("The road to Rajmahal", "'Somebody's got to take the revenue to the Prince,' says the Babu. He doesn't look at you. 'Somebody he'll remember. He won't send you back, you know. They never do.'\n\nGo now, or stay and learn more first. At " .. ({ [19] = "nineteen", [20] = "twenty", [23] = "twenty-three" })[sim.arrah_end_age()] .. " you'll have to go in any case.", "scene", { manface = "zamindar", buttons = { { "Go to Bengal", function() M.bengal(false) end }, { "Not yet", go, style = "secondary" } } })
@@ -297,8 +298,8 @@ function M.next()
 	elseif q.k == "abgift" then local c = sim.AB.by[q.id]; local i, m = sim.ab_present(q.id); M.popup({ title = "A present from " .. c.seat, text = "An embassy from " .. sim.court_ruler(c) .. " comes up the river with elephants, musicians and a list. " .. (i and ("At the head of the list: " .. i.n .. ". " .. i.t .. "\n\n" .. sim.boost_text(i) .. ". It's in your wardrobe.") or ("It's mostly gold: " .. m .. " mohurs, for your own purse.")), mood = "good", buttons = { { "Thank them", go } } })
 	elseif q.k == "peshkash" then local f = sim.idx(D.F, q.f); local i, m = sim.peshkash(q.f); M.popup({ title = "Peshkash", manface = f.man, text = f.lead .. " comes to the Hall of Audience with a peshkash, a present that's also a question about his next promotion. " .. (i and (i.n .. ". " .. i.t .. "\n\n" .. sim.boost_text(i) .. ". It's in your wardrobe.") or (m .. " mohurs, in a silk bag, for your own purse.")), mood = "good", buttons = { { "Accept it graciously", go } } })
 	elseif q.k == "jeweller" then local o = sim.jeweller_offer(); if #o == 0 then go() else local b = {}; local t = "A jeweller from Europe has come up from Surat with a sealed casket and a letter from the governor. Tavernier sold Aurangzeb jewels this way. He has two things he thinks you'll want:\n\n"; for k, i in ipairs(o) do t = t .. i.n .. ": " .. sim.boost_text(i) .. ". " .. i.t .. "\n\n"; b[#b + 1] = { "Buy " .. i.n .. "  (" .. i.p .. " mohurs)", function() sim.buy_item(i.id); ui.sfx("cash"); M.msg("It's yours, and it's in your wardrobe. He leaves the same afternoon, a richer man.", "coin", i.n, go) end, enabled = S.purse >= i.p, font = F.small } end; b[#b + 1] = { "Send him away", go, style = "secondary" }; M.popup({ title = "A jeweller from Surat", text = t, buttons = b }) end
-	elseif q.k == "campev" then if not S.camp then go() else local e = sim.camp_event(); M.matter({ t = e.t, s = e.s, place = sim.CP.LANDS[S.camp.x].field, e[1], e[2], e[3] }, go) end
-	elseif q.k == "campbattle" then if not S.camp then go() else local c = S.camp; local b, k = sim.camp_battle(); M.popup({ title = "The last battle", place = M.place("b_" .. c.x), text = string.format("%d harvests in the field, and it comes down to a morning at %s. Your campaign has worn them down by %d%%. They have %d thousand; you have %d.", c.n, b.place, math.floor((1 - k) * 100 + .5), math.floor(b.str), math.floor(sim.strength())), mood = "bad", buttons = { { "To battle", function() sim.battle(b); M.go("battle") end } } }) end
+	elseif q.k == "campev" or q.k == "camparrive" or q.k == "campcouncil" or q.k == "campsettle" or q.k == "camphome" then M.campq(q, go)
+	elseif q.k == "kandbride" or q.k == "irani" then M.persian(q, go)
 	elseif q.k == "story" then local m = sim.arc_beat(); if m then M.matter(m, go, nil, function(k) return sim.arc_choose(k) end) else go() end
 	elseif q.k == "revolt" then M.revolt(q.id, go)
 	elseif q.k == "invade" then M.invade(q.id, go)
@@ -322,6 +323,55 @@ function M.revolt(id, go)
 		{ string.format("March  (%d against your %d, %d lakh)", str, sim.strength(), sim.march_cost()), function() sim.battle({ name = "The rebels of " .. n, str = str, kind = "revolt", arg = id, place = n, man = "bhairav" }); M.go("battle") end },
 		{ "Hear them, and give them terms  (25 lakh)", function() S.khaz = S.khaz - 25; p.rebel = nil; p.order = 46; sim.apply({ ppl = 3, merc = 1 }); M.popup({ title = "Terms", text = "It was the salt tax, the collector and somebody's sister. You can put two of them right. They go home.", mood = "good", buttons = { { "Go on", go } } }) end, style = "secondary", enabled = S.khaz >= 25 },
 		{ "Let them go", function() p.lost = true; p.rebel = nil; S.iqb = math.max(0, S.iqb - 6); sim.apply({ danger = 6 }); M.popup({ title = n .. " is gone", text = "They strike their own coin. The first one's sent to you, as a courtesy. You can march there later, from the Empire's page.", mood = "bad", buttons = { { "Go on", go } } }) end, style = "secondary" } } })
+end
+-- a campaign's decisions, as the months bring them (sim.camp_run)
+function M.campq(q, go)
+	local S = sim.state(); local c = S.camp; local CPL = sim.CP.LANDS
+	local function cont() sim.camp_run(); M.save(); go() end
+	if q.k == "camphome" then local l = CPL[q.x]; M.popup({ title = q.fail and "Home, with nothing" or "The army comes home", place = M.place(q.fail and "road" or "c_return"), mood = q.fail and "bad" or "good", text = q.fail and ("The army comes back from " .. l.place .. " thinner than it went. Nobody in the bazaar asks how it went, which is how you know they know.") or ("The army comes home from " .. l.place .. " by the Delhi gate, with the booty carts and the elephants. The city's up on its roofs to see.\n\nIqbal +4."), buttons = { { "Go on", go } } }) return end
+	if not c then go() return end; local l = CPL[c.x]; local pic = M.place(q.why == "winter" and "c_winter" or c.st == "siege" and (c.how == "mines" and q.k == "campcouncil" and "c_mines" or "b_" .. c.x) or c.st == "home" and "c_return" or "c_march")
+	if q.k == "campev" then local e = sim.camp_event(); if not e then go() return end; M.matter({ t = e.t, s = e.s, place = c.st == "siege" and M.place("b_" .. c.x) or M.place(c.st == "march" and "c_march" or "road"), e[1], e[2], e[3] }, go) return end
+	local function rule(t)
+		local R = sim.camp_rules(); local N = { annex = "Annex it, under your own governor", hybrid = "Keep the king, with your faujdar in the citadel", tributary = "Leave the king on his throne, for tribute" }; local b = {}
+		for _, k in ipairs(R) do b[#b + 1] = { N[k], function() sim.camp_rule(k); M.save(); cont() end, style = "secondary", font = F.small } end
+		M.popup({ title = "After the victory", place = M.place("c_submit"), small = true, mood = "good", text = t .. "\n\n" .. (c.x == "persia" and "Kandahar becomes a province, with your governor in the citadel. The Shah won't forgive it while you hold it." or "Who rules here once you've gone? Annexed, it pays its whole revenue, needs a full garrison and stays restless. A king with a faujdar beside him pays two-thirds, costs half the garrison and is quieter. A tributary pays you a third and costs nothing, and may stop paying one day."), buttons = b, tall = true })
+	end
+	if q.k == "campsettle" then local how = ({ sight = "opens its gates", starved = "has starved", surrender = "surrenders", gate = "is opened from inside", terms = "accepts your terms", storm = "falls to the storm" })[c.won] or "is yours"
+		M.popup({ title = l.place .. " " .. how, place = M.place("c_submit"), small = true, mood = "good", text = "The keys come out on a cushion. Your soldiers want the city, and your treasurers want its treasury. How much will you take?",
+			buttons = { { "Sack it, all of it", function() rule(sim.camp_plunder(1)) end, style = "danger", font = F.small }, { "The usual share", function() rule(sim.camp_plunder(2)) end, style = "secondary", font = F.small }, { "Spare the city", function() rule(sim.camp_plunder(3)) end, style = "secondary", font = F.small } }, tall = true }) return end
+	local b = {}
+	local function storm(lead) local bt = sim.camp_storm(lead); M.save(); sim.battle(bt); M.go("battle") end
+	if q.why == "winter" then
+		b[#b + 1] = { "Stay through the winter", function() sim.camp_winter(true); cont() end, style = "danger", font = F.small }
+		b[#b + 1] = { "Go home before the passes close", function() sim.camp_winter(false); cont() end, style = "secondary", font = F.small }
+	end
+	if q.k == "campcouncil" or q.k == "camparrive" then
+		if q.k == "camparrive" then local ok = sim.camp_arrive(); M.save()
+			if ok then M.popup({ title = "The gates open", place = pic, mood = "good", text = l.place .. " looks at the army on the plain, and thinks better of it. Envoys come out under a white flag before your tents are up.", buttons = { { "Receive them", go } } }) return end end
+		for _, h in ipairs({ "mines", "guns", "starve" }) do b[#b + 1] = { ((q.k == "campcouncil" and h == c.how) and "Carry on: " or "") .. sim.CAMP_HOW[h] .. "  (" .. sim.CAMP_COST[h] .. " lakh a month)", function() sim.camp_method(h); cont() end, style = "secondary", font = F.small } end
+		b[#b + 1] = { "Storm the walls", function() storm(false) end, style = "danger", font = F.small }
+		if sim.meets("fgt>=3") then b[#b + 1] = { "Lead the storm yourself", function() storm(true) end, style = "danger", font = F.small } end
+		if q.k == "campcouncil" then
+			if c.bribed ~= c.sm then b[#b + 1] = { "Buy a man inside, 8 lakh" .. sim.otag("sub", 46 + l.walls * 8), function() local ok = sim.camp_bribe(); M.save(); M.popup({ title = ok and "A gate, at midnight" or "Nobody's for sale", mood = ok and "good" or "bad", text = ok and "A postern opens at the third hour, as promised. By dawn the citadel's yours." or "The man takes the money and tells his commander. They'll hold out longer now.", buttons = { { "Go on", ok and go or cont } } }) end, style = "secondary", font = F.small } end
+			if c.offered ~= c.sm and c.x ~= "persia" then b[#b + 1] = { "Offer terms" .. sim.otag("cha", sim.camp_terms_d()), function() local ok = sim.camp_terms(); M.save(); M.popup({ title = ok and "Terms" or "No terms", mood = ok and "good" or "bad", text = ok and "Their envoys come out under a white flag. They'll keep their throne and pay for it." or "They send your envoy back with his beard cut off. It's a message.", buttons = { { "Go on", ok and go or cont } } }) end, style = "secondary", font = F.small } end
+			if q.why ~= "winter" then b[#b + 1] = { "Lift the siege, and go home", function() sim.camp_back(); cont() end, style = "secondary", font = F.tiny } end
+		end
+		local food = sim.camp_food()
+		local text = q.k == "camparrive" and string.format("%d months on the road, and %s's gates are shut. The spies think there's food inside for %d months. How will you take it?", l.march, l.place, food)
+			or q.why == "breach" and string.format("There's a breach in the wall at %s wide enough for a column. They may give up now, or you can go in.", l.place)
+			or q.why == "winter" and "Snow on the hills above Kandahar. Every army before you went home now. Stay, and the winter takes a fifth of your men."
+			or string.format("Month %d before %s. The works are %d%% of the way to a breach; they've food for about %d months. %d thousand of yours have been sick.", c.sm, l.place, math.floor(c.prog), food, c.sick)
+		M.popup({ title = q.k == "camparrive" and "Before " .. l.place or q.why == "breach" and "The breach" or q.why == "winter" and "Winter" or "A council of war", place = pic, small = true, text = text, buttons = b, tall = true }) end
+end
+-- Persian women, by the two roads they really came: from the Shah with a treaty, and from the Irani nobility at court
+function M.persian(q, go)
+	local d = W.by[q.id]; if not d or not sim.available(q.id) then go() return end; local S = sim.state()
+	if q.k == "kandbride" then M.popup({ title = "From Isfahan", face = M.pic(q.id), mood = "love", text = "With the treaty comes a letter in the Shah's own hand, and a kinswoman of his house: " .. d.name .. ", " .. sim.w_age(q.id) .. ". " .. d.look .. "\n\nShe's here as a sign of peace. She'd like to meet you before anything else is decided.", buttons = {
+		{ "Receive her", function() sim.ab_take("persia", q.id); M.save(); M.popup({ title = d.short, text = d.meet, mood = "love", pic = M.pic(q.id), buttons = { { "Remember her", go } } }) end },
+		{ "Decline, with gifts", function() sim.ab_refuse("persia"); M.save(); go() end, style = "secondary" } } }) return end
+	M.popup({ title = "An Irani amir's kinswoman", face = M.pic(q.id), mood = "love", text = "One of the Irani nobles asks leave to bring his kinswoman to the harem's garden, as Mumtaz Mahal's family did: " .. d.name .. ", " .. sim.w_age(q.id) .. ", " .. (d.from:gsub("^%u", string.lower)) .. ". She'd like to meet you first.", buttons = {
+		{ "Meet her", function() sim.meet(q.id, true); local w = S.w[q.id]; w.love = sim.clamp(w.love + 12); sim.apply({ ira = 3 }); M.save(); M.popup({ title = d.short, text = d.meet, mood = "love", pic = M.pic(q.id), buttons = { { "Remember her", go } } }) end },
+		{ "Thank him, and decline", function() sim.apply({ ira = -2 }); M.save(); go() end, style = "secondary" } } })
 end
 function M.invade(id, go)
 	local S = sim.state(); local x = sim.idx(D.X, id); local str = sim.xstr(id) * .62; local pn = sim.pname(sim.BORDER[id])

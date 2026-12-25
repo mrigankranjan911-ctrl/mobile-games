@@ -1,0 +1,14 @@
+-- Choices only some men have in them: added to older events, shown only to those with the trait or the learning.
+-- { event id, option }. The option's need is a trait or a level ("fgt>=3", "lrn>=3", "hon<=-1").
+local K = require("game.matters"); local O = K.lib.O
+local function R(need, x, o) o.need = need; o.x = x; return o end
+return {
+	{ "levy", R("fgt>=3", { "fight", "ride" }, O("Ride at their leader, alone", "fgt", 50, "He's out of the saddle before he's drawn. The others look at him in the dust and scatter into the fields.", { fame = 3, trust = 3 }, "He's better than you thought. You both ride away bleeding, and the bandits keep the road.", { hp = -4 })) },
+	{ "wrestle", R("fgt>=3", { "fight", "cha" }, O("Throw him in the first minute, and help him up", "fgt", 54, "It's over before the crowd's settled. You give him your hand, and he takes it. He'll never forget either.", { fame = 4 }, "He's ready for you. It takes half an hour, and you lose.", { fame = -1 })) },
+	{ "akhara", R("fgt>=3", { "fight", "loo" }, O("Take him and his brother together", "fgt", 58, "The brother goes first, then him. The akhara's guru says he hasn't seen it done since he was young.", { fame = 4, pur = 2 }, "It was a foolish idea, and the village saw it.", { fame = -2 })) },
+	{ "dharmasabha", R("lrn>=3", { "ora", "cha", "pie" }, O("Answer them in Sanskrit, from the Shatapatha", "lrn", 52, "'A king is made by the sacrifice,' you say, and give them the verse. The eldest pandit asks to see you again.", { pan = 4, fame = 3 }, "You get the verse wrong. They're kind about it, which is worse.", { pan = -1 })) },
+	{ "english", R("hon<=-1", { "dec", "cha" }, O("Take his three thousand, and sign nothing", "sub", 44, "He pays, and waits, and pays again. The farman never comes. He'll learn.", { purse = 30, firangi = -4 }, "He's not as stupid as he looks. He goes straight to Dhaka with the story.", { fame = -2 })) },
+	{ "arakanenvoy", R("ora>=1", { "ora", "lrn" }, O("Answer him before the whole durbar", "cha", 46, "You give him his king's terms back in better Persian than he brought them, and the hall laughs with you. He agrees to everything.", { arakan = 8, fame = 2 }, "He answers you, in better Persian. The hall laughs with him.", { arakan = -2 })) },
+	{ "sarai", R("fgt>=3", { "fight", "sub", "ride" }, O("Ride with a caravan yourself, in a merchant's clothes", "fgt", 50, "The bandits come on the third night. They didn't expect the merchant to be the emperor, or to be good with a sword. The road's safe for a generation.", { iqb = 3, ppl = 3, mer = 3 }, "They don't come. You lose a week and a good deal of dignity.", { iqb = -1 })) },
+	{ "rebelson", R("mc<=-1", { "sub" }, O("Let it be known what happens to traitors", "sub", 40, "Nobody says anything. The friend leaves for his jagir the next morning, with all his horse.", { danger = -4, crue = 1 }, "Your son hears of it, and doesn't forgive you.", { danger = 2 })) },
+}

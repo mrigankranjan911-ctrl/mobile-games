@@ -90,7 +90,7 @@ function S._camp_setup(x)
 	local st = sim.state(); local l = sim.CP.LANDS[x]; local b = {}
 	for _, r in ipairs(sim.camp_regents()) do b[#b + 1] = { "Leave " .. r.n .. " in Agra  (" .. qword(r.q) .. ")", function() S._camp_with(x, r, {}) end, style = "secondary" } end
 	b[#b + 1] = { "Not now", nil, style = "secondary" }
-	app.popup({ title = l.t, text = l.s .. string.format("\n\nAbout %d lakh a harvest. A regent hears the petitions; you have two moves; Danger rises while you're gone, less with a good regent. Each success in camp weakens them for the last battle.\n\nWho rules in Agra?", sim.camp_cost()), buttons = b })
+	app.popup({ title = l.t, text = l.s .. string.format("\n\nAbout %d lakh a harvest for the army, and the siege works on top. A regent hears the petitions; you have two moves a harvest; Danger rises while you're gone, less with a good regent. What you do on the march makes the siege shorter.%s\n\nWho rules in Agra?", sim.camp_cost(), x == "persia" and " The Shah will know the day you march, and won't forgive it while you hold Kandahar." or ""), buttons = b })
 end
 function S._camp_with(x, reg, with)
 	local st = sim.state(); local b = {}; local cand = {}
@@ -105,8 +105,10 @@ end
 function S._camp_card(y)
 	local st = sim.state(); local c = st.camp; local l = sim.CP.LANDS[c.x]; local names = {}; for _, w in ipairs(c.with) do names[#names + 1] = W.by[w].short end
 	ui.card(24, y, 672, 196); ui.icon("sword", 66, y + 50, 46, C.gold); ui.text("On campaign: " .. l.t, 110, y + 12, 570, { font = F.bold, fit = true, color = C.gold })
-	ui.text(c.left > 0 and string.format("Harvest %d of %d. The last battle comes in %d %s.", c.n - c.left + 1, c.n, c.left, c.left == 1 and "harvest" or "harvests") or "The last battle is next.", 110, y + 48, 570, { font = F.small, fit = true })
-	ui.text(string.format("%d %s in camp. %s rules in Agra. %s", c.sc, c.sc == 1 and "success" or "successes", c.reg and c.reg.n or "The council", #names > 0 and "With you: " .. table.concat(names, ", ") .. "." or "You rode alone."), 110, y + 84, 570, { font = F.tiny, color = C.dim })
-	ui.button("Turn back", 450, y + 128, 230, 56, function() app.popup({ title = "Turn back?", text = "The army comes home, and the land you went for is exactly where it was. Iqbal -3.", buttons = { { "Turn back", function() sim.camp_back(); app.save(); app.refresh() end }, { "Stay", nil, style = "secondary" } } }) end, { style = "danger", font = F.small, name = "camp back" })
+	local m = function(n) return n .. (n == 1 and " month" or " months") end
+	local line = c.st == "march" and string.format("On the march to %s: %s to go.", l.place, m(c.left)) or c.st == "siege" and string.format("The siege of %s, month %d: the works %d%% done, %s.", l.place, c.sm, math.floor(c.prog), sim.CAMP_HOW[c.how]:lower()) or c.st == "home" and string.format("Marching home: %s to Agra.", m(c.left)) or "Settling the conquest."
+	ui.text(line, 110, y + 48, 570, { font = F.small, fit = true })
+	ui.text(string.format("%s rules in Agra. %s", c.reg and c.reg.n or "The council", #names > 0 and "With you: " .. table.concat(names, ", ") .. "." or "You rode alone."), 110, y + 84, 570, { font = F.tiny, color = C.dim })
+	if c.st ~= "home" then ui.button("Turn back", 450, y + 128, 230, 56, function() app.popup({ title = "Turn back?", text = "The army comes home, and the land you went for is exactly where it was. Iqbal -3.", buttons = { { "Turn back", function() sim.camp_back(); app.save(); app.refresh() end }, { "Stay", nil, style = "secondary" } } }) end, { style = "danger", font = F.small, name = "camp back" }) end
 	return y + 206
 end

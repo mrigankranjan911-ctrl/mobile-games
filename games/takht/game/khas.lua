@@ -5,8 +5,9 @@ local M = {}
 
 -- the morning: one each harvest, before the court. k = the skill it builds; the last three are the pleasures
 M.MORNING = {
-	{ id = "sword", name = "Sword and gun in the courtyard", k = "mar", t = "Two hours with the swordmasters, then the musketeers. Your shoulder will know about it tomorrow.", hp = 1 },
-	{ id = "ride", name = "Ride, run and wrestle", k = "loo", t = "A gallop along the river, then the akhara, then cold water. You come in glowing.", hp = 3 },
+	{ id = "sword", name = "Sword and gun in the courtyard", k = "loo", spar = true, t = "Two hours with the swordmasters, then the musketeers. Your shoulder will know about it tomorrow.", hp = 1 },
+	{ id = "drill", name = "The drill square with the Bakhshi", k = "mar", t = "Two regiments wheel and fire by the drum while you and the Mir Bakhshi argue about the Deccan. You win the argument and lose the bet.", hp = 0 },
+	{ id = "ride", name = "Ride, run and wrestle", k = "loo", rides = true, t = "A gallop along the river, then the akhara, then cold water. You come in glowing.", hp = 3 },
 	{ id = "study", name = "Strategy and the old books", k = "lrn", t = "Kautilya, Timur's campaigns and a map of the Deccan, until the lamp's no longer needed.", hp = 0 },
 	{ id = "speech", name = "Rehearse with the poet", k = "cha", t = "You practise the day's speeches to someone who'll tell you which line was weak.", hp = 0 },
 	{ id = "chaupar", name = "Chaupar with the spymaster", k = "sub", t = "A board game, played slowly, by two people watching each other's faces more than the board.", hp = 0 },

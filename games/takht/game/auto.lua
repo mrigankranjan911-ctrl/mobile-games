@@ -5,8 +5,8 @@ local rnd = math.random
 function M.person() return { name = "Vikram", birth = D.BIRTH[rnd(#D.BIRTH)].id, gift = D.GIFT[rnd(#D.GIFT)].id, flaw = D.FLAW[rnd(#D.FLAW)].id, face = {} } end
 local function pick(m, sk)
 	local S = sim.state(); local b, bv
-	for i = 1, #m do local o = m[i]; if sim.can(o.cost) then
-		local v = rnd() * (1 - sk) * 60 + (o.tr and sim.chance(o.tr, o.d) or 62)
+	for i = 1, #m do local o = m[i]; if sim.can(o.cost) and sim.meets(o.need) then
+		local v = rnd() * (1 - sk) * 60 + (o.tr and sim.chance(o.tr, o.d, sim.omix(o)) or 62)
 		local fx = o.gx or {}; v = v + sk * ((fx.danger or 0) * -2 + (fx.ppl or 0) + (fx.iqb or 0) * 3 + (fx.merc or 0) * 4 * M.heart - (fx.crue or 0) * 8 * M.heart - (fx.trea or 0) * 3 * M.heart + (fx.fame or 0))
 		if not bv or v > bv then b, bv = i, v end end end
 	return b or 1
@@ -37,8 +37,11 @@ function M.queue(sk)
 		elseif q.k == "abgift" then sim.ab_present(q.id)
 		elseif q.k == "peshkash" then sim.peshkash(q.f)
 		elseif q.k == "jeweller" then for _, i in ipairs(sim.jeweller_offer()) do if S.purse > i.p + 200 then sim.buy_item(i.id); sim.dress_best("court"); sim.dress_best("field") break end end
-		elseif q.k == "campev" then if S.camp then local e = sim.camp_event(); sim.choose(e, pick(e, sk)) end
-		elseif q.k == "campbattle" then if S.camp then local b = sim.camp_battle(); sim.battle(b); M.fight(sk); local r = sim.after_battle(); S.camps = (S.camps or 0) + 1; if r == "x_won" then S.campwon = (S.campwon or 0) + 1 end end
+		elseif q.k == "campev" then if S.camp then local e = sim.camp_event(); if e then sim.choose(e, pick(e, sk)) end end
+		elseif q.k == "camparrive" or q.k == "campcouncil" or q.k == "campsettle" then M.camp(q, sk)
+		elseif q.k == "camphome" then
+		elseif q.k == "kandbride" then if #sim.harem() < 12 then sim.ab_take("persia", q.id) end
+		elseif q.k == "irani" then if #sim.harem() < 12 and rnd() < .6 then sim.meet(q.id, true); S.w[q.id].love = S.w[q.id].love + 12 end
 		elseif q.k == "arc" then local b = sim.idx(K.arcs, q.a).beats[q.n]; sim.choose(b, pick(b, sk))
 		elseif q.k == "child" then S.askkid = q.i; for _, m in ipairs(K.childs) do if m.age == q.age then sim.choose(m, pick(m, sk)) end end; S.askkid = nil
 		elseif q.k == "bride" then if #sim.harem() < 10 and rnd() < .7 then sim.meet(q.id, true); S.w[q.id].promised = true; S.w[q.id].love = S.w[q.id].love + 14 end
@@ -96,7 +99,7 @@ function M.season(sk)
 			if not sim.ab_bride_why(c.id) and #sim.harem() < 12 and rnd() < .5 then local t = sim.ab_ask(c.id); if #t > 0 then sim.ab_take(c.id, t[rnd(#t)]) end
 			elseif not sim.ab_trade_why(c.id) and S.khaz > 40 then sim.ab_trade(c.id)
 			elseif S.purse > 250 + sim.AB_GIFT then sim.ab_gift(c.id) elseif rnd() < .5 then sim.ab_scholars(c.id) end end end
-		if not S.camp and S.pt > 6 and S.moves > 0 and S.khaz > 100 and sim.danger() < 30 and rnd() < .05 + sk * .25 then for x in pairs(sim.CAMP_X) do if not S.xdone[x] and not sim.camp_why(x) and sim.strength() > sim.xstr(x) * 1.1 then local r = sim.camp_regents(); table.sort(r, function(p, q) return p.q > q.q end); local h = sim.harem(); table.sort(h, function(p, q) return S.w[p].love > S.w[q].love end); sim.camp_start(x, r[1], { h[1] }); break end end end
+		if not S.camp and S.pt > 6 and S.moves > 0 and S.khaz > 100 and sim.danger() < 30 and rnd() < .05 + sk * .25 then for x in pairs(sim.CAMP_X) do if not S.xdone[x] and not sim.camp_why(x) and sim.strength() > sim.xstr(x) * 1.1 then local r = sim.camp_regents(); table.sort(r, function(p, q) return p.q > q.q end); local h = sim.harem(); table.sort(h, function(p, q) return S.w[p].love > S.w[q].love end); sim.camp_start(x, r[1], { h[1] }); S.camps = (S.camps or 0) + 1; break end end end
 		for i, t in ipairs(D.THRONE) do if i > S.throne and i ~= 4 and S.purse > t[2] + 200 then sim.buy_throne(i) break end end
 	end
 	if S.phase == 3 then
@@ -121,7 +124,7 @@ function M.season(sk)
 			elseif S.phase == 2 and S.khaz > 14 and S.inv.ports < 3 and r < .4 and S.khaz >= sim.inv_cost("ports") then sim.invest("ports")
 			elseif S.phase == 2 and r < .55 then local f = D.F[rnd(4)]; sim.sit(f.id)
 			elseif r < .75 and #S.jobs > 0 then local j = sim.job(S.jobs[1]); sim.do_job(j.id, pick(j, sk))
-			else sim.train(tk[rnd(#tk)]) end
+			else local a = sim.AC.LIST[rnd(#sim.AC.LIST)].id; local m = sim.act_scene(a); sim.choose(m, pick(m, sk)) end
 		else
 			if S.crown < 24 and S.resumed ~= S.pt and rnd() < .4 then sim.resume() end
 			if S.men < 40 and S.khaz > 70 and rnd() < .4 then sim.levy() end
@@ -136,11 +139,22 @@ function M.season(sk)
 			elseif r < .78 and (S.arrears or 0) > 30 and S.rain == "failed" and S.remitted ~= S.pt then sim.remit()
 			elseif r < .79 and S.hunted ~= S.pt then local h = ({ "hawk", "cheetah", "tiger", "ring" })[rnd(4)]; if S.khaz < 60 or sim.budget().net - sim.budget().skim < 10 or (h == "ring" and S.men < 10) then h = "hawk" end; sim.hunt_go(h)
 			elseif r < .82 and S.bazd ~= S.pt then sim.bazaar_go(rnd() < .5)
-			elseif r < .86 then sim.train(tk[rnd(#tk)])
+			elseif r < .86 then sim.sit(low)
 			elseif S.khaz > 80 and S.f[low] < 45 then sim.gift(low); sim.sit(low) else sim.sit(low) end
 		end
 	end
 	S.moves = 0; return sim.end_season()
+end
+-- a campaign's decisions: guns if the Khazana can bear them, a storm once the wall's down, terms or a bribe now and then
+function M.camp(q, sk)
+	local S = sim.state(); local c = S.camp; if not c then return end
+	if q.k == "campsettle" then sim.camp_plunder(sk > .5 and 2 or rnd(3)); local R = sim.camp_rules(); sim.camp_rule(R[1]); S.campwon = (S.campwon or 0) + 1; sim.camp_run() return end
+	if q.k == "camparrive" then if sim.camp_arrive() then return end end
+	if q.why == "winter" then sim.camp_winter(c.prog > 60 and sk > .5); if not S.camp or S.camp.st ~= "siege" then sim.camp_run() return end end
+	if c.prog >= 95 or (c.sm >= 9 and sk > .3) then sim.battle(sim.camp_storm(sim.meets("fgt>=3") and sk > .5)); M.fight(sk); sim.after_battle() return end
+	if q.k == "campcouncil" and c.offered ~= c.sm and c.x ~= "persia" and rnd() < .25 then if sim.camp_terms() then return end end
+	if q.k == "campcouncil" and c.bribed ~= c.sm and rnd() < .15 and S.khaz > 40 then if sim.camp_bribe() then return end end
+	sim.camp_method(S.khaz > 80 and "guns" or "mines"); sim.camp_run()
 end
 -- play until the life is over, or until a place is reached
 function M.run(sk, stop)
